@@ -12,14 +12,14 @@ from fastapi.testclient import TestClient
 from jwt.exceptions import PyJWKClientConnectionError, PyJWKClientError
 from PIL import Image
 
-from app.auth import SupabaseJwtVerifier
+from app.core.auth import SupabaseJwtVerifier
 from app.backend import PostgresBackend
-from app.contract import CONTRACT
-from app.errors import ApiError
+from app.core.contract import CONTRACT
+from app.core.errors import ApiError
 from app.main import create_app
-from app.ports import Access, Call, Identity, Result
-from app.postgres import Database
-from app.storage import ImageStorage
+from app.core.ports import Access, Call, Identity, Result
+from app.infrastructure.postgres import Database
+from app.infrastructure.storage import ImageStorage
 
 USER, OTHER, SESSION, JOB, KEY = [uuid4() for _ in range(5)]
 STAMP = "2026-11-24T00:00:00Z"
@@ -134,6 +134,36 @@ class BackendContractTests(unittest.TestCase):
         # The HTTP layer dispatches these through dedicated methods.
         expected = operations - {"health", "deletionStatus"}
         self.assertEqual(set(backend._handlers), expected)
+
+    def test_public_catalog_contract_accepts_additional_published_content(self):
+        schemas = CONTRACT["components"]["schemas"]
+        for name, supported_count in (("TestList", 7), ("ScenarioList", 6)):
+            with self.subTest(schema=name):
+                item_limit = schemas[name]["properties"]["items"].get("maxItems")
+                self.assertTrue(item_limit is None or item_limit >= supported_count)
+
+    def test_admin_catalog_response_accepts_requested_page_size(self):
+        schemas = CONTRACT["components"]["schemas"]
+        for resource, schema in (("tests", "AdminTests"), ("scenarios", "AdminScenarios")):
+            with self.subTest(resource=resource):
+                operation = CONTRACT["paths"][f"/v1/admin/{resource}"]["get"]
+                limit = next(
+                    param for param in operation["parameters"] if param["name"] == "limit"
+                )
+                items = schemas[schema]["properties"]["items"]
+                self.assertGreaterEqual(items["maxItems"], limit["schema"]["maximum"])
+
+    def test_shared_operations_are_independent_of_ocr(self):
+        backend = PostgresBackend(Mock(spec=Database), Mock(spec=ImageStorage))
+        for service, operations in (
+            (backend.avatars, ("updateAvatar",)),
+            (backend.media, ("getMediaUrl", "deletePrivateMedia")),
+            (backend.jobs, ("listJobs", "getJob", "cancelJob")),
+            (backend.ocr, ("createOcrJob", "getScan", "editScan", "deleteScan")),
+        ):
+            for operation in operations:
+                with self.subTest(operation=operation):
+                    self.assertIs(backend._handlers[operation].__self__, service)
 
 
 class HttpTests(unittest.TestCase):

@@ -66,9 +66,9 @@ class WritingPickerScreen extends StatelessWidget {
                       child: const Text('Hướng dẫn và quiz theo nét'),
                     ),
                     const SizedBox(height: 16),
-                    const Text(
+                    Text(
                       'Theo nét và tự do là hai chế độ khác nhau. Canvas tự do chưa kiểm tra thứ tự nét hoặc dự đoán bằng CNN.',
-                      style: TextStyle(color: mutedText),
+                      style: TextStyle(color: context.hanyu.muted),
                     ),
                   ],
                 ),

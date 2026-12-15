@@ -1,4 +1,7 @@
 import 'package:doanchuyennganh2/features/auth/presentation/auth_flow_screens.dart';
+
+import '../../../shared/widgets/figma_icon.dart';
+
 import 'package:doanchuyennganh2/features/settings/domain/learning_preferences.dart';
 import 'package:doanchuyennganh2/core/validation/form_validators.dart';
 import 'package:flutter/material.dart';
@@ -96,9 +99,13 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) => AccountScaffold(
     title: register ? 'Tạo tài khoản' : 'Chào mừng trở lại',
-    action: FilledButton(
+    action: FilledButton.icon(
       onPressed: submit,
-      child: Text(
+      icon: FigmaIcon(
+        register ? FigmaGlyph.personAdd : FigmaGlyph.mail,
+        size: 20,
+      ),
+      label: Text(
         register ? 'Kiểm tra form đăng ký' : 'Kiểm tra form đăng nhập',
       ),
     ),
@@ -109,39 +116,27 @@ class _AuthScreenState extends State<AuthScreen> {
         children: [
           Text(
             widget.returnTo.description,
-            style: const TextStyle(color: mutedText),
+            style: TextStyle(color: context.hanyu.muted),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Bản mẫu · chỉ nhập thông tin ví dụ.',
-            style: TextStyle(color: mutedText, fontSize: 14),
+            style: TextStyle(color: context.hanyu.muted, fontSize: 14),
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
             onPressed: register && !terms
                 ? null
                 : () => showConnection('Google'),
-            icon: const ExcludeSemantics(
-              child: CircleAvatar(
-                radius: 12,
-                backgroundColor: Colors.white,
-                child: Text(
-                  'G',
-                  style: TextStyle(
-                    color: brandTeal,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
+            icon: const FigmaIcon(FigmaGlyph.google, size: 20),
             label: const Text('Tiếp tục với Google'),
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 20),
             child: Text(
               'hoặc dùng email',
               textAlign: TextAlign.center,
-              style: TextStyle(color: mutedText),
+              style: TextStyle(color: context.hanyu.muted),
             ),
           ),
           if (register) ...[
@@ -238,9 +233,9 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
             if (termsError)
-              const Text(
+              Text(
                 'Cần đồng ý điều khoản để xem bước đăng ký tiếp theo.',
-                style: TextStyle(color: Color(0xFFB42318)),
+                style: TextStyle(color: context.hanyu.danger),
               ),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
@@ -263,7 +258,7 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
           const SizedBox(height: 8),
-          const Divider(color: surfaceBorder),
+          Divider(color: context.hanyu.border),
           OutlinedButton(
             onPressed: () => setState(() {
               register = !register;

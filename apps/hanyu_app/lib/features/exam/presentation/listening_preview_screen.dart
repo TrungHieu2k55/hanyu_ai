@@ -31,7 +31,7 @@ class _ListeningPreviewScreenState extends State<ListeningPreviewScreen> {
         ),
       ),
       if (transcript)
-        const PanelCard(
+        PanelCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -39,7 +39,10 @@ class _ListeningPreviewScreenState extends State<ListeningPreviewScreen> {
               SizedBox(height: 8),
               Text(
                 'Nǐ xiǎng qù nǎlǐ?',
-                style: TextStyle(color: brandTeal, fontSize: 18),
+                style: TextStyle(
+                  color: context.hanyu.interactive,
+                  fontSize: 18,
+                ),
               ),
               Text('Bạn muốn đi đâu?'),
             ],
@@ -58,7 +61,7 @@ class _ListeningPreviewScreenState extends State<ListeningPreviewScreen> {
             style: OutlinedButton.styleFrom(
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.all(16),
-              backgroundColor: selected == i ? softSurface : null,
+              backgroundColor: selected == i ? context.hanyu.soft : null,
             ),
             onPressed: result ? null : () => setState(() => selected = i),
             icon: Icon(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:doanchuyennganh2/shared/ui_tokens.dart';
+import 'package:doanchuyennganh2/shared/widgets/learner_surface.dart';
 import 'package:doanchuyennganh2/shared/widgets/panel_card.dart';
 
 enum PreviewState {
@@ -92,6 +93,7 @@ class StatusPanel extends StatelessWidget {
     required this.title,
     required this.message,
     this.loading = false,
+    this.highlighted = false,
     this.illustration,
     this.actionLabel,
     this.onAction,
@@ -101,38 +103,45 @@ class StatusPanel extends StatelessWidget {
   final IconData icon;
   final String title;
   final String message;
-  final bool loading;
+  final bool loading, highlighted;
   final Widget? illustration;
   final String? actionLabel;
   final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    child: PanelCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (loading)
-            const SizedBox(
-              height: 28,
-              width: 28,
-              child: CircularProgressIndicator(),
-            )
-          else
-            ExcludeSemantics(
-              child: illustration ?? Icon(icon, size: 28, color: brandTeal),
-            ),
-          const SizedBox(height: 12),
-          Text(title, style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 6),
-          Text(message),
-          if (actionLabel case final label? when onAction != null) ...[
-            const SizedBox(height: 16),
-            FilledButton(onPressed: onAction, child: Text(label)),
-          ],
+  Widget build(BuildContext context) {
+    final body = Column(
+      crossAxisAlignment: highlighted
+          ? CrossAxisAlignment.stretch
+          : CrossAxisAlignment.start,
+      children: [
+        if (loading)
+          const SizedBox(
+            height: 28,
+            width: 28,
+            child: CircularProgressIndicator(),
+          )
+        else if (!highlighted)
+          ExcludeSemantics(
+            child:
+                illustration ??
+                Icon(icon, size: 28, color: context.hanyu.interactive),
+          ),
+        if (!highlighted) const SizedBox(height: 12),
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 6),
+        Text(message),
+        if (actionLabel case final label? when onAction != null) ...[
+          const SizedBox(height: 16),
+          FilledButton(onPressed: onAction, child: Text(label)),
         ],
-      ),
-    ),
-  );
+      ],
+    );
+    return Semantics(
+      liveRegion: true,
+      child: highlighted
+          ? LearnerSurface(color: context.hanyu.soft, child: body)
+          : PanelCard(child: body),
+    );
+  }
 }

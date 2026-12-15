@@ -5,7 +5,7 @@ from contextlib import redirect_stdout
 
 import httpx
 
-from app.smoke import api_origin, run_checks
+from app.cli.smoke import api_origin, run_checks
 
 
 class BackendSmokeTests(unittest.TestCase):

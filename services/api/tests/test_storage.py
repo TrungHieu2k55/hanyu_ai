@@ -3,9 +3,9 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 
-from app.errors import ApiError
-from app.ports import Media
-from app.storage import BUCKET, SupabaseImageStorage
+from app.core.errors import ApiError
+from app.core.ports import Media
+from app.infrastructure.storage import BUCKET, SupabaseImageStorage
 
 
 class SupabaseStorageTests(unittest.IsolatedAsyncioTestCase):

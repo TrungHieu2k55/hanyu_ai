@@ -10,12 +10,17 @@ class AsyncCommitButton extends StatefulWidget {
     required this.onCommit,
     this.onBusyChanged,
     this.enabled = true,
+    this.busyLabel = 'Đang lưu…',
     this.compact = false,
+    this.secondary = false,
+    this.readableBusyLabel = false,
+    this.describeError,
     super.key,
   });
-  final String label, intentKey;
+  final String label, intentKey, busyLabel;
   final bool enabled;
-  final bool compact;
+  final bool compact, secondary, readableBusyLabel;
+  final String Function(Object)? describeError;
   final Future<void> Function(String operationId) onCommit;
   final ValueChanged<bool>? onBusyChanged;
   @override
@@ -24,31 +29,40 @@ class AsyncCommitButton extends StatefulWidget {
 
 class _AsyncCommitButtonState extends State<AsyncCommitButton> {
   bool busy = false;
-  String? error, operationId;
+  String? error, operationId, operationIntent;
   @override
   void didUpdateWidget(covariant AsyncCommitButton old) {
     super.didUpdateWidget(old);
-    if (!busy && old.intentKey != widget.intentKey) {
-      operationId = null;
+    if (old.intentKey != widget.intentKey) {
       error = null;
     }
   }
 
   Future<void> commit() async {
     if (busy) return;
+    final intent = widget.intentKey;
+    final submit = widget.onCommit;
     setState(() {
       busy = true;
       error = null;
-      operationId ??= const Uuid().v4();
+      if (operationIntent != intent || operationId == null) {
+        operationIntent = intent;
+        operationId = const Uuid().v4();
+      }
     });
+    final id = operationId!;
     widget.onBusyChanged?.call(true);
     try {
-      await widget.onCommit(operationId!);
+      await submit(id);
       if (mounted) setState(() => operationId = null);
     } catch (problem) {
-      if (mounted) {
+      if (mounted && widget.intentKey == intent) {
         setState(
-          () => error = problem is LocalDataException ? problem.message : 'Chưa lưu được. Nội dung vẫn giữ trên màn; kiểm tra bộ nhớ rồi thử lại.',
+          () => error =
+              widget.describeError?.call(problem) ??
+              (problem is LocalDataException
+                  ? problem.message
+                  : 'Chưa lưu được. Nội dung vẫn giữ trên màn; kiểm tra bộ nhớ rồi thử lại.'),
         );
       }
     } finally {
@@ -60,38 +74,56 @@ class _AsyncCommitButtonState extends State<AsyncCommitButton> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (widget.compact)
-        OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-            minimumSize: const Size(48, 48),
+  Widget build(BuildContext context) {
+    final label = Text(
+      busy
+          ? widget.busyLabel
+          : error != null
+          ? 'Thử lại · ${widget.label}'
+          : widget.label,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.compact)
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+              minimumSize: const Size(48, 48),
+            ),
+            onPressed: busy || !widget.enabled ? null : commit,
+            child: busy
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(widget.label),
+          )
+        else if (widget.secondary)
+          OutlinedButton(
+            onPressed: busy || !widget.enabled ? null : commit,
+            child: label,
+          )
+        else
+          FilledButton(
+            style: busy && widget.readableBusyLabel
+                ? ButtonStyle(
+                    foregroundColor: WidgetStatePropertyAll(
+                      Theme.of(context).colorScheme.onSurface,
+                    ),
+                    backgroundColor: WidgetStatePropertyAll(
+                      Theme.of(context).colorScheme.surfaceContainerHighest,
+                    ),
+                  )
+                : null,
+            onPressed: busy || !widget.enabled ? null : commit,
+            child: label,
           ),
-          onPressed: busy || !widget.enabled ? null : commit,
-          child: busy
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text(widget.label),
-        )
-      else
-        FilledButton(
-          onPressed: busy || !widget.enabled ? null : commit,
-          child: Text(
-            busy
-                ? 'Đang lưu…'
-                : error != null
-                ? 'Thử lại · ${widget.label}'
-                : widget.label,
-          ),
-        ),
-      if (error != null) ...[
-        const SizedBox(height: 12),
-        Semantics(liveRegion: true, child: Text(error!)),
+        if (error != null) ...[
+          const SizedBox(height: 12),
+          Semantics(liveRegion: true, child: Text(error!)),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }

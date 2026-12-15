@@ -11,6 +11,8 @@ import 'package:doanchuyennganh2/shared/widgets/panel_card.dart';
 import 'package:doanchuyennganh2/shared/widgets/presentation_helpers.dart';
 import 'package:doanchuyennganh2/shared/widgets/status_panel.dart';
 
+import '../../../shared/widgets/figma_icon.dart';
+
 class ProgressScreen extends StatelessWidget {
   const ProgressScreen({
     super.key,
@@ -84,7 +86,7 @@ class ProgressScreen extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(stat.$3, color: brandTeal),
+                          Icon(stat.$3, color: context.hanyu.interactive),
                           const SizedBox(height: 12),
                           Text(
                             stat.$1,
@@ -141,7 +143,7 @@ class ProgressScreen extends StatelessWidget {
               ),
             ),
           ),
-          icon: const Icon(Icons.history),
+          icon: const FigmaIcon(FigmaGlyph.history, size: 20),
           label: const Text('Mở lịch hoạt động mẫu'),
         ),
         const SizedBox(height: 20),

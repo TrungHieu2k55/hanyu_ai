@@ -10,14 +10,14 @@ from fastapi.testclient import TestClient
 from test_api import png
 
 from app.backend import PostgresBackend
-from app.cleanup_ocr import clean_batch
-from app.errors import ApiError, unavailable
+from app.features.ocr.cleanup_ocr import clean_batch
+from app.core.errors import ApiError, unavailable
 from app.main import create_app
-from app.ocr_providers import ProviderFailure
-from app.ocr_text import OcrLine
-from app.ocr_worker import OcrQueue, OcrWorker
-from app.ports import Identity
-from app.postgres import Database
+from app.features.ocr.ocr_providers import ProviderFailure
+from app.features.ocr.ocr_text import OcrLine
+from app.features.ocr.ocr_worker import OcrQueue, OcrWorker
+from app.core.ports import Identity
+from app.infrastructure.postgres import Database
 
 DSN = os.getenv("HANYU_TEST_DATABASE_URL")
 TERMS = "terms-dev-v1"
@@ -197,6 +197,9 @@ class PostgresOcrTests(unittest.TestCase):
         self.assertEqual(edited.json()["corrected_text"], "学习")
         self.assertEqual(edited.json()["raw_text"], data["raw_text"])
         self.assertEqual(edited.json()["revision"], 1)
+        self.assertNotEqual(data["revision_id"], edited.json()["revision_id"])
+        self.assertEqual(self.client.get(path, headers=self.headers()).json()["revision_id"],
+                         edited.json()["revision_id"])
         self.assertEqual([t["hanzi"] for t in edited.json()["tokens"]], ["学", "习"])
         stale = self.client.post(
             f"{path}/revisions", headers=self.headers(key=uuid4()), json=body
@@ -665,7 +668,7 @@ class PostgresOcrTests(unittest.TestCase):
                 await tx.execute("SELECT 1 / 0")
 
         with (
-            self.assertLogs("app.postgres", level="ERROR") as logs,
+            self.assertLogs("app.infrastructure.postgres", level="ERROR") as logs,
             self.assertRaises(ApiError) as seen,
         ):
             run_async(fail_statement())

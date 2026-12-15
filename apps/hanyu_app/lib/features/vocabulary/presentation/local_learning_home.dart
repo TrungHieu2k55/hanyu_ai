@@ -1,3 +1,14 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/local/local_providers.dart';
+import '../../guided_greeting/data/greeting_store.dart';
+import '../../guided_greeting/presentation/guided_greeting_config.dart';
+import '../../home/presentation/learn_review_card.dart';
+import '../../vocabulary_path/data/local_path_content.dart';
+import '../../vocabulary_path/data/path_repositories.dart';
+import '../../vocabulary_path/presentation/path_screens.dart';
+import '../../vocabulary_path/presentation/study_level_button.dart';
+
 import 'package:doanchuyennganh2/shared/widgets/figma_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -11,13 +22,13 @@ import '../../content/application/learning_catalog.dart';
 import '../../progress/domain/local_learning_stats.dart';
 import 'local_vocabulary_screen.dart';
 
-class LocalLearningHome extends StatelessWidget {
+class LocalLearningHome extends ConsumerWidget {
   const LocalLearningHome({required this.data, required this.now, super.key});
   final LocalSnapshot data;
   final DateTime now;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final saved = {
       for (final w in data.words)
         if (w.saved) w.entry.id,
@@ -31,12 +42,38 @@ class LocalLearningHome extends StatelessWidget {
         ? null
         : _FeaturedWord(featured, soundEnabled: data.preferences.sound);
     final wide = MediaQuery.sizeOf(context).width >= 1024;
-    final reviewAndPractice = Column(
+    final pathRepository = LocalPathRepository(
+      ref.watch(localRepositoryProvider),
+      onWordSaved: ref.read(localControllerProvider.notifier).reload,
+    );
+    final path = VocabularyPathEntry(
+      repository: pathRepository,
+      guided: GuidedGreetingConfig(
+        store: GreetingStore(),
+        saveWord: (word) async {
+          final lesson = await pathRepository.lesson(firstLocalPathLessonId);
+          await pathRepository.saveWord(lesson, word);
+        },
+      ),
+      targetLevel: data.preferences.level,
+      soundEnabled: data.preferences.sound,
+    );
+    final active = data.review.active;
+    final review = LearnReviewCard(
+      dueCount: data.review.dueCount,
+      sessionProgress: active == null
+          ? null
+          : '${active.position}/${active.cards.length} thẻ đã ôn',
+      onPressed: () => context.go(
+        active == null ? '/review' : '/review/session/${active.id}',
+      ),
+    );
+    final plan = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _NextReview(data: data),
-        const SizedBox(height: 16),
-        const _PracticeShortcuts(),
+        if (active != null) review else path,
+        const SizedBox(height: 12),
+        if (active != null) path else review,
       ],
     );
     return Column(
@@ -44,33 +81,41 @@ class LocalLearningHome extends StatelessWidget {
       children: [
         Wrap(
           spacing: 12,
-          runSpacing: 4,
+          runSpacing: 6,
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text(
-              'KẾ HOẠCH HÔM NAY',
-              style: TextStyle(
-                color: mutedText,
-                fontSize: 12,
-                letterSpacing: .7,
-              ),
+            Text(
+              'Học hôm nay',
+              style: Theme.of(context).textTheme.headlineMedium,
             ),
             if (stats.currentStreak > 0) StudyStreak(stats.currentStreak),
           ],
         ),
-        const SizedBox(height: 6),
-        Text(
-          'Học đều, nhớ lâu.',
-          style: Theme.of(context).textTheme.headlineMedium,
+        const SizedBox(height: 8),
+        StudyLevelButton(
+          level: data.preferences.level,
+          save: (level, id) => ref
+              .read(localControllerProvider.notifier)
+              .commit(
+                (repository) => repository.savePreferences(
+                  LocalPreferences(
+                    name: data.preferences.name,
+                    level: level,
+                    minutes: data.preferences.minutes,
+                    sound: data.preferences.sound,
+                  ),
+                  revision: data.revision,
+                  operationId: id,
+                ),
+              ),
         ),
-        const SizedBox(height: 16),
-        if (!wide)
-          _NextReview(data: data)
-        else if (featuredCard == null)
-          reviewAndPractice
+        const SizedBox(height: 8),
+        if (wide && featuredCard != null)
+          LearnerSplit(main: plan, aside: featuredCard)
         else
-          LearnerSplit(main: reviewAndPractice, aside: featuredCard),
+          plan,
+        if (wide) ...[const SizedBox(height: 16), const _PracticeShortcuts()],
         SizedBox(height: wide ? 24 : 16),
         LocalVocabularyScreen(
           data: data,
@@ -93,104 +138,13 @@ class LocalLearningHome extends StatelessWidget {
   }
 }
 
-class _NextReview extends StatelessWidget {
-  const _NextReview({required this.data});
-  final LocalSnapshot data;
-  @override
-  Widget build(BuildContext context) {
-    final active = data.review.active;
-    final count = data.review.dueCount;
-    return LearnerSurface(
-      color: brandTeal,
-      padding: const EdgeInsets.all(18),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'ÔN TẬP HÔM NAY',
-                  style: TextStyle(
-                    color: softSurface,
-                    fontSize: 12,
-                    letterSpacing: .8,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  active == null ? '$count thẻ đến hạn' : 'Tiếp tục phiên ôn',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    height: 1.2,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  active == null
-                      ? (count == 0
-                            ? 'Xem lại bộ từ đã lưu'
-                            : 'Gặp lại từ đã học')
-                      : '${active.position}/${active.cards.length} thẻ đã ôn',
-                  style: const TextStyle(color: Colors.white),
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: brandInk,
-                  ),
-                  onPressed: () => context.go(
-                    active == null ? '/review' : '/review/session/${active.id}',
-                  ),
-                  child: Text(
-                    active != null
-                        ? 'Tiếp tục ôn'
-                        : count > 0
-                        ? 'Bắt đầu ôn'
-                        : 'Xem lịch ôn',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (MediaQuery.textScalerOf(context).scale(14) <= 17) ...[
-            const SizedBox(width: 12),
-            Transform.rotate(
-              angle: .11,
-              child: const ExcludeSemantics(
-                child: LearnerSurface(
-                  color: softSurface,
-                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                  child: Column(
-                    children: [
-                      SizedBox(width: 58, child: HanziFocus('人', size: 39)),
-                      Text(
-                        'rén',
-                        style: TextStyle(color: brandInk, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 class _PracticeShortcuts extends StatelessWidget {
   const _PracticeShortcuts();
   static const shortcuts = [
     (FigmaGlyph.practice, 'Viết chữ', '/practice/strokes'),
     (FigmaGlyph.camera, 'Chụp chữ', '/photos/new'),
     (FigmaGlyph.conversation, 'Hội thoại', '/conversations'),
-    (FigmaGlyph.headphones, 'Thi thử', '/exams'),
+    (FigmaGlyph.exam, 'Thi thử', '/exams'),
   ];
   @override
   Widget build(BuildContext context) => Column(
@@ -228,8 +182,8 @@ class _Shortcut extends StatelessWidget {
   Widget build(BuildContext context) => OutlinedButton(
     onPressed: () => context.push(data.$3),
     style: OutlinedButton.styleFrom(
-      backgroundColor: Colors.white,
-      side: const BorderSide(color: controlBorder),
+      backgroundColor: context.hanyu.surface,
+      side: BorderSide(color: context.hanyu.control),
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
@@ -237,17 +191,17 @@ class _Shortcut extends StatelessWidget {
       children: [
         DecoratedBox(
           decoration: BoxDecoration(
-            color: softSurface,
-            borderRadius: BorderRadius.circular(8),
+            color: Theme.of(context).scaffoldBackgroundColor,
+            borderRadius: BorderRadius.circular(9),
           ),
           child: Padding(
             padding: const EdgeInsets.all(6),
-            child: SizedBox.square(dimension: 20, child: FigmaIcon(data.$1)),
+            child: SizedBox.square(dimension: 24, child: FigmaIcon(data.$1)),
           ),
         ),
         const SizedBox(width: 7),
         Expanded(
-          child: Text(data.$2, style: const TextStyle(color: brandInk)),
+          child: Text(data.$2, style: TextStyle(color: context.hanyu.heading)),
         ),
       ],
     ),
@@ -263,9 +217,13 @@ class _FeaturedWord extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'TỪ HÔM NAY',
-          style: TextStyle(fontSize: 12, letterSpacing: .8, color: brandTeal),
+          style: TextStyle(
+            fontSize: 12,
+            letterSpacing: .8,
+            color: context.hanyu.interactive,
+          ),
         ),
         const SizedBox(height: 12),
         Row(
@@ -282,7 +240,7 @@ class _FeaturedWord extends StatelessWidget {
                     children: [
                       Text(
                         word.entry.pinyin,
-                        style: const TextStyle(color: brandTeal),
+                        style: TextStyle(color: context.hanyu.interactive),
                       ),
                       Text(
                         word.entry.vietnamese,

@@ -11,9 +11,9 @@ from test_ocr_postgres import DSN, TERMS, FixtureImages, TestTokens
 
 from app.backend import PostgresBackend
 from app.main import create_app
-from app.ports import Identity
-from app.postgres import Database
-from app.sm2 import next_schedule
+from app.core.ports import Identity
+from app.infrastructure.postgres import Database
+from app.features.review.sm2 import next_schedule
 
 
 class Sm2Tests(unittest.TestCase):
@@ -196,6 +196,13 @@ class ReviewTests(unittest.TestCase):
         )
         self.assertEqual(paused.status_code, 200, paused.text)
         self.assertEqual(self.start().json()["status"], "paused")
+        queue = self.client.get("/v1/reviews/queue", headers=self.headers()).json()
+        self.assertEqual(
+            queue["active_session"],
+            {"id": session["id"], "status": "paused", "total": 2, "reviewed_count": 0},
+        )
+        other = self.client.get("/v1/reviews/queue", headers=self.headers("b")).json()
+        self.assertIsNone(other["active_session"])
         archived = self.client.patch(
             f"/v1/learning-items/{item['id']}",
             headers=self.headers(),
@@ -347,6 +354,7 @@ class ReviewTests(unittest.TestCase):
                 "review_accuracy_percent": 66.67,
                 "current_streak": 2,
                 "longest_streak": 2,
+                "active_days": [start.isoformat(), end.isoformat()],
             },
         )
         no_activity = {"from": today.isoformat(), "to": today.isoformat()}
@@ -357,6 +365,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(empty["current_streak"], 2)
         other = self.client.get("/v1/dashboard", headers=self.headers("b")).json()
         self.assertEqual(other["review_count"], 0)
+        self.assertEqual(other["active_days"], [])
         self.assertEqual(other["saved_words"], 0)
         self.assertEqual(other["current_streak"], 0)
         for invalid in (

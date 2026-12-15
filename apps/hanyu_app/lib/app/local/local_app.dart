@@ -1,15 +1,18 @@
+import '../../features/vocabulary_path/data/lesson_mistake_store.dart';
+import '../../features/vocabulary_path/presentation/lesson_mistake_scope.dart';
+
 import 'package:doanchuyennganh2/shared/widgets/learner_navigation_bar.dart';
 import 'package:doanchuyennganh2/shared/widgets/learner_web_navigation.dart';
 import 'package:doanchuyennganh2/shared/widgets/status_panel.dart';
 import 'package:doanchuyennganh2/shared/widgets/figma_icon.dart';
 
 import '../../features/auth/presentation/auth_screen.dart';
-import '../../features/extended_learning/study_catalog_screen.dart';
-import '../../features/extended_learning/study_collections_screen.dart';
-import '../../features/extended_learning/study_lesson.dart';
-import '../../features/extended_learning/study_lesson_screen.dart';
-import '../../features/extended_learning/study_progress_screen.dart';
-import '../../features/extended_learning/study_settings_screen.dart';
+import '../../features/extended_learning/presentation/study_catalog_screen.dart';
+import '../../features/extended_learning/presentation/study_collections_screen.dart';
+import '../../features/extended_learning/domain/study_lesson.dart';
+import '../../features/extended_learning/presentation/study_lesson_screen.dart';
+import '../../features/extended_learning/presentation/study_progress_screen.dart';
+import '../../features/extended_learning/presentation/study_settings_screen.dart';
 import '../../features/practice/presentation/local_practice_home.dart';
 import '../../features/practice/presentation/handwriting_lookup_screen.dart';
 import '../../features/practice/presentation/local_photo_demo.dart';
@@ -20,6 +23,7 @@ import '../../features/profile/presentation/local_profile_home.dart';
 import '../../features/vocabulary/presentation/local_learning_home.dart';
 import '../../features/content/presentation/local_catalog_screen.dart';
 import '../../features/content/application/learning_catalog.dart';
+import '../../features/exam/domain/local_exam.dart';
 import '../../features/support/domain/local_feedback.dart';
 import '../../features/support/presentation/local_feedback_screen.dart';
 import '../../features/support/presentation/local_help_screen.dart';
@@ -47,6 +51,8 @@ import 'package:doanchuyennganh2/features/vocabulary/presentation/local_vocabula
 import 'package:doanchuyennganh2/features/vocabulary/presentation/local_word_detail.dart';
 import 'package:doanchuyennganh2/features/vocabulary/presentation/local_word_editor.dart';
 import 'package:doanchuyennganh2/features/settings/presentation/local_settings_screen.dart';
+import 'package:doanchuyennganh2/features/settings/presentation/appearance_settings.dart';
+import 'package:doanchuyennganh2/core/theme/app_appearance.dart';
 import 'package:doanchuyennganh2/features/settings/presentation/local_data_screen.dart';
 import 'package:doanchuyennganh2/shared/widgets/brand_mark.dart';
 import 'package:doanchuyennganh2/shared/widgets/detail_scaffold.dart';
@@ -71,7 +77,16 @@ final Provider<GoRouter> localRouterProvider = Provider<GoRouter>((ref) {
   ) => GoRoute(
     path: path,
     onExit: (context, state) => ref.read(localDraftsProvider).mayLeave(context),
-    builder: build,
+    // Each route scrolls independently. Keep the nested Navigator bounded.
+    builder: (context, state) => ListView(
+      key: ValueKey(state.uri.path),
+      primary: false,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: MediaQuery.sizeOf(context).width >= 1024
+          ? const EdgeInsets.fromLTRB(28, 32, 28, 32)
+          : const EdgeInsets.fromLTRB(20, 12, 20, 16),
+      children: [build(context, state)],
+    ),
   );
   late final GoRouter router;
   router = GoRouter(
@@ -121,6 +136,7 @@ final Provider<GoRouter> localRouterProvider = Provider<GoRouter>((ref) {
                       LocalReviewScreen(
                         key: ValueKey(session.id),
                         session: session,
+                        dueDates: d.review.dueDates,
                         revision: d.revision,
                         soundEnabled: d.preferences.sound,
                       ),
@@ -297,7 +313,15 @@ final Provider<GoRouter> localRouterProvider = Provider<GoRouter>((ref) {
                   .where((p) => p.id == state.pathParameters['id']);
               return matches.isEmpty
                   ? const Text('Không tìm thấy bộ đề.')
-                  : LocalExamInstructions(pack: matches.first, data: d);
+                  : LocalExamInstructions(
+                      pack: matches.first,
+                      data: d,
+                      mode: switch (state.uri.queryParameters['mode']) {
+                        'listening' => LocalExamMode.listeningPractice,
+                        'full' => LocalExamMode.fullExam,
+                        _ => LocalExamMode.readingPractice,
+                      },
+                    );
             }),
           ),
           route(
@@ -423,6 +447,7 @@ final Provider<GoRouter> localRouterProvider = Provider<GoRouter>((ref) {
             '/settings',
             (_, _) => page((d) => LocalSettingsScreen(data: d)),
           ),
+          route('/settings/appearance', (_, _) => const AppearanceSettings()),
           route(
             '/data',
             (_, _) => page((d) => LocalDataScreen(revision: d.revision)),
@@ -482,7 +507,12 @@ class LocalHanyuApp extends ConsumerWidget {
     debugShowCheckedModeBanner: false,
     title: 'Hanyu AI',
     theme: AppTheme.learner,
+    darkTheme: AppTheme.learnerDark,
+    themeAnimationDuration: Duration.zero,
+    themeMode: AppAppearance.modeOf(context),
     routerConfig: ref.watch(localRouterProvider),
+    builder: (_, child) =>
+        LessonMistakeScope(store: LessonMistakeStore('local'), child: child!),
   );
 }
 
@@ -521,36 +551,10 @@ class _LocalDataPage extends ConsumerWidget {
       );
 }
 
-class _LocalShell extends StatefulWidget {
+class _LocalShell extends StatelessWidget {
   const _LocalShell({required this.path, required this.child});
   final String path;
   final Widget child;
-
-  @override
-  State<_LocalShell> createState() => _LocalShellState();
-}
-
-class _LocalShellState extends State<_LocalShell> {
-  final scroll = ScrollController(keepScrollOffset: false);
-  String get path => widget.path;
-
-  @override
-  void didUpdateWidget(covariant _LocalShell oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.path == path) return;
-    final destination = path;
-    // Keep the viewport/render tree stable while a focused form finishes its
-    // navigation. Reset only after the new route has been laid out.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && path == destination && scroll.hasClients) scroll.jumpTo(0);
-    });
-  }
-
-  @override
-  void dispose() {
-    scroll.dispose();
-    super.dispose();
-  }
 
   String get pageTitle => switch (path.split('/').skip(1).toList()) {
     ['learn'] => 'Học hôm nay',
@@ -582,6 +586,7 @@ class _LocalShellState extends State<_LocalShell> {
     ['profile', 'edit'] => 'Sửa hồ sơ',
     ['profile'] => 'Cá nhân',
     ['settings'] => 'Cài đặt',
+    ['settings', 'appearance'] => 'Giao diện',
     ['data'] => 'Dữ liệu',
     ['help'] => 'Hướng dẫn',
     ['privacy'] => 'Quyền riêng tư',
@@ -610,6 +615,7 @@ class _LocalShellState extends State<_LocalShell> {
         ? 3
         : (path.startsWith('/profile') ||
               path.startsWith('/feedback') ||
+              path.startsWith('/settings/') ||
               [
                 '/settings',
                 '/data',
@@ -640,19 +646,14 @@ class _LocalShellState extends State<_LocalShell> {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120),
-          child: ListView(
-            controller: scroll,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: wide
-                ? const EdgeInsets.fromLTRB(28, 32, 28, 32)
-                : const EdgeInsets.fromLTRB(20, 12, 20, 16),
+          child: Column(
             children: [
               if ((wide || medium) && !isTab && !focusedTask)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: BackButton(onPressed: back),
                 ),
-              widget.child,
+              Expanded(child: child),
             ],
           ),
         ),
@@ -707,7 +708,7 @@ class _LocalShellState extends State<_LocalShell> {
                       children: [
                         const BrandMark(),
                         const SizedBox(width: 10),
-                        Expanded(child: title),
+                        const Expanded(child: Text('Hanyu AI')),
                       ],
                     )
                   : title,
@@ -755,6 +756,7 @@ class _LocalShellState extends State<_LocalShell> {
   }
 
   String _backLocation(int selected) {
+    if (path == '/settings/appearance') return '/settings';
     if (path.startsWith('/practice/lessons/')) return '/practice/lessons';
     if (path == '/practice/strokes/person/practice') {
       return '/practice/strokes/${Uri.encodeComponent('人')}';
@@ -770,7 +772,7 @@ class _PreviewRoute extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       Material(
-        color: softSurface,
+        color: context.hanyu.soft,
         child: SafeArea(
           bottom: false,
           child: Row(

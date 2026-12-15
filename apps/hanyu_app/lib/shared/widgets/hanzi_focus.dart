@@ -22,12 +22,12 @@ class HanziFocus extends StatelessWidget {
         fontSize: size,
         height: 1.3,
         fontWeight: FontWeight.w600,
-        color: dark ? Colors.white : brandInk,
+        color: dark ? Colors.white : context.hanyu.heading,
       ),
     );
     if (!useGrid) return label;
     return CustomPaint(
-      painter: _GridPainter(count, dark),
+      painter: _GridPainter(count, dark, context.hanyu),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         child: label,
@@ -37,14 +37,17 @@ class HanziFocus extends StatelessWidget {
 }
 
 class _GridPainter extends CustomPainter {
-  const _GridPainter(this.columns, this.dark);
+  const _GridPainter(this.columns, this.dark, this.colors);
+  final HanyuColors colors;
   final int columns;
   final bool dark;
   @override
   void paint(Canvas canvas, Size size) {
     final cellWidth = size.width / columns;
     final guide = Paint()
-      ..color = dark ? const Color(0xFF4A7A7D) : const Color(0xFF9BC8C2);
+      ..color = dark && identical(colors, HanyuColors.light)
+          ? const Color(0xFF4A7A7D)
+          : colors.grid;
     for (var i = 0; i < columns; i++) {
       final rect = Rect.fromLTWH(
         i * cellWidth + 1,
@@ -53,7 +56,7 @@ class _GridPainter extends CustomPainter {
         size.height - 2,
       );
       final frame = RRect.fromRectAndRadius(rect, const Radius.circular(8));
-      if (!dark) canvas.drawRRect(frame, Paint()..color = softSurface);
+      if (!dark) canvas.drawRRect(frame, Paint()..color = colors.soft);
       guide.style = PaintingStyle.stroke;
       canvas.drawRRect(frame, guide);
       guide.style = PaintingStyle.fill;
@@ -72,5 +75,7 @@ class _GridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GridPainter oldDelegate) =>
-      columns != oldDelegate.columns || dark != oldDelegate.dark;
+      columns != oldDelegate.columns ||
+      dark != oldDelegate.dark ||
+      colors != oldDelegate.colors;
 }

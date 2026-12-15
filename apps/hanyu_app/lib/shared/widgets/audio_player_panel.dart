@@ -10,9 +10,9 @@ class AudioPlayerPanel extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Row(
+        Row(
           children: [
-            Icon(Icons.volume_off_outlined, color: brandTeal),
+            Icon(Icons.volume_off_outlined, color: context.hanyu.interactive),
             SizedBox(width: 12),
             Expanded(
               child: Text(

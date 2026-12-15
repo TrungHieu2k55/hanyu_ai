@@ -1,24 +1,29 @@
 import 'package:flutter/material.dart';
 
 import '../ui_tokens.dart';
+import 'figma_icon.dart';
 
 class LearnerSurface extends StatelessWidget {
   const LearnerSurface({
     required this.child,
-    this.color = Colors.white,
+    this.color,
     this.padding = const EdgeInsets.all(16),
     super.key,
   });
   final Widget child;
-  final Color color;
+  final Color? color;
   final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: color,
+      color: color ?? context.hanyu.surface,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: color == Colors.white ? surfaceBorder : color),
+      border: Border.all(
+        color: color == null || color == context.hanyu.surface
+            ? context.hanyu.border
+            : color!,
+      ),
     ),
     child: Padding(padding: padding, child: child),
   );
@@ -63,12 +68,12 @@ class StudyStreak extends StatelessWidget {
   final int days;
   @override
   Widget build(BuildContext context) => Chip(
-    backgroundColor: streakSurface,
+    backgroundColor: context.hanyu.warmSurface,
     side: BorderSide.none,
-    avatar: const Icon(Icons.emoji_events_outlined, color: streakInk, size: 17),
+    avatar: const FigmaIcon(FigmaGlyph.streakFire),
     label: Text(
       '$days ngày liên tiếp',
-      style: const TextStyle(color: streakInk),
+      style: TextStyle(color: context.hanyu.warm),
     ),
   );
 }

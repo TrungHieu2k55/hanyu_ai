@@ -13,16 +13,16 @@ class SampleScanImage extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
-        color: softSurface,
+        color: context.hanyu.soft,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFB8D1D1)),
+        border: Border.all(color: context.hanyu.grid),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Ảnh mẫu',
-            style: TextStyle(fontSize: 14, color: mutedText),
+            style: TextStyle(fontSize: 14, color: context.hanyu.muted),
           ),
           const SizedBox(height: 16),
           Text(

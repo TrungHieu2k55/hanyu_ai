@@ -24,7 +24,9 @@ class QuestionChoices extends StatelessWidget {
             style: OutlinedButton.styleFrom(
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.all(16),
-              backgroundColor: selected == i ? softSurface : Colors.white,
+              backgroundColor: selected == i
+                  ? context.hanyu.soft
+                  : context.hanyu.surface,
             ),
             onPressed: enabled ? () => onSelected(i) : null,
             icon: Icon(

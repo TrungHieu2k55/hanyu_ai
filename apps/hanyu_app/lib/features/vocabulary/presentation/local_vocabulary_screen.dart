@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../extended_learning/study_preview_controller.dart';
+import '../../extended_learning/application/study_preview_controller.dart';
 
 import 'package:doanchuyennganh2/core/local/local_models.dart';
 import 'package:doanchuyennganh2/core/utils/search_normalizer.dart';
@@ -65,6 +65,24 @@ class _LocalVocabularyScreenState extends ConsumerState<LocalVocabularyScreen> {
   }
 
   int page = 0;
+
+  bool get hasFilters =>
+      level != null || personalOnly || withExamples || wordClass != null;
+
+  void _resetFilters() => setState(() {
+    level = null;
+    personalOnly = false;
+    withExamples = false;
+    wordClass = null;
+    page = 0;
+  });
+
+  void _clearSearch() => setState(() {
+    search.clear();
+    query = '';
+    page = 0;
+  });
+
   @override
   Widget build(BuildContext context) {
     final normalized = normalizeSearch(query);
@@ -124,7 +142,7 @@ class _LocalVocabularyScreenState extends ConsumerState<LocalVocabularyScreen> {
               if (!widget.savedOnly)
                 TextButton.icon(
                   onPressed: () => context.push('/learn/history'),
-                  icon: const Icon(Icons.history),
+                  icon: const FigmaIcon(FigmaGlyph.history, size: 20),
                   label: const Text('Lịch sử tra cứu'),
                 ),
             ],
@@ -139,13 +157,20 @@ class _LocalVocabularyScreenState extends ConsumerState<LocalVocabularyScreen> {
             query = v;
             page = 0;
           }),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: 'Tìm từ vựng',
             hintText: 'Hán tự, Pinyin, nghĩa Việt',
-            prefixIcon: Center(
+            prefixIcon: const Center(
               widthFactor: 1,
               child: FigmaIcon(FigmaGlyph.search),
             ),
+            suffixIcon: query.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Xóa từ khóa',
+                    icon: const Icon(Icons.clear),
+                    onPressed: _clearSearch,
+                  ),
           ),
         ),
         if (searchFirst) ...[
@@ -162,19 +187,21 @@ class _LocalVocabularyScreenState extends ConsumerState<LocalVocabularyScreen> {
             spacing: 8,
             runSpacing: 6,
             children: [
-              for (final choice in [null, 1, 2, 3])
+              for (final choice in [null, 1, 2, 3, 4, 5, 6])
                 ChoiceChip(
                   label: Text(choice == null ? 'Tất cả' : 'HSK $choice'),
                   selected: level == choice,
                   selectedColor: brandTeal,
-                  backgroundColor: Colors.white,
+                  backgroundColor: context.hanyu.surface,
                   checkmarkColor: Colors.white,
                   labelStyle: TextStyle(
-                    color: level == choice ? Colors.white : mutedText,
+                    color: level == choice ? Colors.white : context.hanyu.muted,
                   ),
                   shape: const StadiumBorder(),
                   side: BorderSide(
-                    color: level == choice ? brandTeal : controlBorder,
+                    color: level == choice
+                        ? context.hanyu.interactive
+                        : context.hanyu.control,
                   ),
                   materialTapTargetSize: MaterialTapTargetSize.padded,
                   visualDensity: VisualDensity.standard,
@@ -211,11 +238,17 @@ class _LocalVocabularyScreenState extends ConsumerState<LocalVocabularyScreen> {
                 }),
               ),
             Chip(label: Text('${words.length} từ')),
+            if (hasFilters && words.isNotEmpty)
+              TextButton(
+                onPressed: _resetFilters,
+                child: const Text('Bỏ bộ lọc'),
+              ),
           ],
         ),
         const SizedBox(height: 16),
         if (!widget.embedded && !widget.savedOnly) ...[
           DropdownButtonFormField<String?>(
+            key: ValueKey(wordClass),
             initialValue: wordClass,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Loại từ'),
@@ -252,17 +285,20 @@ class _LocalVocabularyScreenState extends ConsumerState<LocalVocabularyScreen> {
           StatusPanel(
             icon: Icons.search_off_outlined,
             title: 'Không có kết quả',
-            message: level != null
-                ? 'Thử bỏ lọc cấp để xem thêm từ khớp.'
+            message: hasFilters
+                ? 'Thử bỏ bộ lọc để xem thêm từ khớp với từ khóa hiện tại.'
                 : widget.savedOnly
                 ? 'Chưa có từ khớp. Mở chi tiết một từ rồi chọn lưu vào bộ ôn.'
                 : 'Không có từ khớp. Thử cách tìm khác hoặc thêm từ riêng.',
-            actionLabel: level != null ? 'Bỏ lọc cấp' : null,
-            onAction: level != null
-                ? () => setState(() {
-                    level = null;
-                    page = 0;
-                  })
+            actionLabel: level != null && !withExamples && wordClass == null
+                ? 'Bỏ lọc cấp'
+                : hasFilters
+                ? 'Bỏ bộ lọc'
+                : 'Xóa từ khóa',
+            onAction: hasFilters
+                ? _resetFilters
+                : query.isNotEmpty
+                ? _clearSearch
                 : null,
           ),
         for (final word in words.skip(current * 50).take(50)) ...[
@@ -279,7 +315,10 @@ class _LocalVocabularyScreenState extends ConsumerState<LocalVocabularyScreen> {
                 children: [
                   Text(
                     word.entry.pinyin,
-                    style: const TextStyle(fontSize: 18, color: brandTeal),
+                    style: TextStyle(
+                      fontSize: 18,
+                      color: context.hanyu.interactive,
+                    ),
                   ),
                   Text(word.entry.vietnamese),
                   Text(word.sourceLabel, style: const TextStyle(fontSize: 14)),
@@ -288,7 +327,7 @@ class _LocalVocabularyScreenState extends ConsumerState<LocalVocabularyScreen> {
             ),
             trailing: Icon(
               word.saved ? Icons.bookmark : Icons.chevron_right,
-              color: brandTeal,
+              color: context.hanyu.interactive,
             ),
             onTap: () => _openWord(word),
           ),

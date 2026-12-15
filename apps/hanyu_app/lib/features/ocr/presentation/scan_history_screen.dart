@@ -53,7 +53,7 @@ class _ScanHistoryScreenState extends State<ScanHistoryScreen> {
                   scan.hasImage
                       ? 'Có hình minh họa · văn bản đã giữ'
                       : 'Đã bỏ ảnh mẫu · văn bản còn',
-                  style: const TextStyle(color: mutedText, fontSize: 14),
+                  style: TextStyle(color: context.hanyu.muted, fontSize: 14),
                 ),
                 TextButton(
                   onPressed: () async {

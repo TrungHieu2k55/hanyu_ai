@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../ui_tokens.dart';
 import 'brand_mark.dart';
+import 'figma_icon.dart';
 
 const learnerLabels = ['Học', 'Ôn tập', 'Luyện tập', 'Tiến độ', 'Cá nhân'];
 const learnerPaths = [
@@ -12,7 +12,6 @@ const learnerPaths = [
   '/progress',
   '/profile',
 ];
-const _icons = ['home', 'review', 'practice', 'progress', 'person'];
 
 class LearnerWebNavigation extends StatelessWidget {
   const LearnerWebNavigation({
@@ -46,7 +45,7 @@ class LearnerWebNavigation extends StatelessWidget {
       for (var i = 0; i < learnerLabels.length; i++)
         _NavigationItem(
           label: learnerLabels[i],
-          icon: _icons[i],
+          icon: learnerNavigationGlyphs[i],
           selected: selectedIndex == i,
           onTap: () => navigate(learnerPaths[i]),
         ),
@@ -54,7 +53,7 @@ class LearnerWebNavigation extends StatelessWidget {
     if (compact) {
       final shortViewport = MediaQuery.sizeOf(context).height < 520;
       return Material(
-        color: Colors.white,
+        color: context.hanyu.surface,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             20,
@@ -77,7 +76,7 @@ class LearnerWebNavigation extends StatelessWidget {
     return SizedBox(
       width: 232,
       child: Material(
-        color: Colors.white,
+        color: context.hanyu.surface,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
           children: [
@@ -88,13 +87,13 @@ class LearnerWebNavigation extends StatelessWidget {
             Text(
               'LỐI TẮT',
               style: Theme.of(context).textTheme.labelSmall
-                  ?.copyWith(color: mutedText),
+                  ?.copyWith(color: context.hanyu.muted),
             ),
             const SizedBox(height: 8),
             for (final (label, icon, destination) in const [
-              ('Tra từ', 'search', '/learn/words'),
-              ('Thi thử', 'exam', '/exams'),
-              ('Hội thoại', 'conversation', '/conversations'),
+              ('Tra từ', FigmaGlyph.search, '/learn/words'),
+              ('Thi thử', FigmaGlyph.webExam, '/exams'),
+              ('Hội thoại', FigmaGlyph.webConversation, '/conversations'),
             ])
               _NavigationItem(
                 label: label,
@@ -118,38 +117,32 @@ class _NavigationItem extends StatelessWidget {
     required this.onTap,
   });
 
-  final String label, icon;
+  final String label;
+  final FigmaGlyph icon;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? brandTeal : brandInk;
+    final color = selected ? context.hanyu.interactive : context.hanyu.heading;
     final radius = BorderRadius.circular(10);
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? softSurface : Colors.transparent,
+        color: selected ? context.hanyu.soft : Colors.transparent,
         borderRadius: radius,
         child: InkWell(
           borderRadius: radius,
           onTap: onTap,
-          focusColor: brandTeal.withValues(alpha: .18),
+          focusColor: context.hanyu.interactive.withValues(alpha: .18),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
               child: Row(
                 children: [
-                  SvgPicture.asset(
-                    'assets/figma/web-$icon.svg',
-                    colorFilter: ColorFilter.mode(
-                      selected ? brandTeal : mutedText,
-                      BlendMode.srcIn,
-                    ),
-                    excludeFromSemantics: true,
-                  ),
+                  FigmaIcon(icon, size: 18, color: color),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

@@ -43,7 +43,7 @@ class ExamResultScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   'Đáp án: ${attempt.questions[i].choices[attempt.questions[i].correct]}',
-                  style: const TextStyle(color: brandTeal),
+                  style: TextStyle(color: context.hanyu.interactive),
                 ),
                 Text(attempt.questions[i].explanation),
               ],

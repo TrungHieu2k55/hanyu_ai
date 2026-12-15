@@ -10,10 +10,12 @@ const samplePersonStrokes = [
 class StrokeIllustrationPainter extends CustomPainter {
   const StrokeIllustrationPainter({
     required this.active,
+    this.color = brandTeal,
     this.progress = 1,
     this.faint = false,
   });
   final int active;
+  final Color color;
   final double progress;
   final bool faint;
   @override
@@ -30,7 +32,7 @@ class StrokeIllustrationPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..strokeWidth = 7
-        ..color = brandTeal.withValues(
+        ..color = color.withValues(
           alpha: faint
               ? .22
               : i == active
@@ -51,5 +53,6 @@ class StrokeIllustrationPainter extends CustomPainter {
   bool shouldRepaint(covariant StrokeIllustrationPainter oldDelegate) =>
       oldDelegate.active != active ||
       oldDelegate.progress != progress ||
-      oldDelegate.faint != faint;
+      oldDelegate.faint != faint ||
+      oldDelegate.color != color;
 }

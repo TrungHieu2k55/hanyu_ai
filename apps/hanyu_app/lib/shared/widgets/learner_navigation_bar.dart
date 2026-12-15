@@ -22,7 +22,7 @@ class LearnerNavigationBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white,
+    color: context.hanyu.surface,
     child: SafeArea(
       top: false,
       bottom: bottom,
@@ -33,13 +33,26 @@ class LearnerNavigationBar extends StatelessWidget {
           const horizontalInset = 2.0;
           final labelWidth =
               constraints.maxWidth / labels.length - 2 * horizontalInset;
+          final scaler = MediaQuery.textScalerOf(context);
+          final compact = constraints.maxWidth < 360 && scaler.scale(14) > 21;
+          final displayLabels = [
+            for (final label in labels)
+              if (compact)
+                switch (label) {
+                  'Ôn tập' => 'Ôn',
+                  'Luyện tập' => 'Tập',
+                  _ => label,
+                }
+              else
+                label,
+          ];
           final painter = TextPainter(
             textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
+            textScaler: scaler,
           );
           final inheritedStyle = DefaultTextStyle.of(context).style;
           var labelHeight = 0.0;
-          for (final label in labels) {
+          for (final label in displayLabels) {
             painter.text = TextSpan(
               text: label,
               style: inheritedStyle.merge(labelStyle),
@@ -59,6 +72,7 @@ class LearnerNavigationBar extends StatelessWidget {
                       child: _Destination(
                         glyph: learnerNavigationGlyphs[index],
                         label: label,
+                        displayLabel: displayLabels[index],
                         labelStyle: labelStyle,
                         labelHeight: labelHeight,
                         horizontalInset: horizontalInset,
@@ -80,6 +94,7 @@ class _Destination extends StatelessWidget {
   const _Destination({
     required this.glyph,
     required this.label,
+    required this.displayLabel,
     required this.selected,
     required this.onTap,
     required this.labelStyle,
@@ -88,7 +103,7 @@ class _Destination extends StatelessWidget {
   });
 
   final FigmaGlyph glyph;
-  final String label;
+  final String label, displayLabel;
   final TextStyle labelStyle;
   final double labelHeight;
   final double horizontalInset;
@@ -97,7 +112,7 @@ class _Destination extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? brandTeal : mutedText;
+    final color = selected ? context.hanyu.interactive : context.hanyu.muted;
     return Semantics(
       container: true,
       label: label,
@@ -120,12 +135,12 @@ class _Destination extends StatelessWidget {
                   width: 64,
                   height: 28,
                   decoration: BoxDecoration(
-                    color: selected ? softSurface : Colors.transparent,
+                    color: selected ? context.hanyu.soft : Colors.transparent,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Center(
                     child: SizedBox.square(
-                      dimension: 20,
+                      dimension: 24,
                       child: FigmaIcon(glyph, color: color),
                     ),
                   ),
@@ -136,7 +151,7 @@ class _Destination extends StatelessWidget {
                   child: Align(
                     alignment: Alignment.topCenter,
                     child: Text(
-                      label,
+                      displayLabel,
                       textAlign: TextAlign.center,
                       style: labelStyle.copyWith(color: color),
                     ),

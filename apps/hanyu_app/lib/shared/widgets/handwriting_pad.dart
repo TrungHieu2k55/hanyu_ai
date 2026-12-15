@@ -1,5 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+
+import '../ui_tokens.dart';
+
 import 'package:doanchuyennganh2/shared/widgets/writing_grid_painter.dart';
 
 /// Captures normalized points; grading/recognition belongs outside the widget.
@@ -39,7 +42,7 @@ class _HandwritingPadState extends State<HandwritingPad> {
             final picture = ClipRRect(
               borderRadius: BorderRadius.circular(20),
               child: CustomPaint(
-                painter: WritingGridPainter(widget.strokes),
+                painter: WritingGridPainter(widget.strokes, context.hanyu),
                 foregroundPainter: widget.overlay,
                 child: const SizedBox.expand(),
               ),

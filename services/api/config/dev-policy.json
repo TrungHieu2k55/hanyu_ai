@@ -1,0 +1,8 @@
+{
+  "terms_version": "hanyu-dev-2026-12",
+  "terms_markdown": "# Thử nghiệm nội bộ Hanyu AI\n\nBản này dành cho nhóm dev và tài khoản thử. Chỉ dùng tên giả, nội dung học mẫu và tệp thu/chụp được tạo riêng cho bài thử. Khi chọn đồng ý, bạn xác nhận phạm vi thử nghiệm nội bộ này.",
+  "privacy_version": "hanyu-dev-privacy-2026-12",
+  "privacy_markdown": "# Dữ liệu thử nghiệm\n\nSupabase dev lưu hồ sơ thử, từ riêng, lịch sử học và các tệp ảnh hoặc âm thanh mà bạn chủ động gửi trong luồng tương ứng. Nhóm dev dùng dữ liệu thử để kiểm tính năng và xử lý lỗi. Hãy dùng dữ liệu tổng hợp hoặc dữ liệu bạn có quyền dùng cho bài thử.",
+  "training_policy_version": "hanyu-dev-training-2026-12",
+  "training_markdown": "# Lựa chọn góp mẫu độc lập\n\nBạn có thể từ chối góp mẫu và vẫn dùng các tính năng thử nghiệm. Khi bật, hệ thống ghi nhận lựa chọn để nhóm dev xử lý mẫu phù hợp với phạm vi thử. Bạn có thể đổi lựa chọn trong Cá nhân."
+}

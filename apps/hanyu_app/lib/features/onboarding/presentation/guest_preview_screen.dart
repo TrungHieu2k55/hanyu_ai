@@ -31,14 +31,17 @@ class GuestPreviewScreen extends StatelessWidget {
       children: [
         const Text('Khám phá một từ và xem cách viết trước khi tạo tài khoản.'),
         const SizedBox(height: 16),
-        const LearnerSurface(color: softSurface, child: _WordDefinition()),
+        LearnerSurface(color: context.hanyu.soft, child: _WordDefinition()),
         const SizedBox(height: 16),
         LearnerSurface(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(
             children: [
               _GuestAction(
-                icon: const FigmaIcon(FigmaGlyph.practice, color: brandTeal),
+                icon: FigmaIcon(
+                  FigmaGlyph.practice,
+                  color: context.hanyu.interactive,
+                ),
                 title: 'Xem nét chữ 人',
                 subtitle: 'Chỉ xem mẫu, chưa ghi kết quả học.',
                 onTap: () => _stroke(context),
@@ -131,18 +134,21 @@ class _GuestStroke extends StatelessWidget {
     body: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'rén · người',
-          style: TextStyle(color: brandTeal, fontWeight: FontWeight.w700),
+          style: TextStyle(
+            color: context.hanyu.interactive,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         const SizedBox(height: 16),
         LearnerSurface(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'Quan sát hướng từng nét',
-                style: TextStyle(color: mutedText, fontSize: 14),
+                style: TextStyle(color: context.hanyu.muted, fontSize: 14),
               ),
               const SizedBox(height: 8),
               Semantics(
@@ -211,13 +217,16 @@ class _WordDefinition extends StatelessWidget {
           fontFamily: 'Noto Sans SC',
           fontSize: centered ? 68 : 50,
           fontWeight: FontWeight.w700,
-          color: brandInk,
+          color: context.hanyu.heading,
         ),
       ),
       const SizedBox(height: 4),
       Text(
         centered ? 'péngyou' : 'péngyou · Bạn bè',
-        style: const TextStyle(color: brandTeal, fontWeight: FontWeight.w700),
+        style: TextStyle(
+          color: context.hanyu.interactive,
+          fontWeight: FontWeight.w700,
+        ),
       ),
       const SizedBox(height: 6),
       Text(centered ? 'Bạn; bạn bè' : '他是我的朋友。'),
@@ -236,7 +245,7 @@ class _GuestNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LearnerSurface(
-    color: softSurface,
+    color: context.hanyu.soft,
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -249,7 +258,7 @@ class _GuestNotice extends StatelessWidget {
               Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
               Text(
                 detail,
-                style: const TextStyle(color: mutedText, fontSize: 14),
+                style: TextStyle(color: context.hanyu.muted, fontSize: 14),
               ),
             ],
           ),
@@ -280,14 +289,14 @@ class _GuestAction extends StatelessWidget {
         height: 34,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: softSurface,
+          color: context.hanyu.soft,
           borderRadius: BorderRadius.circular(12),
         ),
         child: icon,
       ),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text(subtitle),
-      trailing: const Icon(Icons.arrow_forward, color: mutedText),
+      trailing: Icon(Icons.arrow_forward, color: context.hanyu.muted),
       onTap: onTap,
     ),
   );

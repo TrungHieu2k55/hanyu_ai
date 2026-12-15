@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../features/practice/domain/local_practice.dart';
 import '../local/practice_validation.dart';
+import 'speech_end_detector.dart';
 
 abstract interface class PracticeImagePicker {
   Future<LocalMediaInput?> pick({required bool camera});
@@ -80,7 +81,22 @@ Uint8List pcmToWav(Uint8List pcm) {
   return out;
 }
 
-class DevicePracticeRecorder implements PracticeRecorder {
+abstract interface class SpeechAwareRecorder {
+  set detectSpeechEnd(bool value);
+  bool get speechDetected;
+  bool get speechEnded;
+}
+
+class DevicePracticeRecorder implements PracticeRecorder, SpeechAwareRecorder {
+  SpeechEndDetector? _speech;
+  @override
+  set detectSpeechEnd(bool value) =>
+      _speech = value ? SpeechEndDetector() : null;
+  @override
+  bool get speechDetected => _speech?.hasSpeech ?? true;
+  @override
+  bool get speechEnded => _speech?.ended ?? false;
+
   AudioRecorder? recorder;
   StreamSubscription<Uint8List>? subscription;
   BytesBuilder buffer = BytesBuilder(copy: false);
@@ -109,8 +125,11 @@ class DevicePracticeRecorder implements PracticeRecorder {
       ),
     );
     active = true;
+    final ready = _speech == null ? null : Completer<void>();
     subscription = stream.listen(
       (bytes) {
+        if (bytes.isEmpty) return;
+        _speech?.add(bytes);
         final remain = 1920000 - buffer.length;
         if (remain > 0) {
           buffer.add(
@@ -119,17 +138,32 @@ class DevicePracticeRecorder implements PracticeRecorder {
                 : bytes,
           );
         }
+        if (ready != null && !ready.isCompleted) ready.complete();
       },
       onError: (Object e) {
         interruption = 'Microphone bị gián đoạn. Kiểm tra bản thu rồi thử lại.';
+        if (ready != null && !ready.isCompleted) ready.complete();
       },
       onDone: () {
         if (active && !stopping) {
           interruption =
               'Thiết bị đã ngừng thu. Có thể nghe lại phần thu được.';
         }
+        if (ready != null && !ready.isCompleted) ready.complete();
       },
     );
+    if (ready != null) {
+      try {
+        await ready.future.timeout(const Duration(seconds: 3));
+        if (interruption != null) practiceError(interruption!);
+      } on TimeoutException {
+        await cancel();
+        practiceError('Mic chưa sẵn sàng. Hãy bấm mic và thử lại.');
+      } catch (_) {
+        await cancel();
+        rethrow;
+      }
+    }
   }
 
   @override

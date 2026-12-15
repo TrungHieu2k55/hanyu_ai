@@ -30,10 +30,14 @@ class ProfileScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const CircleAvatar(
+            CircleAvatar(
               radius: 28,
-              backgroundColor: softSurface,
-              child: Icon(Icons.person_outline, color: brandTeal, size: 32),
+              backgroundColor: context.hanyu.soft,
+              child: Icon(
+                Icons.person_outline,
+                color: context.hanyu.interactive,
+                size: 32,
+              ),
             ),
             const SizedBox(height: 16),
             Text(

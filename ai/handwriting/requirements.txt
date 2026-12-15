@@ -1,0 +1,6 @@
+# Dedicated training environment, not FastAPI runtime dependencies.
+# Local verification: Python 3.12 / torch 2.11.0+cpu / Pillow 12.0.0 / numpy 1.26.4.
+# Kaggle: inspect preinstalled versions before installing or changing CUDA packages.
+torch>=2.6,<3
+Pillow>=11,<13
+numpy>=1.26,<3

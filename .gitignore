@@ -51,6 +51,9 @@ app.*.map.json
 ai/handwriting/data/
 ai/handwriting/runs/
 ai/handwriting/artifacts/
+ai/handwriting/*.egg-info/
+ai/handwriting.zip
+ai/handwriting/**/ink-cache.npy
 ai/handwriting/**/__pycache__/
 *.pt
 *.pth
@@ -79,3 +82,5 @@ key.properties
 *.db
 *.db-wal
 *.db-shm
+
+/supabase/seed/hsk-300-review.local.csv

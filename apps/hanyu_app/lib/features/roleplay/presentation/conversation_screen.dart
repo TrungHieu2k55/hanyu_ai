@@ -115,13 +115,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontSize: 14, color: mutedText)),
+          Text(
+            label,
+            style: TextStyle(fontSize: 14, color: context.hanyu.muted),
+          ),
           const SizedBox(height: 12),
           Text(content[0], style: const TextStyle(fontSize: 24)),
           const SizedBox(height: 8),
           Text(
             content[1],
-            style: const TextStyle(color: brandTeal, fontSize: 18),
+            style: TextStyle(color: context.hanyu.interactive, fontSize: 18),
           ),
           const SizedBox(height: 8),
           Text(content[2]),
@@ -169,7 +172,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
               padding: const EdgeInsets.all(18),
               margin: const EdgeInsets.only(bottom: 16),
               decoration: BoxDecoration(
-                color: softSurface,
+                color: context.hanyu.soft,
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Column(
@@ -177,7 +180,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 children: [
                   Text(
                     'Bạn · lượt ${i + 1}',
-                    style: const TextStyle(color: mutedText, fontSize: 14),
+                    style: TextStyle(color: context.hanyu.muted, fontSize: 14),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -191,9 +194,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
           ],
         ],
         if (!session.ended) ...[
-          const Text(
+          Text(
             'Bản nháp giữ tạm khi quay lại. Chưa gửi cho AI hoặc đồng bộ tài khoản.',
-            style: TextStyle(fontSize: 14, color: mutedText),
+            style: TextStyle(fontSize: 14, color: context.hanyu.muted),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -265,9 +268,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
           ),
         const SizedBox(height: 24),
         buildSectionHeading('Từ trong hội thoại'),
-        const Text(
+        Text(
           'Chỉ khớp từ có sẵn trong bộ mẫu; học liệu chưa được kiểm duyệt.',
-          style: TextStyle(color: mutedText, fontSize: 14),
+          style: TextStyle(color: context.hanyu.muted, fontSize: 14),
         ),
         for (final word in words)
           TextButton(

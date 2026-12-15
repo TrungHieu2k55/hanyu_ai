@@ -10,8 +10,8 @@ from test_ocr_postgres import DSN, TERMS, FixtureImages, TestTokens
 
 from app.backend import PostgresBackend
 from app.main import create_app
-from app.ports import Identity
-from app.postgres import Database
+from app.core.ports import Identity
+from app.infrastructure.postgres import Database
 
 
 @unittest.skipUnless(DSN, "Set HANYU_TEST_DATABASE_URL with migrations installed")
@@ -100,6 +100,18 @@ class VocabularyTests(unittest.TestCase):
                 (revision, entry),
             )
         return str(entry)
+
+    def test_hsk_six_filter_and_details(self):
+        high = self.add_word(6, "本质", "běnzhì", "bản chất", reading_key="ben3zhi4")
+        self.add_word(6, "变更", "biàngēng", "thay đổi", reading_key="bian4geng1", published=False)
+        filtered = self.client.get("/v1/vocabulary", params={"hsk_level": 6}, headers=self.headers())
+        self.assertEqual(filtered.status_code, 200, filtered.text)
+        self.assertEqual([word["entry_id"] for word in filtered.json()["items"]], [high])
+        detail = self.client.get(f"/v1/vocabulary/{high}", headers=self.headers())
+        self.assertEqual(detail.status_code, 200, detail.text)
+        self.assertEqual(detail.json()["hsk_level"], 6)
+        invalid = self.client.get("/v1/vocabulary", params={"hsk_level": 7}, headers=self.headers())
+        self.assertEqual(invalid.status_code, 422, invalid.text)
 
     def test_search_publication_scope_and_pagination(self):
         for query in ("朋友", "péngyou", "pengyou", "peng2you5", "ban be"):

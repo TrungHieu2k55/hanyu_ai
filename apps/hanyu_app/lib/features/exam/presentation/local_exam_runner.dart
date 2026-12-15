@@ -1,6 +1,8 @@
 import '../../../shared/ui_tokens.dart';
 import '../../../shared/widgets/learner_surface.dart';
 import '../../support/presentation/report_content_button.dart';
+import '../../practice/presentation/practice_widgets.dart'
+    show LocalAudioPlayer;
 
 import 'dart:async';
 
@@ -121,12 +123,12 @@ class _LocalExamRunnerState extends ConsumerState<LocalExamRunner>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         buildPageTitle(
-          'Luyện đọc · câu ${index + 1}/${attempt.questions.length}',
+          '${attempt.mode.title} · câu ${index + 1}/${attempt.questions.length}',
           'Đáp án chưa lưu không được tính khi nộp hoặc hết giờ.',
         ),
         const SizedBox(height: 16),
         LearnerSurface(
-          color: softSurface,
+          color: context.hanyu.soft,
           child: Wrap(
             alignment: WrapAlignment.spaceBetween,
             spacing: 16,
@@ -134,9 +136,9 @@ class _LocalExamRunnerState extends ConsumerState<LocalExamRunner>
             children: [
               Text(
                 '${remaining ~/ 60}:${(remaining % 60).toString().padLeft(2, '0')} còn lại',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 19,
-                  color: brandInk,
+                  color: context.hanyu.heading,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -151,8 +153,8 @@ class _LocalExamRunnerState extends ConsumerState<LocalExamRunner>
           value: (index + 1) / attempt.questions.length,
           minHeight: 5,
           borderRadius: BorderRadius.circular(3),
-          backgroundColor: surfaceBorder,
-          semanticsLabel: 'Tiến độ bài luyện đọc',
+          backgroundColor: context.hanyu.border,
+          semanticsLabel: 'Tiến độ ${attempt.mode.activityLabel.toLowerCase()}',
         ),
         const SizedBox(height: 24),
         LearnerSplit(
@@ -170,10 +172,16 @@ class _LocalExamRunnerState extends ConsumerState<LocalExamRunner>
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                    if (question.section == ExamSection.listening)
+                      LocalAudioPlayer(
+                        key: ValueKey(question.id),
+                        asset: devExamAudioAsset(question),
+                        enabled: remaining > 0,
+                      ),
                     ReportContentButton(
                       contentId: question.id,
                       version: attempt.packageVersion,
-                      label: 'Luyện đọc · câu ${index + 1}',
+                      label: '${attempt.mode.title} · câu ${index + 1}',
                       route: '/exams/attempts/${attempt.id}',
                       enabled: !busy && !expiring,
                     ),
@@ -260,7 +268,9 @@ class _LocalExamRunnerState extends ConsumerState<LocalExamRunner>
                   ),
                 const SizedBox(height: 24),
                 AsyncCommitButton(
-                  label: 'Nộp bài luyện đọc',
+                  label: attempt.mode == LocalExamMode.fullExam
+                      ? 'Nộp bài thi'
+                      : 'Nộp bài ${attempt.mode.title.toLowerCase()}',
                   enabled: !dirty && !busy && !expiring,
                   intentKey: 'submit:${attempt.id}',
                   onBusyChanged: saving,

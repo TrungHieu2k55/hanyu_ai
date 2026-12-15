@@ -1,4 +1,4 @@
-import '../../features/extended_learning/study_preview.dart';
+import '../../features/extended_learning/domain/study_preview.dart';
 import '../../features/content/application/learning_catalog.dart';
 import '../../features/content/domain/content_package.dart';
 import '../../features/content/domain/installed_catalog.dart';
@@ -55,6 +55,24 @@ class DriftLocalRepository implements LocalRepository {
       );
 
   static const _studyKey = 'expanded-study-v1';
+  static const _vocabularyPathKey = 'vocabulary-path-v1';
+
+  @override
+  Future<Map<String, dynamic>> loadVocabularyPath() async {
+    final raw = await _meta(_vocabularyPathKey);
+    return raw == null
+        ? <String, dynamic>{}
+        : jsonDecode(raw) as Map<String, dynamic>;
+  }
+
+  @override
+  Future<Map<String, dynamic>> updateVocabularyPath(
+    Map<String, dynamic> Function(Map<String, dynamic>) change,
+  ) => db.transaction(() async {
+    final next = change(await loadVocabularyPath());
+    await _setMeta(_vocabularyPathKey, jsonEncode(next));
+    return next;
+  });
 
   @override
   Future<StudyPreview> loadStudyPreview() async {

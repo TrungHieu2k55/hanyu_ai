@@ -10,9 +10,8 @@ class BrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (asset, size, radius) = large
-        ? ('welcome-ha', 56.0, 14.0)
-        : ('brand-ha', 34.0, 9.0);
+    final size = large ? 56.0 : 34.0;
+    final radius = size / 4;
     return Semantics(
       label: 'Logo Hanyu AI',
       image: true,
@@ -22,7 +21,7 @@ class BrandMark extends StatelessWidget {
           borderRadius: BorderRadius.circular(radius),
         ),
         child: SvgPicture.asset(
-          'assets/figma/$asset.svg',
+          'assets/figma/color-logo.svg',
           width: size,
           height: size,
           excludeFromSemantics: true,

@@ -82,13 +82,16 @@ class _PersonalWordsScreenState extends State<PersonalWordsScreen> {
                 Text(word.hanzi, style: const TextStyle(fontSize: 30)),
                 Text(
                   word.pinyin,
-                  style: const TextStyle(color: brandTeal, fontSize: 18),
+                  style: TextStyle(
+                    color: context.hanyu.interactive,
+                    fontSize: 18,
+                  ),
                 ),
                 Text(word.vietnamese),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Từ riêng · chưa kiểm duyệt',
-                  style: TextStyle(color: mutedText, fontSize: 14),
+                  style: TextStyle(color: context.hanyu.muted, fontSize: 14),
                 ),
                 TextButton(
                   onPressed: () async {

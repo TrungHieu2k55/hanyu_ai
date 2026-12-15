@@ -81,7 +81,9 @@ class ExamStore {
       }
     }
     if (pack == null) throw const LocalDataException('Không tìm thấy bộ đề.');
-    if (mode == LocalExamMode.fullExam && !pack.readyForFullExam) {
+    if (mode == LocalExamMode.fullExam &&
+        !pack.readyForFullExam &&
+        !pack.readyForDevSimulation) {
       throw const LocalDataException(
         'Đề chưa đủ nội dung được duyệt và audio. Chỉ mở xem nháp hoặc luyện đọc.',
       );
@@ -98,12 +100,14 @@ class ExamStore {
       await _expired(existing.first);
       return;
     }
-    final questions = mode == LocalExamMode.readingPractice
-        ? pack.questions.where((q) => q.section == ExamSection.reading).toList()
-        : pack.questions;
+    final section = mode.section;
+    final questions = section == null
+        ? pack.questions
+        : pack.questions.where((q) => q.section == section).toList();
     if ((pack.fromCatalog &&
             mode == LocalExamMode.readingPractice &&
             !pack.readyForReading) ||
+        (mode == LocalExamMode.listeningPractice && !pack.readyForListening) ||
         questions.isEmpty ||
         questions.length > 20 ||
         questions.map((q) => q.id).toSet().length != questions.length) {
@@ -261,7 +265,7 @@ class ExamStore {
             (r['packageId'] as String).length > 100 ||
             r['packageVersion'] is! String ||
             (r['packageVersion'] as String).length > 100 ||
-            ![1, 2, 3].contains(level) ||
+            (level is! int || level < 1 || level > 6) ||
             questions.isEmpty ||
             questions.length > 20 ||
             questions.map((q) => q.id).toSet().length != questions.length ||
@@ -270,8 +274,10 @@ class ExamStore {
             r['position'] >= questions.length ||
             r['timedOut'] is! bool ||
             deadline.difference(started) != const Duration(minutes: 20) ||
-            (mode == LocalExamMode.readingPractice &&
-                questions.any((q) => q.section != ExamSection.reading)) ||
+            (mode.section != null &&
+                questions.any((q) => q.section != mode.section)) ||
+            (mode == LocalExamMode.listeningPractice &&
+                questions.length != 10) ||
             (submitted == null && (score != null || r['timedOut'] == true)) ||
             (submitted != null &&
                 (score is! int ||

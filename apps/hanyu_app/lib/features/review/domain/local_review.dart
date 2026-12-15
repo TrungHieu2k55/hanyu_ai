@@ -40,10 +40,12 @@ class LocalReviewState {
     this.dueCount = 0,
     this.eventCount = 0,
     this.events = const [],
+    this.dueDates = const {},
   });
   final List<LocalReviewSession> sessions;
   final int dueCount, eventCount;
   final List<LocalReviewEvent> events;
+  final Map<String, DateTime> dueDates;
   LocalReviewSession? get active {
     for (final session in sessions) {
       if (!session.completed) return session;

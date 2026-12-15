@@ -29,12 +29,26 @@ class InvalidInk(ValueError):
     pass
 
 
+def _is_plain_gray(image: Image.Image) -> bool:
+    return (image.mode == "L" and "transparency" not in image.info
+            and image.getexif().get(0x0112, 1) in (0, 1))
+
+
+def preprocess_uint8(image: Image.Image, config: PreprocessConfig = PreprocessConfig()) -> np.ndarray:
+    """Same as preprocess but as 64x64 uint8 (lossless: pixels are k/255). For caching."""
+    return np.rint(preprocess(image, config)[0] * 255).astype(np.uint8)
+
+
 def preprocess(image: Image.Image, config: PreprocessConfig = PreprocessConfig()) -> np.ndarray:
     if image.width * image.height > config.max_pixels:
         raise InvalidInk("Image exceeds configured pixel limit")
-    image = ImageOps.exif_transpose(image).convert("RGBA")
-    background = Image.new("RGBA", image.size, "white")
-    gray = np.asarray(Image.alpha_composite(background, image).convert("L"))
+    if _is_plain_gray(image):
+        # Fast path, identical result: opaque 8-bit gray has nothing to composite or rotate.
+        gray = np.asarray(image)
+    else:
+        image = ImageOps.exif_transpose(image).convert("RGBA")
+        background = Image.new("RGBA", image.size, "white")
+        gray = np.asarray(Image.alpha_composite(background, image).convert("L"))
     mask = gray < config.foreground_threshold
     if np.count_nonzero(mask) < config.minimum_ink_pixels:
         raise InvalidInk("Blank canvas or insufficient ink")

@@ -22,20 +22,20 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text(
+      Text(
         'Một chút mỗi ngày,',
         style: TextStyle(
           fontSize: 26,
           fontWeight: FontWeight.w800,
-          color: brandInk,
+          color: context.hanyu.heading,
         ),
       ),
-      const Text(
+      Text(
         'gần hơn với tiếng Trung.',
         style: TextStyle(
           fontSize: 26,
           fontWeight: FontWeight.w800,
-          color: brandTeal,
+          color: context.hanyu.interactive,
         ),
       ),
       const SizedBox(height: 10),
@@ -44,7 +44,7 @@ class HomeScreen extends StatelessWidget {
       Container(
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
-          color: brandInk,
+          color: context.hanyu.brandPanel,
           borderRadius: BorderRadius.circular(24),
         ),
         child: Column(
@@ -72,8 +72,8 @@ class HomeScreen extends StatelessWidget {
             const SizedBox(height: 20),
             FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: brandInk,
+                backgroundColor: context.hanyu.surface,
+                foregroundColor: context.hanyu.heading,
               ),
               onPressed: onWords,
               icon: const Icon(Icons.arrow_forward_rounded),
@@ -118,17 +118,20 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 22),
-      const PanelCard(
+      PanelCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Từ của ngày', style: TextStyle(color: mutedText)),
+            Text('Từ của ngày', style: TextStyle(color: context.hanyu.muted)),
             SizedBox(height: 12),
             Text(
               '朋友',
               style: TextStyle(fontSize: 44, fontWeight: FontWeight.w600),
             ),
-            Text('péngyou', style: TextStyle(color: brandTeal, fontSize: 20)),
+            Text(
+              'péngyou',
+              style: TextStyle(color: context.hanyu.interactive, fontSize: 20),
+            ),
             SizedBox(height: 6),
             Text('Bạn bè — cùng nhau học thêm một điều mới.'),
           ],

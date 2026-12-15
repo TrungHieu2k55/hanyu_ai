@@ -11,11 +11,11 @@ from test_api import png
 from test_ocr_postgres import DSN, TERMS, FixtureImages, TestTokens, run_async
 
 from app.backend import PostgresBackend
-from app.deletion_worker import purge_one
+from app.features.accounts.deletion_worker import purge_one
 from app.main import create_app
-from app.ports import Identity
-from app.postgres import Database
-from app.smoke import LEARNER_PATHS, run_checks
+from app.core.ports import Identity
+from app.infrastructure.postgres import Database
+from app.cli.smoke import LEARNER_PATHS, run_checks
 
 TRAINING = "training-dev-v1"
 POLICIES = {
@@ -158,6 +158,35 @@ class AccountsPostgresTests(unittest.TestCase):
                 (self.users["a"].user_id,),
             ).fetchone()[0],
             2,
+        )
+
+    def test_profile_accepts_hsk_four_to_six_and_rejects_out_of_range(self):
+        self.assertEqual(self.boot(hsk_target=0).status_code, 422)
+        self.assertEqual(self.boot(hsk_target=7).status_code, 422)
+        created = self.boot(hsk_target=6)
+        self.assertEqual(created.status_code, 201, created.text)
+        profile = created.json()
+        self.assertEqual(profile["hsk_target"], 6)
+
+        for level in (4, 5, 6):
+            updated = self.client.patch(
+                "/v1/me",
+                json={"expected_version": profile["version"], "hsk_target": level},
+                headers=self.headers(),
+            )
+            self.assertEqual(updated.status_code, 200, updated.text)
+            profile = updated.json()
+            self.assertEqual(profile["hsk_target"], level)
+
+        for level in (0, 7):
+            invalid = self.client.patch(
+                "/v1/me",
+                json={"expected_version": profile["version"], "hsk_target": level},
+                headers=self.headers(),
+            )
+            self.assertEqual(invalid.status_code, 422, invalid.text)
+        self.assertEqual(
+            self.client.get("/v1/me", headers=self.headers()).json()["hsk_target"], 6
         )
 
     def test_reacceptance_and_training_withdrawal_are_scoped_and_idempotent(self):

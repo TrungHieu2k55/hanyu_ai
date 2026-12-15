@@ -1,9 +1,12 @@
 import 'dart:convert';
 
+import '../../../shared/widgets/figma_icon.dart';
+
 import '../domain/local_profile.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:doanchuyennganh2/app/local/local_providers.dart';
 import 'package:doanchuyennganh2/app/local/local_drafts.dart';
 import 'package:doanchuyennganh2/core/local/local_models.dart';
@@ -68,7 +71,15 @@ class _LocalProfileScreenState extends ConsumerState<LocalProfileScreen> {
           'Hồ sơ và nhịp học',
           'Thiết lập trên thiết bị, chưa liên kết tài khoản.',
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.contrast_outlined),
+          title: const Text('Giao diện'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.go('/settings/appearance'),
+        ),
+        const SizedBox(height: 12),
         TextField(
           controller: name,
           enabled: !busy,
@@ -80,6 +91,7 @@ class _LocalProfileScreenState extends ConsumerState<LocalProfileScreen> {
         DropdownButtonFormField<int>(
           key: ValueKey('level:$resetGeneration'),
           initialValue: level,
+          isExpanded: true,
           decoration: const InputDecoration(labelText: 'Mục tiêu HSK'),
           items: [
             for (final n in [1, 2, 3])
@@ -96,6 +108,7 @@ class _LocalProfileScreenState extends ConsumerState<LocalProfileScreen> {
         DropdownButtonFormField<int>(
           key: ValueKey('minutes:$resetGeneration'),
           initialValue: minutes,
+          isExpanded: true,
           decoration: const InputDecoration(labelText: 'Phút học mỗi ngày'),
           items: [
             for (final n in LocalProfile.dailyMinutes)
@@ -111,6 +124,7 @@ class _LocalProfileScreenState extends ConsumerState<LocalProfileScreen> {
         const SizedBox(height: 16),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
+          secondary: const FigmaIcon(FigmaGlyph.speaker),
           title: const Text('Âm thanh bài học'),
           value: sound,
           onChanged: busy

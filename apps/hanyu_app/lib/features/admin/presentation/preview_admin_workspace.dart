@@ -10,6 +10,7 @@ import 'package:doanchuyennganh2/features/roleplay/data/sample_scenarios.dart';
 import 'package:doanchuyennganh2/features/vocabulary/data/sample_vocabulary.dart';
 import 'package:doanchuyennganh2/shared/ui_tokens.dart';
 import 'package:doanchuyennganh2/shared/widgets/brand_mark.dart';
+import 'package:doanchuyennganh2/shared/widgets/figma_icon.dart';
 import 'package:doanchuyennganh2/shared/widgets/detail_scaffold.dart';
 import 'package:doanchuyennganh2/shared/widgets/panel_card.dart';
 import 'package:doanchuyennganh2/shared/widgets/presentation_helpers.dart';
@@ -208,18 +209,19 @@ class _PreviewAdminWorkspaceState extends State<PreviewAdminWorkspace> {
             padding: const EdgeInsets.only(bottom: 8),
             child: ListTile(
               selected: section == i,
-              selectedTileColor: softSurface,
+              selectedTileColor: context.hanyu.soft,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
-              leading: Icon(
-                [
-                  Icons.dashboard_outlined,
-                  Icons.translate,
-                  Icons.quiz_outlined,
-                  Icons.forum_outlined,
-                  Icons.flag_outlined,
+              leading: FigmaIcon(
+                const [
+                  FigmaGlyph.progress,
+                  FigmaGlyph.review,
+                  FigmaGlyph.help,
+                  FigmaGlyph.conversation,
+                  FigmaGlyph.flag,
                 ][i],
+                size: 20,
               ),
               title: Text(sections[i]),
               onTap: () {
@@ -235,9 +237,9 @@ class _PreviewAdminWorkspaceState extends State<PreviewAdminWorkspace> {
       children: [
         const PreviewNotice(),
         const SizedBox(height: 12),
-        const Text(
+        Text(
           'Admin mẫu độc lập · không xác thực quyền thật · mọi thay đổi chỉ trong RAM.',
-          style: TextStyle(fontSize: 14, color: mutedText),
+          style: TextStyle(fontSize: 14, color: context.hanyu.muted),
         ),
         const SizedBox(height: 24),
         buildPageTitle(

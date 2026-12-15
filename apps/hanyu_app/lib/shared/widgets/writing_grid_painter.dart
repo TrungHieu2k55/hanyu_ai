@@ -2,20 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:doanchuyennganh2/shared/ui_tokens.dart';
 
 class WritingGridPainter extends CustomPainter {
-  WritingGridPainter(this.strokes);
+  WritingGridPainter(this.strokes, this.colors);
+  final HanyuColors colors;
   final List<List<Offset>> strokes;
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
+    canvas.drawRect(Offset.zero & size, Paint()..color = colors.surface);
     final line = Paint()
-      ..color = const Color(0xFFCEDFDF)
+      ..color = colors.grid
       ..strokeWidth = 1;
-    canvas.drawRect(
-      Rect.fromLTWH(.5, .5, size.width - 1, size.height - 1),
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(.5, .5, size.width - 1, size.height - 1),
+        const Radius.circular(20),
+      ),
       Paint()
-        ..color = brandTeal
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
+        ..color = colors.control
+        ..style = PaintingStyle.stroke,
     );
     canvas.drawLine(
       Offset(size.width / 2, 0),
@@ -27,10 +30,11 @@ class WritingGridPainter extends CustomPainter {
       Offset(size.width, size.height / 2),
       line,
     );
+    line.color = colors.guide;
     canvas.drawLine(Offset.zero, Offset(size.width, size.height), line);
     canvas.drawLine(Offset(size.width, 0), Offset(0, size.height), line);
     final pen = Paint()
-      ..color = brandTeal
+      ..color = colors.interactive
       ..strokeWidth = 6
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
@@ -39,7 +43,7 @@ class WritingGridPainter extends CustomPainter {
         canvas.drawCircle(
           stroke.first * size.width,
           3,
-          Paint()..color = brandTeal,
+          Paint()..color = colors.interactive,
         );
         continue;
       }

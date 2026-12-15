@@ -51,6 +51,12 @@ dependencies:
   share_plus: ^13.3.1
   flutter_svg: ^2.5.0
   flutter_tts: 4.2.5
+  supabase_flutter: ^2.18.3
+  http: ^1.6.0
+  http_parser: ^4.1.2
+  shared_preferences: ^2.5.6
+  flutter_local_notifications: 21.0.0
+  timezone: ^0.11.2
 
 dev_dependencies:
   flutter_test:
@@ -78,6 +84,8 @@ flutter:
 
   assets:
     - assets/figma/
+    - assets/dev_exam_audio/
+    - assets/dev_guided_audio/
     - assets/fonts/Inter-OFL.txt
     - assets/fonts/NotoSansSC-OFL.txt
   fonts:

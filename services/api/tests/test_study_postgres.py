@@ -5,6 +5,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import psycopg
+from psycopg.types.json import Jsonb
 from fastapi.testclient import TestClient
 from test_accounts_postgres import POLICIES
 from test_api import wav
@@ -13,9 +14,9 @@ from test_ocr_postgres import DSN, TERMS, FixtureImages, TestTokens
 
 from app.backend import PostgresBackend
 from app.main import create_app
-from app.ports import Identity
-from app.postgres import Database
-from app.study_tools import next_reminder
+from app.core.ports import Identity
+from app.infrastructure.postgres import Database
+from app.features.study.study_tools import next_reminder
 
 BASE = "/v1/study"
 
@@ -97,6 +98,83 @@ class StudyApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, status, response.text)
         return response
+
+    def test_vocabulary_path_resumes_privately_and_submits_once(self):
+        lesson_id = f"words-{uuid4().hex}"
+        base = f"{BASE}/vocabulary-path"
+        path = f"{base}/{lesson_id}"
+        self.conn.execute(
+            "INSERT INTO app.vocabulary_path_lessons VALUES (%s,1,6,'Fixture',1,NULL,false)",
+            (lesson_id,),
+        )
+        fixture_words = []
+
+        def cleanup_path():
+            self.conn.execute("DELETE FROM app.vocabulary_path_progress WHERE lesson_id=%s", (lesson_id,))
+            self.conn.execute("DELETE FROM app.vocabulary_path_words WHERE lesson_id=%s", (lesson_id,))
+            self.conn.execute("DELETE FROM app.vocabulary_path_lessons WHERE id=%s", (lesson_id,))
+            for entry in fixture_words:
+                self.conn.execute("UPDATE app.vocabulary SET published_revision_id=NULL WHERE id=%s", (entry,))
+                self.conn.execute("DELETE FROM app.vocabulary_revisions WHERE entry_id=%s", (entry,))
+                self.conn.execute("DELETE FROM app.vocabulary WHERE id=%s", (entry,))
+
+        self.addCleanup(cleanup_path)
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            self.conn.execute(
+                "UPDATE app.vocabulary_path_lessons SET reviewed_at=now(),published=true WHERE id=%s",
+                (lesson_id,),
+            )
+        for slot, hanzi in enumerate("甲乙丙丁戊己庚辛壬癸", start=1):
+            entry, revision = uuid4(), uuid4()
+            fixture_words.append(entry)
+            self.conn.execute(
+                "INSERT INTO app.vocabulary (id,hanzi,reading_key,sense_id) VALUES (%s,%s,%s,%s)",
+                (entry, hanzi, f"fixture{slot}", uuid4()),
+            )
+            self.conn.execute(
+                """
+                INSERT INTO app.vocabulary_revisions
+                (id,entry_id,revision,status,pinyin_display,vietnamese,hsk_level,examples,
+                 source_name,source_external_id,source_version,license,content_hash,reviewed_at,published_at)
+                VALUES (%s,%s,1,'published','jiǎ',%s,6,%s,'fixture',%s,'1','test',%s,now(),now())
+                """,
+                (revision, entry, f"Nghĩa {slot}", Jsonb([{"hanzi": hanzi, "pinyin": "jiǎ", "vietnamese": "Ví dụ"}]),
+                 str(entry), "0" * 64),
+            )
+            self.conn.execute("UPDATE app.vocabulary SET published_revision_id=%s WHERE id=%s", (revision, entry))
+            self.conn.execute("INSERT INTO app.vocabulary_path_words VALUES (%s,1,%s,%s,%s)",
+                              (lesson_id, slot, entry, revision))
+        self.call("GET", path, 404)
+        self.conn.execute(
+            "UPDATE app.vocabulary_path_lessons SET reviewed_at=now(),published=true WHERE id=%s",
+            (lesson_id,),
+        )
+        self.assertIsNone(self.call("GET", path).json()["draft"])
+        self.call("PUT", path + "/draft", json={"revision":1,"version":0,"stage":"words","index":3,"answers":[]})
+        self.assertEqual(self.call("GET", base).json()["resume"], lesson_id)
+        other = self.call("GET", path, actor="b").json()
+        self.assertIsNone(other["draft"])
+        self.assertIsNone(self.call("GET", base, actor="b").json()["resume"])
+        resumed = self.call("GET", path).json()
+        self.assertEqual(resumed["draft"]["index"], 3)
+        self.assertNotIn("correct", resumed["questions"][0])
+        outdated = self.call("PUT", path + "/draft", 409,
+                             json={"revision":1,"version":0,"stage":"words","index":5,"answers":[]})
+        self.assertEqual(outdated.json()["code"], "PATH_PROGRESS_CONFLICT")
+        answers = [1, 2, 3, 0, 1]
+        self.call("PUT", path + "/draft", json={"revision":1,"version":1,"stage":"quiz","index":4,"answers":answers})
+        payload = {"revision":1,"version":2,"answers":answers}
+        key = uuid4()
+        result = self.call("POST", path + "/submit", key=key, json=payload).json()
+        self.assertEqual(result, {"version":3,"draft":None,"score":5})
+        replay = self.call("POST", path + "/submit", key=key, json=payload)
+        self.assertEqual(replay.headers["Idempotency-Replayed"], "true")
+        self.assertEqual(replay.json(), result)
+        self.conn.execute("UPDATE app.vocabulary_path_lessons SET published=false WHERE id=%s", (lesson_id,))
+        self.call("GET", path, 404)
+        self.assertEqual(self.call("GET", base).json()["history"][0]["score"], 5)
+
+
 
     def test_curriculum_online_offline_and_private_attempts(self):
         all_lessons = self.call("GET", f"{BASE}/lessons").json()["items"]

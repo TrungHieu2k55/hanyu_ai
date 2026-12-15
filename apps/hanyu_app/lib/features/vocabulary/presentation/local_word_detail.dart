@@ -103,14 +103,14 @@ class _LocalWordDetailState extends ConsumerState<LocalWordDetail> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LearnerSurface(
-          color: softSurface,
+          color: context.hanyu.soft,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'MỤC TỪ',
                 style: TextStyle(
-                  color: brandTeal,
+                  color: context.hanyu.interactive,
                   fontSize: 12,
                   letterSpacing: .8,
                 ),
@@ -123,7 +123,10 @@ class _LocalWordDetailState extends ConsumerState<LocalWordDetail> {
                   Expanded(
                     child: Text(
                       entry.pinyin,
-                      style: const TextStyle(fontSize: 20, color: brandTeal),
+                      style: TextStyle(
+                        fontSize: 20,
+                        color: context.hanyu.interactive,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -141,7 +144,10 @@ class _LocalWordDetailState extends ConsumerState<LocalWordDetail> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text(word.sourceLabel, style: const TextStyle(color: mutedText)),
+              Text(
+                word.sourceLabel,
+                style: TextStyle(color: context.hanyu.muted),
+              ),
             ],
           ),
         ),

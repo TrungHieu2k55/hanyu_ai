@@ -9,12 +9,13 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import ClientDisconnect
 
-from .auth import SupabaseJwtVerifier, authorize
-from .backend import postgres_backend_from_env
-from .contract import CONTRACT, parse_call, validator
-from .deletions import receipt_token
-from .errors import ApiError, error_response, invalid_input, request_id
-from .ports import Backend, TokenVerifier
+from app.core.auth import SupabaseJwtVerifier, authorize
+from app.backend import PostgresBackend, postgres_backend_from_env
+from app.infrastructure.health import dev_checks, ready
+from app.core.contract import CONTRACT, parse_call, validator
+from app.features.accounts.deletions import receipt_token
+from app.core.errors import ApiError, error_response, invalid_input, request_id
+from app.core.ports import Backend, TokenVerifier
 
 logger = logging.getLogger(__name__)
 
@@ -104,12 +105,20 @@ def create_app(
 
         async def run(request: Request) -> Response:
             if operation["operationId"] == "health":
-                status = (
-                    "ok"
-                    if verifier.configured and await backend.healthy()
-                    else "degraded"
+                details = {}
+                if isinstance(backend, PostgresBackend):
+                    checks = await backend.health.checks()
+                    checks["jwt"] = "configured" if verifier.configured else "missing"
+                    if getattr(app.state, "dev_health", False):
+                        checks.update(dev_checks())
+                        details["checks"] = checks
+                    healthy = ready(checks)
+                else:
+                    healthy = verifier.configured and await backend.healthy()
+                return JSONResponse(
+                    {"status": "ok" if healthy else "degraded", "api_version": "1", **details},
+                    headers={"Cache-Control": "no-store"},
                 )
-                return JSONResponse({"status": status, "api_version": "1"})
 
             name = operation["operationId"]
             identity = None

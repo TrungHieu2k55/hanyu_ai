@@ -104,10 +104,13 @@ class _LearnerShellState extends State<LearnerShell> {
           IconButton(
             tooltip: 'Cá nhân',
             onPressed: () => setState(() => tab = 4),
-            icon: const CircleAvatar(
+            icon: CircleAvatar(
               radius: 18,
-              backgroundColor: softSurface,
-              child: Icon(Icons.person_outline, color: brandTeal),
+              backgroundColor: context.hanyu.soft,
+              child: Icon(
+                Icons.person_outline,
+                color: context.hanyu.interactive,
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -127,11 +130,11 @@ class _LearnerShellState extends State<LearnerShell> {
                         NavigationRailDestination(
                           icon: FigmaIcon(
                             learnerNavigationGlyphs[i],
-                            color: mutedText,
+                            color: context.hanyu.muted,
                           ),
                           selectedIcon: FigmaIcon(
                             learnerNavigationGlyphs[i],
-                            color: brandTeal,
+                            color: context.hanyu.interactive,
                           ),
                           label: Text(labels[i]),
                         ),
@@ -197,7 +200,11 @@ class _LearnerShellState extends State<LearnerShell> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.style_outlined, size: 42, color: brandTeal),
+            Icon(
+              Icons.style_outlined,
+              size: 42,
+              color: context.hanyu.interactive,
+            ),
             const SizedBox(height: 20),
             Text(
               data.saved.isEmpty
@@ -245,9 +252,9 @@ class _LearnerShellState extends State<LearnerShell> {
         ),
       ),
       const SizedBox(height: 24),
-      const Text(
+      Text(
         'Bạn tự đánh giá, không phải điểm AI.',
-        style: TextStyle(color: mutedText),
+        style: TextStyle(color: context.hanyu.muted),
       ),
     ],
   );
