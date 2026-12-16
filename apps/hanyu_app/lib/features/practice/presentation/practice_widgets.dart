@@ -1,9 +1,9 @@
 import '../../../shared/widgets/async_commit_button.dart';
 
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/local/local_providers.dart';
@@ -125,7 +125,15 @@ class _SavedImageState extends ConsumerState<SavedImage> {
 }
 
 class LocalAudioPlayer extends ConsumerStatefulWidget {
-  const LocalAudioPlayer({this.mediaId, this.input, super.key});
+  const LocalAudioPlayer({
+    this.mediaId,
+    this.input,
+    this.asset,
+    this.enabled = true,
+    super.key,
+  });
+  final String? asset;
+  final bool enabled;
   final String? mediaId;
   final LocalMediaInput? input;
   @override
@@ -162,7 +170,10 @@ class _LocalAudioPlayerState extends ConsumerState<LocalAudioPlayer>
   @override
   void didUpdateWidget(covariant LocalAudioPlayer old) {
     super.didUpdateWidget(old);
-    if (old.mediaId != widget.mediaId || old.input?.id != widget.input?.id) {
+    if (old.mediaId != widget.mediaId ||
+        old.input?.id != widget.input?.id ||
+        old.asset != widget.asset ||
+        (old.enabled && !widget.enabled)) {
       unawaited(clear());
       playing = false;
     }
@@ -178,7 +189,7 @@ class _LocalAudioPlayerState extends ConsumerState<LocalAudioPlayer>
   }
 
   Future<void> toggle() async {
-    if (loading) return;
+    if (loading || !widget.enabled) return;
     setState(() {
       loading = true;
       error = null;
@@ -189,7 +200,13 @@ class _LocalAudioPlayerState extends ConsumerState<LocalAudioPlayer>
         return;
       }
       if (player == null) {
+        final asset = widget.asset;
+        final assetBytes = asset == null ? null : await rootBundle.load(asset);
         final bytes =
+            assetBytes?.buffer.asUint8List(
+              assetBytes.offsetInBytes,
+              assetBytes.lengthInBytes,
+            ) ??
             widget.input?.bytes ??
             (widget.mediaId == null
                 ? null
@@ -201,7 +218,7 @@ class _LocalAudioPlayerState extends ConsumerState<LocalAudioPlayer>
             'Audio không còn; bản chữ vẫn được giữ.',
           );
         }
-        if (!mounted) return;
+        if (!mounted || !widget.enabled) return;
         player = ref.read(practicePlayerFactoryProvider)();
         sub = player!.playing.listen(
           (p) {
@@ -209,23 +226,24 @@ class _LocalAudioPlayerState extends ConsumerState<LocalAudioPlayer>
           },
           onError: (Object e) {
             if (mounted) {
-              setState(
-                () => error = 'Không phát được audio. Có thể đọc bản chữ.',
-              );
+              setState(() {
+                playing = false;
+                error = 'Không phát được audio. Hãy thử lại.';
+              });
             }
           },
         );
         await player!.load(bytes);
       }
-      if (!mounted) return;
-      await player!.play();
+      if (!mounted || !widget.enabled) return;
+      await player?.play();
     } catch (e) {
       await clear();
       if (mounted) {
         setState(
           () => error = e is LocalDataException
               ? e.message
-              : 'Chưa phát được audio. Bản chữ vẫn còn.',
+              : 'Chưa phát được audio. Hãy thử lại.',
         );
       }
     } finally {
@@ -245,14 +263,16 @@ class _LocalAudioPlayerState extends ConsumerState<LocalAudioPlayer>
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       OutlinedButton.icon(
-        onPressed: loading ? null : toggle,
+        onPressed: loading || !widget.enabled ? null : toggle,
         icon: Icon(playing ? Icons.pause : Icons.play_arrow),
         label: Text(
           loading
               ? 'Đang tải audio…'
               : playing
               ? 'Tạm dừng audio'
-              : 'Nghe bản thu',
+              : widget.asset == null
+              ? 'Nghe bản thu'
+              : 'Nghe câu hỏi',
         ),
       ),
       if (error != null) Text(error!),

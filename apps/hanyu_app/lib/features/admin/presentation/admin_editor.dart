@@ -178,7 +178,12 @@ class _AdminEditorState extends ConsumerState<AdminEditor> {
                       value: 0,
                       child: Text('Chưa gán cấp'),
                     ),
-                  for (final n in [1, 2, 3])
+                  for (final n in [
+                    1,
+                    2,
+                    3,
+                    if (widget.kind == ContentKind.vocabulary) ...[4, 5, 6],
+                  ])
                     DropdownMenuItem(
                       value: n,
                       child: Text('HSK $n · mục tiêu'),

@@ -5,6 +5,9 @@ import '../../ocr/presentation/sample_image.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+
+import '../../../shared/ui_tokens.dart';
+
 import 'package:flutter/services.dart';
 
 import '../../../shared/widgets/status_panel.dart';
@@ -169,7 +172,7 @@ class _LocalPhotoEditorState extends PracticeEditorState<LocalPhotoEditor> {
             ),
             OutlinedButton.icon(
               onPressed: busy ? null : () => pick(false),
-              icon: const Icon(Icons.photo_library_outlined),
+              icon: const FigmaIcon(FigmaGlyph.image, size: 20),
               label: const Text('Chọn từ thư viện ảnh'),
             ),
           ],
@@ -358,7 +361,7 @@ class _PhotoPreview extends StatelessWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) => LearnerSurface(
-    color: const Color(0xFFF1F5F9),
+    color: context.hanyu.surface,
     child: Center(child: child),
   );
 }

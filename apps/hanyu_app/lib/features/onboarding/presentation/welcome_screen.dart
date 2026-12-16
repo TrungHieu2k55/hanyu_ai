@@ -48,16 +48,18 @@ class WelcomeScreen extends StatelessWidget {
         const SizedBox(height: 20),
         Text(
           'Gặp một chữ mới.\nBiến nó thành điều bạn nhớ.',
-          style: Theme.of(context).textTheme.headlineSmall
-              ?.copyWith(color: brandInk, fontWeight: FontWeight.w700),
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+            color: context.hanyu.heading,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         const SizedBox(height: 12),
         const Text(
           'Tra từ, luyện nét và dùng tiếng Trung trong những cuộc trò chuyện gần gũi.',
         ),
         const SizedBox(height: 16),
-        const LearnerSurface(
-          color: softSurface,
+        LearnerSurface(
+          color: context.hanyu.soft,
           child: Wrap(
             alignment: WrapAlignment.center,
             spacing: 8,
@@ -70,8 +72,8 @@ class WelcomeScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        const LearnerSurface(
-          color: softSurface,
+        LearnerSurface(
+          color: context.hanyu.soft,
           child: Text('Từ bạn gặp có thể được lưu vào bộ ôn của riêng mình.'),
         ),
         const SizedBox(height: 16),
@@ -111,15 +113,15 @@ class _LearningTile extends StatelessWidget {
       children: [
         Text(
           hanzi,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'Noto Sans SC',
             fontWeight: FontWeight.w700,
             fontSize: 36,
-            color: brandInk,
+            color: context.hanyu.heading,
           ),
         ),
         const SizedBox(height: 4),
-        Text(label, style: const TextStyle(fontSize: 14, color: mutedText)),
+        Text(label, style: TextStyle(fontSize: 14, color: context.hanyu.muted)),
       ],
     ),
   );

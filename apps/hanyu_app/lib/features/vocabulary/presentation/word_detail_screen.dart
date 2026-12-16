@@ -41,7 +41,7 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
                 w.personal
                     ? 'Từ riêng · chưa kiểm duyệt'
                     : 'Từ mẫu · chưa kiểm duyệt',
-                style: TextStyle(color: mutedText),
+                style: TextStyle(color: context.hanyu.muted),
               ),
               const SizedBox(height: 16),
               Text(
@@ -53,7 +53,10 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
               ),
               Text(
                 w.pinyin,
-                style: const TextStyle(fontSize: 24, color: brandTeal),
+                style: TextStyle(
+                  fontSize: 24,
+                  color: context.hanyu.interactive,
+                ),
               ),
               const SizedBox(height: 8),
               Text(w.vietnamese, style: const TextStyle(fontSize: 22)),
@@ -135,9 +138,9 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
           label: const Text('Báo lỗi từ này'),
         ),
         const SizedBox(height: 12),
-        const Text(
+        Text(
           'Phát âm mẫu và hoạt ảnh thứ tự nét chưa được tích hợp.',
-          style: TextStyle(color: mutedText, fontSize: 14),
+          style: TextStyle(color: context.hanyu.muted, fontSize: 14),
         ),
       ],
     );

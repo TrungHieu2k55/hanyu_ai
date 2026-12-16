@@ -1,0 +1,119 @@
+﻿param(
+    [ValidateSet('backend', 'api', 'ocr', 'conversation', 'cleanup', 'deletion', 'web', 'android', 'check')]
+    [string]$Target = 'backend',
+    [string]$DeviceId = 'emulator-5554'
+)
+
+$ErrorActionPreference = 'Stop'
+$config = @{}
+$lineNumber = 0
+foreach ($line in Get-Content -LiteralPath (Join-Path $PSScriptRoot '.env')) {
+    $lineNumber++
+    if ($line -match '^\s*(#|$)') { continue }
+    if ($line -notmatch '^\s*((?:HANYU_|SUPABASE_|OCR_)[A-Z0-9_]+|GEMINI_API_KEY|OPENROUTER_API_KEY)\s*=\s*(.*)$') {
+        throw "Dòng $lineNumber trong .env cần là một biến cấu hình Hanyu AI."
+    }
+    $name = $Matches[1]
+    $value = $Matches[2].Trim()
+    if ($value -match '^("(.*)"|''(.*)'')$') {
+        $value = $Matches[2] + $Matches[3]
+    }
+    if ($config.ContainsKey($name)) { throw "Biến $name bị khai báo trùng." }
+    $config[$name] = $value
+}
+
+if ($Target -in @('web', 'android')) {
+    $publicNames = @('HANYU_API_ORIGIN', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY')
+    foreach ($name in $publicNames) {
+        if ([string]::IsNullOrWhiteSpace($config[$name])) { throw "Thiếu $name trong .env." }
+    }
+    if ($config['SUPABASE_PUBLISHABLE_KEY'] -notmatch '^sb_publishable_[A-Za-z0-9_-]+$') {
+        throw 'Flutter cần khóa sb_publishable_.'
+    }
+
+    if ($Target -eq 'android') {
+        $adb = Join-Path $env:LOCALAPPDATA 'Android/Sdk/platform-tools/adb.exe'
+        if (-not (Test-Path -LiteralPath $adb)) {
+            $adb = (Get-Command adb -ErrorAction Stop).Source
+        }
+        & $adb -s $DeviceId reverse tcp:8000 tcp:8000
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $config['HANYU_API_ORIGIN'] = 'http://127.0.0.1:8000'
+        # flutter run may uninstall the existing app after an install error.
+        # Preserve app data even when a split APK has a higher version code.
+        $package = 'com.example.doanchuyennganh2'
+        $details = & $adb -s $DeviceId shell dumpsys package $package
+        if ($LASTEXITCODE -ne 0) { throw 'Không kiểm tra được phiên bản Android.' }
+        $flutterArgs = @('build', 'apk', '--debug')
+        $abi = (& $adb -s $DeviceId shell getprop ro.product.cpu.abi).Trim()
+        $platform = @{
+            'x86_64' = 'android-x64'
+            'arm64-v8a' = 'android-arm64'
+            'armeabi-v7a' = 'android-arm'
+        }[$abi]
+        if ($platform) { $flutterArgs += "--target-platform=$platform" }
+        if (($details -join [Environment]::NewLine) -match 'versionCode=(\d+)') {
+            $installed = [int]$Matches[1]
+            $pubspec = Get-Content (Join-Path $PSScriptRoot '../../apps/hanyu_app/pubspec.yaml') -Raw
+            if ($pubspec -notmatch '(?m)^version:\s+[^+\s]+\+(\d+)') {
+                throw 'Không đọc được version trong pubspec.yaml.'
+            }
+            $versionCode = [Math]::Max($installed, [int]$Matches[1])
+            $flutterArgs += "--build-number=$versionCode"
+        }
+    } else {
+        $flutterArgs = @('run', '-d', 'chrome', '--web-port', '5173')
+        if ($config['HANYU_AUTH_REDIRECT']) {
+            $flutterArgs += "--dart-define=HANYU_AUTH_REDIRECT=$($config['HANYU_AUTH_REDIRECT'])"
+        }
+    }
+    $flutterArgs += '--dart-define=APP_MODE=online'
+    foreach ($name in $publicNames) {
+        $flutterArgs += "--dart-define=$name=$($config[$name])"
+    }
+    Push-Location (Join-Path $PSScriptRoot '../../apps/hanyu_app')
+    try {
+        & flutter @flutterArgs
+        if ($LASTEXITCODE -ne 0 -or $Target -ne 'android') { exit $LASTEXITCODE }
+        & $adb -s $DeviceId install -r -t 'build/app/outputs/flutter-apk/app-debug.apk'
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Cập nhật APK thất bại. Đã dừng để giữ dữ liệu bản cài hiện tại.'
+        }
+        & $adb -s $DeviceId shell am start -W -n "$package/.MainActivity"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        & flutter attach -d $DeviceId --app-id $package
+        exit $LASTEXITCODE
+    }
+    finally { Pop-Location }
+}
+
+$modules = @{
+    backend = @('-m', 'app.dev_backend')
+    check = @('-X', 'utf8', '-m', 'app.cli.check_supabase')
+    api = @('-m', 'uvicorn', 'app.main:app', '--loop', 'app.infrastructure.postgres:server_loop_factory', '--host', '127.0.0.1', '--port', '8000')
+    ocr = @('-m', 'app.features.ocr.ocr_worker')
+    conversation = @('-m', 'app.features.roleplay.conversation')
+    cleanup = @('-m', 'app.features.ocr.cleanup_ocr')
+    deletion = @('-m', 'app.features.accounts.deletion_worker')
+}
+$python = @(
+    (Join-Path $PSScriptRoot '.venv/Scripts/python.exe')
+    (Join-Path $PSScriptRoot '../../.venv/Scripts/python.exe')
+) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $python) { $python = 'python' }
+$pythonArgs = $modules[$Target]
+$previous = @{}
+Push-Location $PSScriptRoot
+try {
+    foreach ($name in $config.Keys) {
+        $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        [Environment]::SetEnvironmentVariable($name, $config[$name], 'Process')
+    }
+    & $python @pythonArgs
+    exit $LASTEXITCODE
+} finally {
+    foreach ($name in $previous.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process')
+    }
+    Pop-Location
+}

@@ -173,7 +173,7 @@ class _RecoveryNotice extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
     child: LearnerSurface(
-      color: softSurface,
+      color: context.hanyu.soft,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

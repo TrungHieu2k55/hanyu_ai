@@ -92,9 +92,9 @@ class _ExamRunnerScreenState extends State<ExamRunnerScreen> {
           'Còn ${remaining ~/ 60}:${(remaining % 60).toString().padLeft(2, "0")} · Bài mẫu ${attempt.number}',
         ),
         const SizedBox(height: 16),
-        const Text(
+        Text(
           'Đáp án được giữ tạm trong bộ nhớ, chưa đồng bộ. Có thể rời màn và tiếp tục trong lần mở app này.',
-          style: TextStyle(color: mutedText, fontSize: 14),
+          style: TextStyle(color: context.hanyu.muted, fontSize: 14),
         ),
         const SizedBox(height: 16),
         Wrap(

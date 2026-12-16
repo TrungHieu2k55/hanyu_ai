@@ -37,7 +37,7 @@ class DevicePermissionScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(entry.$1, size: 32, color: brandTeal),
+              Icon(entry.$1, size: 32, color: context.hanyu.interactive),
               const SizedBox(height: 12),
               Text(
                 entry.$2,
@@ -50,9 +50,9 @@ class DevicePermissionScreen extends StatelessWidget {
               Text(entry.$3),
               const SizedBox(height: 12),
               if (preview)
-                const Text(
+                Text(
                   'Trạng thái: bản mẫu chưa kiểm tra quyền.',
-                  style: TextStyle(color: mutedText, fontSize: 14),
+                  style: TextStyle(color: context.hanyu.muted, fontSize: 14),
                 ),
             ],
           ),

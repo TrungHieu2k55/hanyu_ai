@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../shared/ui_tokens.dart';
+
 import 'package:doanchuyennganh2/features/writing/presentation/stroke_illustration_painter.dart';
 import 'package:doanchuyennganh2/shared/widgets/handwriting_pad.dart';
 import 'package:doanchuyennganh2/shared/widgets/panel_card.dart';
@@ -65,7 +68,11 @@ class _StrokePracticeScreenState extends State<StrokePracticeScreen> {
             onStart: (p) => setState(() => strokes.add([p])),
             onUpdate: (p) => setState(() => strokes.last.add(p)),
             overlay: showHint
-                ? StrokeIllustrationPainter(active: confirmed, faint: true)
+                ? StrokeIllustrationPainter(
+                    active: confirmed,
+                    faint: true,
+                    color: context.hanyu.interactive,
+                  )
                 : null,
           ),
           const SizedBox(height: 20),

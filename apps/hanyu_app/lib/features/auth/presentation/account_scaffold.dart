@@ -43,9 +43,9 @@ class AccountScaffold extends StatelessWidget {
           ),
           if (action case final action?)
             DecoratedBox(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: surfaceBorder)),
+              decoration: BoxDecoration(
+                color: context.hanyu.surface,
+                border: Border(top: BorderSide(color: context.hanyu.border)),
               ),
               child: SafeArea(
                 top: false,

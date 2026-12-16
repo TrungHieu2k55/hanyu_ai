@@ -43,7 +43,7 @@ class VocabularyContent extends ContentPayload {
     )) {
       throw const LocalDataException('Từ vựng cần chứa Hán tự.');
     }
-    if (targetLevel != null) boundedInt(targetLevel, 1, 3);
+    if (targetLevel != null) boundedInt(targetLevel, 1, 6);
   }
   final String hanzi, pinyin, vietnamese, exampleHanzi, exampleVietnamese;
   final int? targetLevel;
@@ -75,7 +75,7 @@ class VocabularyContent extends ContentPayload {
       vietnamese: boundedText(j['vietnamese'], 300),
       targetLevel: j['targetLevel'] == null
           ? null
-          : boundedInt(j['targetLevel'], 1, 3),
+          : boundedInt(j['targetLevel'], 1, 6),
       exampleHanzi: boundedText(j['exampleHanzi'], 1000, empty: true),
       exampleVietnamese: boundedText(j['exampleVietnamese'], 1000, empty: true),
     );

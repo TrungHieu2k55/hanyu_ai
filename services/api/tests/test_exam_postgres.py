@@ -1,6 +1,9 @@
 import asyncio
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from pathlib import Path
+from threading import Event
 from uuid import uuid4
 
 import psycopg
@@ -11,11 +14,12 @@ from test_api import png, wav
 from test_ocr_postgres import DSN, TERMS, FixtureImages, TestTokens, run_async
 
 from app.backend import PostgresBackend
-from app.cleanup_ocr import clean_batch
-from app.conversation import ConversationWorker, TransientConversationError
+from app.features.ocr.cleanup_ocr import clean_batch
+from app.features.roleplay.conversation import ConversationWorker
+from app.features.roleplay.conversation_providers import TransientConversationError
 from app.main import create_app
-from app.ports import Identity
-from app.postgres import Database
+from app.core.ports import Identity
+from app.infrastructure.postgres import Database
 
 
 class FixtureModel:
@@ -59,8 +63,10 @@ class FixtureConversation:
 
 @unittest.skipUnless(DSN, "Set HANYU_TEST_DATABASE_URL with migrations installed")
 class ExamTests(unittest.TestCase):
+    dsn = DSN
+
     def setUp(self):
-        self.conn = psycopg.connect(DSN, autocommit=True)
+        self.conn = psycopg.connect(self.dsn, autocommit=True)
         self.addCleanup(self.conn.close)
         self.users = {actor: Identity(uuid4(), uuid4()) for actor in ("a", "b")}
         for user in self.users.values():
@@ -74,7 +80,7 @@ class ExamTests(unittest.TestCase):
         audio.objects["exams/sample.mp3"] = b"fixture"
         audio.objects["strokes/sample.json"] = b"{}"
         self.personal = FixtureImages()
-        self.db = Database(DSN, bytes(range(32)), TERMS)
+        self.db = Database(self.dsn, bytes(range(32)), TERMS)
         self.client = TestClient(
             create_app(
                 verifier=TestTokens(self.users),
@@ -341,7 +347,6 @@ class ExamTests(unittest.TestCase):
                 "content": {
                     **assignment["content"],
                     "vietnamese": "từ ngữ",
-                    "source_version": "2",
                 },
             },
         )
@@ -376,20 +381,23 @@ class ExamTests(unittest.TestCase):
             headers=h,
         )
         self.assertEqual(question.json()["content"]["correct_index"], 0)
+        draft_content = original.json()["content"]
+        for draft_question in draft_content["questions"]:
+            if draft_question["kind"] == "listening":
+                draft_question["audio_media_id"] = None
         new_test = self.client.post(
             test_path + "/revisions",
             headers=self.headers("b"),
             json={
                 "expected_latest_revision": 1,
-                "content": {
-                    "duration_seconds": 1200,
-                    "source": "fixture",
-                    "license": "test",
-                    "questions": [],
-                },
+                "content": draft_content,
             },
         )
         self.assertEqual(new_test.status_code, 201, new_test.text)
+        saved = new_test.json()
+        self.assertEqual(len(saved["content"]["questions"]), 20)
+        self.assertIsNone(saved["content"]["questions"][0]["audio_media_id"])
+        self.assertEqual(saved["latest"]["status"], "draft")
         transition = f"/v1/admin/content/tests/revisions/{new_test.json()['latest']['id']}/transitions"
         self.assertEqual(
             self.client.post(
@@ -433,6 +441,9 @@ class ExamTests(unittest.TestCase):
                         "vietnamese": "xin chào",
                     },
                     "system_prompt": "Internal prompt",
+                    "reference_turns": {
+                        "1": {"prompt_vi": "Hỏi ga ở đâu.", "accepted": ["车站在哪儿"]}
+                    },
                     "source": "fixture",
                     "license": "test",
                     "vocabulary_entry_ids": [],
@@ -464,6 +475,8 @@ class ExamTests(unittest.TestCase):
         ).json()
         self.assertEqual(scene["max_turns"], 8)
         self.assertNotIn("system_prompt", scene)
+        self.assertNotIn("reference_turns", scene)
+        self.assertEqual(scene["practice_prompts"], {"1": "Hỏi ga ở đâu."})
         tts_request = {"kind": "scenario_opening", "revision_id": revision}
         key = self.headers()
         self.learning.fail_upload = True
@@ -516,11 +529,69 @@ class ExamTests(unittest.TestCase):
             self.client.get(root, headers=self.headers()).json()["items"][0]["id"],
             session["id"],
         )
+        draft_key = self.headers()
         draft_created = self.client.post(
-            endpoint + "/drafts", headers=self.headers(), json={"text": "请问"}
+            endpoint + "/drafts", headers=draft_key, json={"text": "请问"}
         )
         self.assertEqual(draft_created.status_code, 201, draft_created.text)
         draft = draft_created.json()
+        replay = self.client.post(
+            endpoint + "/drafts", headers=draft_key, json={"text": "请问"}
+        )
+        self.assertEqual(replay.json()["id"], draft["id"])
+        duplicate = self.client.post(
+            endpoint + "/drafts", headers=self.headers(), json={"text": "你好"}
+        )
+        self.assertEqual(duplicate.status_code, 409, duplicate.text)
+        self.assertEqual(duplicate.json()["code"], "DRAFT_IN_PROGRESS")
+        second_source = self.client.post(
+            endpoint + "/transcription-jobs",
+            headers=self.headers(),
+            files={"audio": ("hello.wav", wav(1), "audio/wav")},
+        )
+        self.assertEqual(second_source.status_code, 409, second_source.text)
+        self.assertEqual(second_source.json()["code"], "DRAFT_IN_PROGRESS")
+
+        other = self.client.post(root, headers=self.headers(), json=payload).json()
+        other_url = f"{root}/{other['id']}"
+        entered, release = Event(), Event()
+        store_audio = self.personal.store
+
+        async def delayed_store(object_key, media):
+            entered.set()
+            if not await asyncio.to_thread(release.wait, 5):
+                raise RuntimeError("Audio staging fixture timed out")
+            await store_audio(object_key, media)
+
+        self.personal.store = delayed_store
+        try:
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                uploading = executor.submit(
+                    self.client.post,
+                    other_url + "/transcription-jobs",
+                    headers=self.headers(),
+                    files={"audio": ("hello.wav", wav(1), "audio/wav")},
+                )
+                try:
+                    self.assertTrue(entered.wait(5))
+                    manual = self.client.post(
+                        other_url + "/drafts",
+                        headers=self.headers(),
+                        json={"text": "请问"},
+                    )
+                finally:
+                    release.set()
+                concurrent_audio = uploading.result(timeout=5)
+        finally:
+            self.personal.store = store_audio
+        self.assertEqual(manual.status_code, 201, manual.text)
+        self.assertEqual(concurrent_audio.status_code, 409, concurrent_audio.text)
+        self.assertEqual(concurrent_audio.json()["code"], "DRAFT_IN_PROGRESS")
+        other_state = self.client.get(other_url, headers=self.headers()).json()
+        self.assertEqual(other_state["pending_draft_id"], manual.json()["id"])
+        self.assertIsNone(other_state["active_job_id"])
+        resume = self.client.get(endpoint, headers=self.headers()).json()
+        self.assertEqual(resume["pending_draft_id"], draft["id"])
         url = f"{endpoint}/drafts/{draft['id']}"
         self.assertEqual(self.client.get(url, headers=self.headers()).json(), draft)
         confirmed = self.client.post(
@@ -552,6 +623,113 @@ class ExamTests(unittest.TestCase):
             self.client.post(root, headers=key, json=payload).json()["code"],
             "RESOURCE_GONE",
         )
+
+    def test_scenario_seed_greetings_stays_draft_until_admin_publishes(self):
+        seed_path = (
+            Path(__file__).resolve().parents[3] / "supabase/seed/dev-greeting-scenario.sql"
+        )
+        seed = seed_path.read_text(encoding="utf-8")
+        self.conn.execute(seed)
+        self.conn.execute(seed)
+        root = "/v1/roleplay/scenarios"
+        self.assertNotIn(
+            "greetings",
+            [item["id"] for item in self.client.get(root, headers=self.headers()).json()["items"]],
+        )
+        self.conn.execute(
+            "UPDATE app.profiles SET role='admin' WHERE id=%s",
+            (self.users["b"].user_id,),
+        )
+        draft = self.client.get("/v1/admin/scenarios/greetings", headers=self.headers("b"))
+        self.assertEqual(draft.status_code, 200, draft.text)
+        latest = draft.json()["latest"]
+        self.assertEqual(latest["status"], "draft")
+        self.assertEqual(latest["revision"], 1)
+        self.assertEqual(
+            self.conn.execute(
+                "SELECT count(*) FROM app.scenario_revisions WHERE scenario_id='greetings'"
+            ).fetchone()[0],
+            1,
+        )
+
+        transition = f"/v1/admin/content/scenarios/revisions/{latest['id']}/transitions"
+        for old, new in (("draft", "in_review"), ("in_review", "published")):
+            result = self.client.post(
+                transition,
+                headers=self.headers("b"),
+                json={"expected_status": old, "target_status": new},
+            )
+            self.assertEqual(result.status_code, 200, result.text)
+
+        scene = self.client.get(f"{root}/greetings", headers=self.headers())
+        self.assertEqual(scene.status_code, 200, scene.text)
+        self.assertEqual(scene.json()["opening"]["hanzi"], "你好！你叫什么名字？")
+        self.assertNotIn("system_prompt", scene.json())
+        started = self.client.post(
+            "/v1/roleplay/sessions",
+            headers=self.headers(),
+            json={"scenario_id": "greetings", "hsk_level": 1},
+        )
+        self.assertEqual(started.status_code, 201, started.text)
+        self.assertEqual(started.json()["scenario"]["id"], "greetings")
+
+        session_url = f"/v1/roleplay/sessions/{started.json()['id']}"
+        introduction = "你好，我叫小明。"
+
+        class GreetingProvider:
+            async def transcribe(self, model, media):
+                assert model == "fixture-stt" and media.content_type == "audio/wav"
+                return {"transcript": introduction}
+
+            async def reply(self, model, data):
+                assert model == "fixture-turn"
+                assert data["scenario"]["id"] == "greetings"
+                assert data["confirmed_text"] == introduction
+                return {
+                    "reply_hanzi": "很高兴认识你。",
+                    "reply_pinyin": "Hěn gāoxìng rènshi nǐ.",
+                    "reply_vietnamese": "Rất vui được gặp bạn.",
+                    "feedback": {"summary_vi": "Đã chào và giới thiệu tên.", "issues": []},
+                }
+
+        worker = ConversationWorker(self.db, self.personal, GreetingProvider(), FixtureVoice())
+        transcription = self.client.post(
+            f"{session_url}/transcription-jobs",
+            headers=self.headers(),
+            files={"audio": ("greeting.wav", wav(1), "audio/wav")},
+        )
+        self.assertEqual(transcription.status_code, 202, transcription.text)
+        self.assertTrue(run_async(worker.run_once()))
+        job_url = f"/v1/jobs/{transcription.json()['job_id']}"
+        job = self.client.get(job_url, headers=self.headers()).json()
+        self.assertEqual(job["status"], "completed", job)
+        draft_id = job["target"]["draft_id"]
+        draft_url = f"{session_url}/drafts/{draft_id}"
+        transcript = self.client.get(draft_url, headers=self.headers()).json()
+        self.assertEqual(transcript["raw_transcript"], introduction)
+        confirmed = self.client.post(
+            f"{draft_url}/confirm",
+            headers=self.headers(),
+            json={"text": introduction, "expected_version": transcript["version"]},
+        )
+        self.assertEqual(confirmed.status_code, 200, confirmed.text)
+        queued = self.client.post(
+            f"{session_url}/turn-jobs",
+            headers=self.headers(),
+            json={"draft_id": draft_id, "expected_draft_version": confirmed.json()["version"]},
+        )
+        self.assertEqual(queued.status_code, 202, queued.text)
+        self.assertTrue(run_async(worker.run_once()))
+        result = self.client.get(f"/v1/jobs/{queued.json()['job_id']}", headers=self.headers()).json()
+        self.assertEqual(result["status"], "completed", result)
+        session = self.client.get(session_url, headers=self.headers()).json()
+        self.assertEqual(session["completed_turns"], 1)
+        turn = session["turns"][0]
+        self.assertEqual(turn["reply_vietnamese"], "Rất vui được gặp bạn.")
+        self.assertIsNotNone(turn["audio_media_id"])
+        media_url = f"/v1/media/{turn['audio_media_id']}/url"
+        self.assertEqual(self.client.get(media_url, headers=self.headers()).status_code, 200)
+        self.assertEqual(self.client.get(media_url, headers=self.headers("b")).status_code, 404)
 
     def test_stroke_asset_and_quiz_progress(self):
         char, revision = uuid4(), uuid4()
@@ -816,6 +994,9 @@ class ExamTests(unittest.TestCase):
             "goal": "Ask the price",
             "opening": {"hanzi": "你好", "pinyin": "nǐ hǎo", "vietnamese": "xin chào"},
             "system_prompt": "Stay in role",
+            "reference_turns": {
+                "1": {"prompt_vi": "Hỏi giá bao nhiêu.", "accepted": ["多少钱"]}
+            },
             "source": "fixture",
             "license": "test",
             "vocabulary_entry_ids": [],
@@ -846,6 +1027,32 @@ class ExamTests(unittest.TestCase):
             queued.json(),
         )
         job_id = queued.json()["job_id"]
+        # Emulate a legacy duplicate created after the audio-backed draft.
+        self.conn.execute("DROP INDEX app.one_pending_roleplay_draft")
+        duplicate_draft = uuid4()
+        operation_id = self.conn.execute(
+            """INSERT INTO app.operations(owner_id,operation,client_key,payload_hash,status)
+               VALUES (%s,'roleplay.text_draft',%s,repeat('a',64),'completed')
+               RETURNING id""",
+            (self.users["a"].user_id, uuid4()),
+        ).fetchone()[0]
+        self.conn.execute(
+            """INSERT INTO app.transcription_drafts(id,owner_id,session_id,operation_id,manual_text)
+               VALUES (%s,%s,%s,%s,'不要丢')""",
+            (duplicate_draft, self.users["a"].user_id, created.json()["id"], operation_id),
+        )
+        migration = (
+            Path(__file__).resolve().parents[3] / "supabase/migrations"
+            / "202611270001_single_roleplay_draft.sql"
+        )
+        self.conn.execute(migration.read_text(encoding="utf-8"))
+        self.assertEqual(
+            self.conn.execute(
+                "SELECT status,manual_text FROM app.transcription_drafts WHERE id=%s",
+                (duplicate_draft,),
+            ).fetchone(),
+            ("discarded", "不要丢"),
+        )
         poll = f"/v1/jobs/{job_id}"
         self.assertEqual(
             self.client.get(poll, headers=self.headers("b")).status_code, 404
@@ -853,6 +1060,26 @@ class ExamTests(unittest.TestCase):
         self.assertEqual(
             self.client.get(url, headers=self.headers()).json()["active_job_id"], job_id
         )
+        duplicate = self.client.post(
+            url + "/drafts", headers=self.headers(), json={"text": "多少钱"}
+        )
+        self.assertEqual(duplicate.status_code, 409, duplicate.text)
+        self.assertEqual(duplicate.json()["code"], "DRAFT_IN_PROGRESS")
+
+        # After a transcription timeout a second upload replaces only the empty draft.
+        self.conn.execute(
+            "UPDATE app.ai_jobs SET queue_deadline=clock_timestamp() WHERE id=%s",
+            (job_id,),
+        )
+        old_draft = self.conn.execute(
+            "SELECT draft_id FROM app.ai_jobs WHERE id=%s", (job_id,)
+        ).fetchone()[0]
+        second = self.client.post(url + "/transcription-jobs", headers=self.headers(), files=data)
+        self.assertEqual(second.status_code, 202, second.text)
+        self.assertNotEqual(second.json()["job_id"], job_id)
+        old_state = self.client.get(f"{url}/drafts/{old_draft}", headers=self.headers())
+        self.assertEqual(old_state.json()["status"], "discarded")
+        poll = f"/v1/jobs/{second.json()['job_id']}"
         worker = ConversationWorker(self.db, self.personal, FixtureConversation(), None)
         self.assertTrue(run_async(worker.run_once()))
         done = self.client.get(poll, headers=self.headers())
@@ -890,6 +1117,20 @@ class ExamTests(unittest.TestCase):
         session = self.client.get(url, headers=self.headers()).json()
         self.assertEqual(session["completed_turns"], 1)
         self.assertIsNone(session["turns"][0]["audio_media_id"])
+        self.assertEqual(session["turns"][0]["content_score"], 100)
+        self.assertEqual(session["turns"][0]["scoring_version"], "content-match-v1")
+        self.assertNotIn("reference_turns", session["scenario"])
+        self.assertEqual(
+            session["scenario"]["practice_prompts"], {"1": "Hỏi giá bao nhiêu."}
+        )
+        saved_word = self.client.post(
+            "/v1/learning-items",
+            headers=self.headers(),
+            json={"source": {"kind": "personal_new", "personal": {
+                "hanzi": "多少钱", "source": {"kind": "roleplay", "resource_id": entry}
+            }}},
+        )
+        self.assertEqual(saved_word.status_code, 201, saved_word.text)
         audio = self.client.post(
             f"{url}/turns/{entry}/audio-jobs",
             headers=self.headers(),

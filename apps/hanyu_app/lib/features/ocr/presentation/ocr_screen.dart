@@ -14,6 +14,8 @@ import 'package:doanchuyennganh2/shared/widgets/presentation_helpers.dart';
 import 'package:doanchuyennganh2/shared/widgets/preview_message.dart';
 import 'package:doanchuyennganh2/shared/widgets/unsaved_changes_guard.dart';
 
+import '../../../shared/widgets/figma_icon.dart';
+
 class OcrScreen extends StatefulWidget {
   const OcrScreen({
     super.key,
@@ -118,18 +120,18 @@ class _OcrScreenState extends State<OcrScreen> {
               );
               if (mounted) setState(() {});
             },
-            icon: const Icon(Icons.history),
+            icon: const FigmaIcon(FigmaGlyph.history, size: 20),
             label: Text('Lịch sử scan mẫu (${widget.history.length})'),
           ),
           const SizedBox(height: 16),
           if (step == 0) ...[
-            const PanelCard(
+            PanelCard(
               child: Column(
                 children: [
                   Icon(
                     Icons.document_scanner_outlined,
                     size: 64,
-                    color: brandTeal,
+                    color: context.hanyu.interactive,
                   ),
                   SizedBox(height: 16),
                   Text(
@@ -142,7 +144,7 @@ class _OcrScreenState extends State<OcrScreen> {
             const SizedBox(height: 20),
             FilledButton.icon(
               onPressed: () => setState(() => step = 1),
-              icon: const Icon(Icons.image_outlined),
+              icon: const FigmaIcon(FigmaGlyph.image, size: 20),
               label: const Text('Chọn ảnh mẫu'),
             ),
             const AccountPreviewLink(
@@ -155,7 +157,7 @@ class _OcrScreenState extends State<OcrScreen> {
                 context,
                 'Camera và thư viện ảnh chưa tích hợp. Dùng ảnh mẫu để xem luồng; chưa xin quyền thiết bị.',
               ),
-              icon: const Icon(Icons.camera_alt_outlined),
+              icon: const FigmaIcon(FigmaGlyph.camera, size: 20),
               label: const Text('Camera / thư viện ảnh'),
             ),
           ] else if (step == 1) ...[
@@ -186,10 +188,13 @@ class _OcrScreenState extends State<OcrScreen> {
             if (scan!.hasImage)
               const SampleScanImage()
             else
-              const PanelCard(
+              PanelCard(
                 child: Row(
                   children: [
-                    Icon(Icons.image_not_supported_outlined, color: mutedText),
+                    Icon(
+                      Icons.image_not_supported_outlined,
+                      color: context.hanyu.muted,
+                    ),
                     SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -223,9 +228,9 @@ class _OcrScreenState extends State<OcrScreen> {
               ),
             ),
             if (dirty)
-              const Text(
+              Text(
                 'Bản sửa chưa giữ vào lịch sử mẫu.',
-                style: TextStyle(color: mutedText, fontSize: 14),
+                style: TextStyle(color: context.hanyu.muted, fontSize: 14),
               ),
             const SizedBox(height: 12),
             FilledButton(
@@ -246,17 +251,17 @@ class _OcrScreenState extends State<OcrScreen> {
               child: const Text('Giữ bản sửa vào lịch sử mẫu'),
             ),
             if (lookedUpText == null)
-              const Text(
+              Text(
                 'Sửa văn bản xong hãy tra lại. Kết quả cũ không dùng cho nội dung vừa sửa.',
-                style: TextStyle(color: mutedText, fontSize: 14),
+                style: TextStyle(color: context.hanyu.muted, fontSize: 14),
               ),
             if (lookedUpText != null) ...[
               const SizedBox(height: 24),
               buildSectionHeading('Từ khớp trong bộ mẫu và từ riêng'),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Chỉ khớp từ đã có trong bộ mẫu và danh sách riêng, không tách từ hoặc dịch bằng AI. Nghĩa/Pinyin chưa kiểm duyệt.',
-                style: TextStyle(color: mutedText, fontSize: 14),
+                style: TextStyle(color: context.hanyu.muted, fontSize: 14),
               ),
               if (matches.isEmpty)
                 const Padding(
@@ -353,7 +358,7 @@ class _OcrScreenState extends State<OcrScreen> {
                             'Đã thêm $count từ vào bộ ôn mẫu. Chưa đồng bộ tài khoản.',
                           );
                         },
-                  icon: const Icon(Icons.bookmark_add_outlined),
+                  icon: const FigmaIcon(FigmaGlyph.bookmark, size: 20),
                   label: Text('Lưu ${selected.length} từ đã chọn'),
                 ),
             ],

@@ -126,21 +126,24 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                           widget.saved.contains(w.id)
                               ? Icons.bookmark
                               : Icons.bookmark_border,
-                          color: brandTeal,
+                          color: context.hanyu.interactive,
                         ),
                       ),
                     ],
                   ),
                   Text(
                     w.pinyin,
-                    style: const TextStyle(color: brandTeal, fontSize: 18),
+                    style: TextStyle(
+                      color: context.hanyu.interactive,
+                      fontSize: 18,
+                    ),
                   ),
                   Text(w.vietnamese),
                   Text(
                     w.personal
                         ? 'Từ riêng · chưa kiểm duyệt'
                         : 'Từ mẫu · chưa kiểm duyệt',
-                    style: const TextStyle(color: mutedText, fontSize: 14),
+                    style: TextStyle(color: context.hanyu.muted, fontSize: 14),
                   ),
                   TextButton.icon(
                     onPressed: () async {

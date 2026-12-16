@@ -1,5 +1,8 @@
 import 'package:doanchuyennganh2/features/writing/presentation/stroke_illustration_painter.dart';
 import 'package:flutter/material.dart';
+
+import '../../../shared/ui_tokens.dart';
+
 import 'package:doanchuyennganh2/features/writing/presentation/stroke_practice_screen.dart';
 import 'package:doanchuyennganh2/features/writing/presentation/writing_canvas_screen.dart';
 import 'package:doanchuyennganh2/shared/widgets/detail_scaffold.dart';
@@ -110,6 +113,7 @@ class _StrokeGuideScreenState extends State<StrokeGuideScreen>
                 onStart: (_) {},
                 onUpdate: (_) {},
                 overlay: StrokeIllustrationPainter(
+                  color: context.hanyu.interactive,
                   active: current,
                   progress: animation.value,
                 ),

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../shared/widgets/figma_icon.dart';
+
 import 'package:doanchuyennganh2/features/settings/domain/learning_preferences.dart';
 import 'package:doanchuyennganh2/shared/widgets/presentation_helpers.dart';
 
@@ -52,6 +55,7 @@ class _StudySettingsScreenState extends State<StudySettingsScreen> {
       const SizedBox(height: 20),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
+        secondary: const FigmaIcon(FigmaGlyph.speaker),
         title: const Text('Âm thanh hướng dẫn'),
         subtitle: const Text('Tùy chọn mẫu; chưa có audio.'),
         value: widget.preferences.sound,

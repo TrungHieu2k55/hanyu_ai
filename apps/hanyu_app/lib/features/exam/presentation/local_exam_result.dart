@@ -26,6 +26,18 @@ class _LocalExamResultState extends State<LocalExamResult> {
   @override
   Widget build(BuildContext context) {
     final attempt = widget.attempt;
+    int correctIn(ExamSection section) => attempt.questions.indexed
+        .where(
+          (entry) =>
+              entry.$2.section == section &&
+              attempt.answers[entry.$1] == entry.$2.correct,
+        )
+        .length;
+    final retryMode = switch (attempt.mode) {
+      LocalExamMode.fullExam => '?mode=full',
+      LocalExamMode.listeningPractice => '?mode=listening',
+      LocalExamMode.readingPractice => '',
+    };
     bool visible(int index) {
       final chosen = attempt.answers[index];
       return filter == 'Tất cả' ||
@@ -40,7 +52,7 @@ class _LocalExamResultState extends State<LocalExamResult> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         buildPageTitle(
-          'Kết quả luyện đọc',
+          'Kết quả ${attempt.mode.title.toLowerCase()}',
           attempt.timedOut
               ? 'Bài đã khóa do hết giờ. Chỉ chấm đáp án đã lưu.'
               : 'Bài đã nộp và khóa đáp án.',
@@ -48,18 +60,22 @@ class _LocalExamResultState extends State<LocalExamResult> {
         const SizedBox(height: 24),
         Text(
           '${attempt.correctCount} / ${attempt.questions.length}',
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 48,
             fontWeight: FontWeight.w800,
-            color: brandTeal,
+            color: context.hanyu.interactive,
           ),
         ),
         Text(
           '${attempt.answers.length} câu đã chọn · ${attempt.blanks} câu bỏ trống',
         ),
+        if (attempt.mode == LocalExamMode.fullExam)
+          Text(
+            'Nghe ${correctIn(ExamSection.listening)}/10 · Đọc ${correctIn(ExamSection.reading)}/10',
+          ),
         const SizedBox(height: 12),
         const Text(
-          'Nội dung và đáp án còn là bản nháp chưa kiểm duyệt. Đây không phải đánh giá năng lực HSK hoặc kết quả bài nghe.',
+          'Nội dung và đáp án còn là bản nháp chưa kiểm duyệt. Đây không phải đánh giá năng lực HSK.',
         ),
         const SizedBox(height: 24),
         Wrap(
@@ -115,8 +131,9 @@ class _LocalExamResultState extends State<LocalExamResult> {
         ),
         const SizedBox(height: 12),
         OutlinedButton(
-          onPressed: () =>
-              context.push('/exams/packages/${attempt.packageId}/instructions'),
+          onPressed: () => context.push(
+            '/exams/packages/${attempt.packageId}/instructions$retryMode',
+          ),
           child: const Text('Làm lại bằng bài mới'),
         ),
       ],

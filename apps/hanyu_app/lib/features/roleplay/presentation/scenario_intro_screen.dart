@@ -23,13 +23,16 @@ class ScenarioIntroScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Vai của bạn', style: TextStyle(color: mutedText)),
+            Text('Vai của bạn', style: TextStyle(color: context.hanyu.muted)),
             Text(
               scenario.role,
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 20),
-            const Text('Bạn đang nói với', style: TextStyle(color: mutedText)),
+            Text(
+              'Bạn đang nói với',
+              style: TextStyle(color: context.hanyu.muted),
+            ),
             Text(scenario.partner),
             const SizedBox(height: 20),
             const Text(

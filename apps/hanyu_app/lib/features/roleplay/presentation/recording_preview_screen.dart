@@ -77,7 +77,11 @@ class _RecordingPreviewScreenState extends State<RecordingPreviewScreen> {
           PanelCard(
             child: Column(
               children: [
-                const Icon(Icons.mic_none, size: 56, color: brandTeal),
+                Icon(
+                  Icons.mic_none,
+                  size: 56,
+                  color: context.hanyu.interactive,
+                ),
                 const SizedBox(height: 16),
                 Text(
                   '00:${seconds.toString().padLeft(2, "0")} / 01:00',
@@ -118,9 +122,9 @@ class _RecordingPreviewScreenState extends State<RecordingPreviewScreen> {
               alignLabelWithHint: true,
             ),
           ),
-          const Text(
+          Text(
             'Chỉ đưa bản chữ về ô nhập. Bạn vẫn cần kiểm tra/xác nhận trước khi tăng số lượt hội thoại.',
-            style: TextStyle(fontSize: 14, color: mutedText),
+            style: TextStyle(fontSize: 14, color: context.hanyu.muted),
           ),
           const SizedBox(height: 20),
           FilledButton(

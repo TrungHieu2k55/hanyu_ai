@@ -14,6 +14,7 @@ class RecordingControls extends ConsumerStatefulWidget {
     required this.onRecording,
     required this.onRecorded,
     this.enabled = true,
+    this.voiceTurn = false,
     this.recordedMessage =
         'Bản thu tạm đã sẵn sàng. Nghe lại rồi lưu bản nháp.',
     super.key,
@@ -21,6 +22,7 @@ class RecordingControls extends ConsumerStatefulWidget {
   final ValueChanged<bool> onRecording;
   final ValueChanged<LocalMediaInput> onRecorded;
   final bool enabled;
+  final bool voiceTurn;
   final String recordedMessage;
   @override
   ConsumerState<RecordingControls> createState() => _RecordingControlsState();
@@ -63,6 +65,10 @@ class _RecordingControlsState extends ConsumerState<RecordingControls>
     });
     widget.onRecording(true);
     try {
+      final speech = recorder;
+      if (speech is SpeechAwareRecorder) {
+        (speech as SpeechAwareRecorder).detectSpeechEnd = widget.voiceTurn;
+      }
       await recorder.start();
       if (!mounted) {
         await recorder.cancel();
@@ -73,8 +79,18 @@ class _RecordingControlsState extends ConsumerState<RecordingControls>
       watch.start();
       timer = Timer.periodic(const Duration(milliseconds: 250), (_) {
         if (!mounted) return;
-        if (watch.elapsedMilliseconds >= 60000 ||
-            recorder.interruption != null) {
+        final source = recorder;
+        final speech = source is SpeechAwareRecorder
+            ? source as SpeechAwareRecorder
+            : null;
+        if (leaveRequested || recorder.interruption != null) {
+          unawaited(stop());
+        } else if (widget.voiceTurn &&
+            speech?.speechDetected == false &&
+            watch.elapsedMilliseconds >= 12000) {
+          unawaited(stop(discard: true, noSpeech: true));
+        } else if (watch.elapsedMilliseconds >= 60000 ||
+            speech?.speechEnded == true) {
           unawaited(stop());
         } else {
           setState(() {});
@@ -98,7 +114,7 @@ class _RecordingControlsState extends ConsumerState<RecordingControls>
     if (mounted && recording && leaveRequested) await stop();
   }
 
-  Future<void> stop({bool discard = false}) async {
+  Future<void> stop({bool discard = false, bool noSpeech = false}) async {
     if (working || !recording) return;
     setState(() => working = true);
     timer?.cancel();
@@ -106,9 +122,18 @@ class _RecordingControlsState extends ConsumerState<RecordingControls>
     try {
       final input = await recorder.stop();
       if (mounted) {
-        if (input != null && !discard) widget.onRecorded(input);
+        if (input != null &&
+            !discard &&
+            (!widget.voiceTurn ||
+                (!leaveRequested && recorder.interruption == null))) {
+          widget.onRecorded(input);
+        }
         setState(
-          () => message = discard
+          () => message = noSpeech
+              ? 'Chưa nghe thấy giọng nói. Bấm mic để thử lại.'
+              : widget.voiceTurn && leaveRequested
+              ? 'Đã dừng mic khi rời app. Bấm mic để nói tiếp.'
+              : discard
               ? 'Đã hủy bản thu tạm.'
               : input == null
               ? 'Chưa có âm thanh thu được. Hãy thử lại hoặc nhập văn bản.'
@@ -146,15 +171,29 @@ class _RecordingControlsState extends ConsumerState<RecordingControls>
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
+      if (recording && widget.voiceTurn)
+        Semantics(
+          liveRegion: true,
+          child: const Text('Đang nghe… Bạn có thể nói'),
+        ),
       if (recording)
         Text(
-          '${(watch.elapsed.inSeconds ~/ 60).toString().padLeft(2, '0')}:${(watch.elapsed.inSeconds % 60).toString().padLeft(2, '0')} / 01:00 · đang thu âm',
+          '${(watch.elapsed.inSeconds ~/ 60).toString().padLeft(2, '0')}:${(watch.elapsed.inSeconds % 60).toString().padLeft(2, '0')} / 01:00',
         ),
       Wrap(
         spacing: 12,
         runSpacing: 8,
         children: [
-          if (!recording)
+          if (!recording && widget.voiceTurn)
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: !widget.enabled || working ? null : start,
+                icon: const Icon(Icons.mic_none),
+                label: Text(working ? 'Đang mở microphone…' : 'Bấm mic để nói'),
+              ),
+            )
+          else if (!recording)
             OutlinedButton.icon(
               onPressed: !widget.enabled || working ? null : start,
               icon: const Icon(Icons.mic_none),
@@ -163,7 +202,7 @@ class _RecordingControlsState extends ConsumerState<RecordingControls>
           if (recording)
             FilledButton(
               onPressed: working ? null : () => stop(),
-              child: const Text('Dừng ghi âm'),
+              child: Text(widget.voiceTurn ? 'Gửi ngay' : 'Dừng ghi âm'),
             ),
           if (recording)
             TextButton(
@@ -184,8 +223,11 @@ class _RecordingControlsState extends ConsumerState<RecordingControls>
           )
         else
           Semantics(liveRegion: true, child: Text(message!)),
-      const Text(
-        'Chỉ thu khi bạn bắt đầu. Chưa tự chuyển giọng nói thành chữ. Bản chưa lưu sẽ mất khi đóng trang.',
+      if (widget.voiceTurn) const SizedBox(height: 8),
+      Text(
+        widget.voiceTurn
+            ? 'Chờ dòng “Đang nghe” rồi nói. Ngừng nói để tự gửi bản thu.'
+            : 'Chỉ thu khi bạn bắt đầu. Chưa tự chuyển giọng nói thành chữ. Bản chưa lưu sẽ mất khi đóng trang.',
       ),
     ],
   );

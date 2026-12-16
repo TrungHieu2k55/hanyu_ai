@@ -1,4 +1,6 @@
 import '../../../shared/widgets/pronunciation_button.dart';
+import 'next_review_notice.dart';
+import 'review_landing_layout.dart';
 import '../../vocabulary/domain/vocabulary_item.dart';
 
 import 'package:flutter/material.dart';
@@ -24,42 +26,33 @@ class LocalReviewLanding extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        buildPageTitle(
-          'Ôn tập hôm nay',
-          'Ôn những từ đã đến hạn trong bộ của bạn.',
-        ),
-        const SizedBox(height: 24),
-        LearnerSurface(
-          color: softSurface,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                '${data.review.dueCount} từ đến hạn',
-                style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              if (active != null) ...[
-                Text(
-                  'Phiên đang dở: ${active.position}/${active.cards.length} thẻ.',
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
+        ReviewLandingLayout(
+          title: active != null
+              ? 'Phiên ôn đang dở'
+              : data.review.dueCount > 0
+              ? '${data.review.dueCount} từ đến hạn'
+              : 'Chưa có từ đến hạn',
+          message: active != null
+              ? '${active.position}/${active.cards.length} thẻ đã ôn.'
+              : data.review.dueCount > 0
+              ? 'Lật thẻ, tự đánh giá mức nhớ và cập nhật lịch ôn.'
+              : savedWords.isEmpty
+              ? 'Tra từ để lưu, hoặc luyện lại câu sai trong sổ lỗi.'
+              : 'Bạn có thể xem lại từ đã lưu trong lúc chờ tới lịch ôn.',
+          primaryAction: active != null
+              ? FilledButton(
                   onPressed: () => context.go('/review/session/${active.id}'),
                   child: const Text('Tiếp tục phiên ôn'),
-                ),
-              ] else if (data.review.dueCount > 0)
-                AsyncCommitButton(
+                )
+              : data.review.dueCount > 0
+              ? AsyncCommitButton(
                   label: 'Bắt đầu ôn từ đến hạn',
                   intentKey: 'start:${data.revision}',
                   onCommit: (operationId) async {
                     await ref
                         .read(localControllerProvider.notifier)
                         .commit(
-                          (r) => r.startReview(
+                          (repository) => repository.startReview(
                             revision: data.revision,
                             operationId: operationId,
                           ),
@@ -75,29 +68,24 @@ class LocalReviewLanding extends ConsumerWidget {
                     }
                   },
                 )
-              else ...[
-                Text(
-                  savedWords.isEmpty
-                      ? 'Mở từ điển và lưu từ để bắt đầu ôn tập.'
-                      : 'Chưa có từ đến hạn. Xem lại từ đã lưu không đổi lịch ôn.',
-                ),
-                if (savedWords.isEmpty) ...[
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: () => context.push('/learn/words'),
-                    child: const Text('Mở từ điển'),
+              : FilledButton(
+                  onPressed: () => context.push(
+                    savedWords.isEmpty ? '/learn/words' : '/saved',
                   ),
-                ],
-              ],
-            ],
-          ),
+                  child: Text(
+                    savedWords.isEmpty ? 'Mở từ điển' : 'Xem từ đã lưu',
+                  ),
+                ),
+          onSaved: () => context.push('/saved'),
+          onMistakes: () => context.push('/progress/mistakes'),
+          onDictionary:
+              active != null ||
+                  data.review.dueCount > 0 ||
+                  savedWords.isNotEmpty
+              ? () => context.push('/learn/words')
+              : null,
         ),
         if (savedWords.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          OutlinedButton(
-            onPressed: () => context.push('/saved'),
-            child: const Text('Quản lý từ đã lưu'),
-          ),
           const SizedBox(height: 8),
           AsyncCommitButton(
             label: 'Cập nhật hạn ôn',
@@ -139,11 +127,13 @@ class LocalReviewLanding extends ConsumerWidget {
 class LocalReviewScreen extends ConsumerStatefulWidget {
   const LocalReviewScreen({
     required this.session,
+    this.dueDates = const {},
     required this.revision,
     required this.soundEnabled,
     super.key,
   });
   final LocalReviewSession session;
+  final Map<String, DateTime> dueDates;
   final int revision;
   final bool soundEnabled;
   @override
@@ -155,6 +145,14 @@ class _LocalReviewScreenState extends ConsumerState<LocalReviewScreen> {
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
+    final lastRated =
+        session.position > 0 && session.position <= session.cards.length
+        ? session.cards[session.position - 1]
+        : null;
+    final due = widget.dueDates[lastRated?.id];
+    final nextReview = lastRated != null && due != null
+        ? NextReviewNotice(hanzi: lastRated.hanzi, dueAt: due)
+        : null;
     if (session.completed) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -163,6 +161,7 @@ class _LocalReviewScreenState extends ConsumerState<LocalReviewScreen> {
             'Đã hoàn thành phiên ôn',
             '${session.cards.length} / ${session.cards.length} thẻ đã ôn. Đã lưu mức nhớ và cập nhật lịch ôn.',
           ),
+          if (nextReview != null) ...[const SizedBox(height: 12), nextReview],
           const SizedBox(height: 24),
           for (final rating in MemoryRating.values)
             ListTile(
@@ -190,12 +189,13 @@ class _LocalReviewScreenState extends ConsumerState<LocalReviewScreen> {
               ? 'Hãy chọn mức nhớ phù hợp với lần ôn này.'
               : 'Thẻ ${session.position + 1} / ${session.cards.length}',
         ),
+        if (nextReview != null) ...[const SizedBox(height: 12), nextReview],
         const SizedBox(height: 16),
         LinearProgressIndicator(
           value: (session.position + 1) / session.cards.length,
           minHeight: 5,
           borderRadius: BorderRadius.circular(3),
-          backgroundColor: surfaceBorder,
+          backgroundColor: context.hanyu.border,
           semanticsLabel: 'Tiến độ ôn tập',
         ),
         const SizedBox(height: 14),
@@ -204,10 +204,10 @@ class _LocalReviewScreenState extends ConsumerState<LocalReviewScreen> {
           spacing: 12,
           runSpacing: 6,
           children: [
-            const Text(
+            Text(
               'TỪ ĐÃ LƯU',
               style: TextStyle(
-                color: brandTeal,
+                color: context.hanyu.interactive,
                 fontWeight: FontWeight.w600,
                 letterSpacing: .7,
               ),
@@ -320,7 +320,7 @@ class _ReviewFace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LearnerSurface(
-    color: revealed ? Colors.white : brandInk,
+    color: revealed ? context.hanyu.surface : context.hanyu.brandPanel,
     padding: const EdgeInsets.all(20),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -331,7 +331,7 @@ class _ReviewFace extends StatelessWidget {
             fontSize: 12,
             letterSpacing: 1,
             fontWeight: FontWeight.w600,
-            color: revealed ? brandTeal : softSurface,
+            color: revealed ? context.hanyu.interactive : onBrandMuted,
           ),
         ),
         SizedBox(height: revealed ? 10 : 32),
@@ -351,19 +351,19 @@ class _ReviewFace extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         if (!revealed) ...[
-          const Text(
+          Text(
             'Thử nhớ nghĩa tiếng Việt.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: softSurface),
+            style: const TextStyle(color: onBrandMuted),
           ),
           const SizedBox(height: 24),
         ] else ...[
           Text(
             word.pinyin,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 19,
-              color: brandTeal,
+              color: context.hanyu.interactive,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -377,16 +377,16 @@ class _ReviewFace extends StatelessWidget {
               word.exampleVietnamese.isNotEmpty) ...[
             const SizedBox(height: 16),
             LearnerSurface(
-              color: softSurface,
+              color: context.hanyu.soft,
               child: Column(
                 children: [
                   if (word.exampleHanzi.isNotEmpty)
                     Text(
                       word.exampleHanzi,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 20,
-                        color: brandInk,
+                        color: context.hanyu.heading,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

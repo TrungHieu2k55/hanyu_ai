@@ -34,12 +34,7 @@ class LocalPracticeHome extends StatelessWidget {
       'Tập nói, ghi âm và nghe lại',
       '/conversations',
     ),
-    (
-      FigmaGlyph.headphones,
-      'Thi thử',
-      'Làm bài và xem kết quả đã lưu',
-      '/exams',
-    ),
+    (FigmaGlyph.exam, 'Thi thử', 'Làm bài và xem kết quả đã lưu', '/exams'),
   ];
   @override
   Widget build(BuildContext context) => Column(
@@ -53,10 +48,10 @@ class LocalPracticeHome extends StatelessWidget {
           style: Theme.of(context).textTheme.bodyLarge,
         ),
       const SizedBox(height: 16),
-      const Text(
+      Text(
         'LUYỆN VIẾT VÀ TRA CHỮ',
         style: TextStyle(
-          color: brandTeal,
+          color: context.hanyu.interactive,
           fontSize: 12,
           fontWeight: FontWeight.w700,
           letterSpacing: .7,
@@ -72,22 +67,22 @@ class LocalPracticeHome extends StatelessWidget {
           child: Column(
             children: [
               for (var i = 0; i < modes.length; i++) ...[
-                if (i > 0) const Divider(height: 1, color: surfaceBorder),
+                if (i > 0) Divider(height: 1, color: context.hanyu.border),
                 ListTile(
                   minTileHeight: 64,
-                  tileColor: i == 0 ? softSurface : null,
+                  tileColor: i == 0 ? context.hanyu.soft : null,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 8,
                   ),
                   leading: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: softSurface,
+                      color: context.hanyu.soft,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.all(7),
-                      child: FigmaIcon(modes[i].$1, color: brandTeal),
+                      padding: const EdgeInsets.all(5),
+                      child: FigmaIcon(modes[i].$1, size: 22),
                     ),
                   ),
                   title: Text(
@@ -104,12 +99,12 @@ class LocalPracticeHome extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 16),
-      const LearnerSurface(
-        color: softSurface,
+      LearnerSurface(
+        color: context.hanyu.soft,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            FigmaIcon(FigmaGlyph.review, color: brandTeal),
+            FigmaIcon(FigmaGlyph.review, color: context.hanyu.interactive),
             SizedBox(width: 12),
             Expanded(
               child: Column(

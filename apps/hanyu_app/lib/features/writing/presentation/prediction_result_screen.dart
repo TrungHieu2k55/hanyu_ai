@@ -1,5 +1,8 @@
 import 'package:doanchuyennganh2/features/writing/presentation/character_picker.dart';
 import 'package:flutter/material.dart';
+
+import '../../../shared/ui_tokens.dart';
+
 import 'package:doanchuyennganh2/shared/widgets/writing_grid_painter.dart';
 import 'package:doanchuyennganh2/shared/widgets/panel_card.dart';
 import 'package:doanchuyennganh2/shared/widgets/presentation_helpers.dart';
@@ -39,7 +42,9 @@ class PredictionResultScreen extends StatelessWidget {
             height: 180,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: CustomPaint(painter: WritingGridPainter(strokes)),
+              child: CustomPaint(
+                painter: WritingGridPainter(strokes, context.hanyu),
+              ),
             ),
           ),
         ),

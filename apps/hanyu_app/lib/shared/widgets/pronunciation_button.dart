@@ -8,12 +8,15 @@ class PronunciationButton extends StatefulWidget {
     required this.hanzi,
     required this.soundEnabled,
     this.label = 'Nghe phát âm',
+    this.showLabel = false,
+    this.soundSettingsLabel = 'Mục tiêu và âm thanh',
     super.key,
   });
 
   final String hanzi;
-  final bool soundEnabled;
+  final bool soundEnabled, showLabel;
   final String label;
+  final String soundSettingsLabel;
 
   @override
   State<PronunciationButton> createState() => _PronunciationButtonState();
@@ -31,7 +34,7 @@ class _PronunciationButtonState extends State<PronunciationButton> {
   Future<void> _play() async {
     if (!widget.soundEnabled) {
       _showMessage(
-        'Bật Âm thanh bài học trong Cá nhân → Mục tiêu và âm thanh.',
+        'Bật Âm thanh bài học trong Cá nhân → ${widget.soundSettingsLabel}.',
       );
       return;
     }
@@ -53,16 +56,10 @@ class _PronunciationButtonState extends State<PronunciationButton> {
   }
 
   @override
-  Widget build(BuildContext context) => IconButton.filledTonal(
-    style: IconButton.styleFrom(
-      backgroundColor: softSurface,
-      foregroundColor: brandTeal,
-      minimumSize: const Size.square(48),
-      visualDensity: VisualDensity.standard,
-    ),
-    tooltip: _playing ? 'Đang phát âm' : widget.label,
-    onPressed: _playing ? null : _play,
-    icon: _playing
+  Widget build(BuildContext context) {
+    final label = _playing ? 'Đang phát âm' : widget.label;
+    final action = _playing ? null : _play;
+    final Widget icon = _playing
         ? const SizedBox.square(
             dimension: 18,
             child: CircularProgressIndicator(strokeWidth: 2),
@@ -71,6 +68,33 @@ class _PronunciationButtonState extends State<PronunciationButton> {
             widget.soundEnabled
                 ? Icons.volume_up_outlined
                 : Icons.volume_off_outlined,
+          );
+    if (widget.showLabel) {
+      return Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: FilledButton.tonalIcon(
+          style: FilledButton.styleFrom(
+            backgroundColor: context.hanyu.surface,
+            foregroundColor: context.hanyu.interactive,
+            minimumSize: const Size(48, 52),
           ),
-  );
+          onPressed: action,
+          icon: icon,
+          label: Text(label, textAlign: TextAlign.center),
+        ),
+      );
+    }
+    return IconButton.filledTonal(
+      style: IconButton.styleFrom(
+        backgroundColor: context.hanyu.soft,
+        foregroundColor: context.hanyu.interactive,
+        minimumSize: const Size.square(48),
+        visualDensity: VisualDensity.standard,
+      ),
+      tooltip: label,
+      onPressed: action,
+      icon: icon,
+    );
+  }
 }

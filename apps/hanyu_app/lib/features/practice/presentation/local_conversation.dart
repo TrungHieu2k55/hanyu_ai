@@ -306,7 +306,7 @@ class _LocalConversationEditorState
             ],
           ),
           aside: LearnerSurface(
-            color: softSurface,
+            color: context.hanyu.soft,
             child: Text(
               'Vai của bạn: ${source['role']}\nĐối tác trong tình huống: ${source['partner']}\nMục tiêu: ${source['goal']}',
             ),

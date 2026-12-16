@@ -66,13 +66,10 @@ class ReviewStore {
   );
 
   Future<LocalReviewState> load() async {
-    final schedules =
-        await (db.select(db.localSchedules)..where(
-              (s) =>
-                  s.active.equals(true) &
-                  s.dueAt.isSmallerOrEqualValue(clock().toUtc()),
-            ))
-            .get();
+    final now = clock().toUtc();
+    final schedules = await (db.select(
+      db.localSchedules,
+    )..where((s) => s.active.equals(true))).get();
     final sessions = await (db.select(
       db.localReviewSessions,
     )..orderBy([(s) => OrderingTerm.desc(s.createdAt)])).get();
@@ -80,7 +77,13 @@ class ReviewStore {
       db.localReviewEvents,
     )..orderBy([(e) => OrderingTerm.asc(e.position)])).get();
     return LocalReviewState(
-      dueCount: schedules.length,
+      dueCount: schedules
+          .where((schedule) => !schedule.dueAt.isAfter(now))
+          .length,
+      dueDates: Map.unmodifiable({
+        for (final schedule in schedules)
+          schedule.wordId: schedule.dueAt.toUtc(),
+      }),
       eventCount: events.length,
       events: List.unmodifiable(
         events.map(

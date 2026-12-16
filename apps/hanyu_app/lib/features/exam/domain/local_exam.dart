@@ -1,6 +1,17 @@
 enum ExamSection { listening, reading }
 
-enum LocalExamMode { readingPractice, fullExam }
+enum LocalExamMode {
+  readingPractice('Luyện đọc', 'Bài đọc', ExamSection.reading),
+  fullExam('Thi thử', 'Bài thi', null),
+  listeningPractice('Luyện nghe', 'Bài nghe', ExamSection.listening);
+
+  const LocalExamMode(this.title, this.activityLabel, this.section);
+  final String title, activityLabel;
+  final ExamSection? section;
+}
+
+String devExamAudioAsset(LocalExamQuestion question) =>
+    'assets/dev_exam_audio/${question.id}.wav';
 
 class LocalExamQuestion {
   LocalExamQuestion({
@@ -71,6 +82,17 @@ class LocalExamPackage {
   bool get readyForReading =>
       !fromCatalog ||
       questions.where((q) => q.section == ExamSection.reading).length == 10;
+  bool get readyForListening =>
+      !fromCatalog &&
+      questions.where((q) => q.section == ExamSection.listening).length == 10;
+  bool get readyForDevSimulation =>
+      const bool.fromEnvironment('HANYU_DEV_EXAMS') &&
+      !const bool.fromEnvironment('dart.vm.product') &&
+      RegExp(r'^local-level-[1-6]$').hasMatch(id) &&
+      version.startsWith('draft-') &&
+      questions.length == 20 &&
+      questions.where((q) => q.section == ExamSection.listening).length == 10;
+
   bool get readyForFullExam =>
       approved &&
       sourceRef.isNotEmpty &&

@@ -71,7 +71,7 @@ class LocalProgressSummary extends StatelessWidget {
                   ),
                   Text(
                     '$weekCount lượt ôn',
-                    style: const TextStyle(color: mutedText),
+                    style: TextStyle(color: context.hanyu.muted),
                   ),
                 ],
               ),
@@ -91,12 +91,12 @@ class LocalProgressSummary extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Material(
-                color: softSurface,
+                color: context.hanyu.soft,
                 borderRadius: BorderRadius.circular(14),
                 child: ListTile(
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.auto_stories_outlined,
-                    color: brandTeal,
+                    color: context.hanyu.interactive,
                   ),
                   title: const Text(
                     'Tiếp tục ôn hôm nay',
@@ -111,9 +111,9 @@ class LocalProgressSummary extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        const Text(
+        Text(
           '“Đã học” là từ đang lưu có ít nhất một lượt ôn. Chuỗi ngày chỉ tăng khi lưu lượt ôn.',
-          style: TextStyle(color: mutedText, fontSize: 14),
+          style: TextStyle(color: context.hanyu.muted, fontSize: 14),
         ),
       ],
     );
@@ -131,7 +131,7 @@ class _Metric extends StatelessWidget {
   final bool primary;
   @override
   Widget build(BuildContext context) => LearnerSurface(
-    color: primary ? brandInk : Colors.white,
+    color: primary ? context.hanyu.brandPanel : context.hanyu.surface,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -140,14 +140,14 @@ class _Metric extends StatelessWidget {
           style: TextStyle(
             fontSize: 32,
             fontWeight: FontWeight.w700,
-            color: primary ? Colors.white : brandInk,
+            color: primary ? Colors.white : context.hanyu.heading,
           ),
         ),
         Text(
           label,
           style: TextStyle(
             fontSize: 14,
-            color: primary ? softSurface : mutedText,
+            color: primary ? onBrandMuted : context.hanyu.muted,
           ),
         ),
       ],
@@ -182,12 +182,17 @@ class _DayBar extends StatelessWidget {
               width: 20,
               height: count == 0 ? 4 : 8 + 52 * count / maxCount,
               decoration: BoxDecoration(
-                color: count == 0 ? surfaceBorder : brandTeal,
+                color: count == 0
+                    ? context.hanyu.border
+                    : context.hanyu.interactive,
                 borderRadius: BorderRadius.circular(5),
               ),
             ),
             const SizedBox(height: 6),
-            Text(label, style: const TextStyle(fontSize: 12, color: mutedText)),
+            Text(
+              label,
+              style: TextStyle(fontSize: 12, color: context.hanyu.muted),
+            ),
           ],
         ),
       ),

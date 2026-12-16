@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../shared/widgets/figma_icon.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../../../core/local/local_models.dart';
@@ -20,7 +23,7 @@ class LocalProfileHome extends StatelessWidget {
           const SizedBox(height: 16),
         ],
         LearnerSurface(
-          color: brandInk,
+          color: context.hanyu.brandPanel,
           padding: const EdgeInsets.all(18),
           child: Row(
             children: [
@@ -28,10 +31,12 @@ class LocalProfileHome extends StatelessWidget {
                 width: 56,
                 height: 56,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.hanyu.soft,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(Icons.person_outline, color: brandTeal),
+                child: const Center(
+                  child: FigmaIcon(FigmaGlyph.person, size: 32),
+                ),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -47,9 +52,9 @@ class LocalProfileHome extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Học trên thiết bị · chưa đăng nhập',
-                      style: TextStyle(color: softSurface, fontSize: 14),
+                      style: const TextStyle(color: onBrandMuted, fontSize: 14),
                     ),
                   ],
                 ),
@@ -62,7 +67,7 @@ class LocalProfileHome extends StatelessWidget {
           title: 'Tài khoản',
           items: [
             (
-              Icons.person_outline,
+              FigmaGlyph.personAdd,
               'Đăng nhập / Đăng ký',
               'Xem thử luồng tài khoản',
               '/profile/account',
@@ -75,31 +80,31 @@ class LocalProfileHome extends StatelessWidget {
             title: 'Học tập & cài đặt',
             items: [
               (
-                Icons.tune,
+                FigmaGlyph.settings,
                 'Mục tiêu và âm thanh',
                 'HSK ${data.preferences.level} · ${data.preferences.minutes} phút mỗi ngày',
                 '/settings',
               ),
               (
-                Icons.notifications_none_outlined,
+                FigmaGlyph.calendar,
                 'Nhắc lịch học',
                 'Chọn ngày và giờ học',
                 '/profile/reminder',
               ),
               (
-                Icons.phonelink_lock_outlined,
+                FigmaGlyph.privacy,
                 'Camera và microphone',
                 'Quản lý quyền và xem cách thay thế',
                 '/permissions',
               ),
               (
-                Icons.explore_outlined,
+                FigmaGlyph.library,
                 'Xem thử Hanyu',
                 'Đọc từ mẫu và quan sát nét chữ',
                 '/guest',
               ),
               (
-                Icons.preview_outlined,
+                FigmaGlyph.review,
                 'Khu xem mẫu',
                 'Xem các luồng thực hành mẫu',
                 '/preview',
@@ -110,25 +115,25 @@ class LocalProfileHome extends StatelessWidget {
             title: 'Dữ liệu & trợ giúp',
             items: [
               (
-                Icons.download_outlined,
+                FigmaGlyph.library,
                 'Gói bài học offline',
                 'Lưu gói mẫu trên thiết bị',
                 '/profile/offline',
               ),
               (
-                Icons.storage_outlined,
+                FigmaGlyph.database,
                 'Dữ liệu và backup',
                 'Xuất hoặc khôi phục dữ liệu trên thiết bị',
                 '/data',
               ),
               (
-                Icons.privacy_tip_outlined,
+                FigmaGlyph.privacy,
                 'Thông tin riêng tư',
                 'Nơi lưu ảnh, audio và dữ liệu học',
                 '/privacy',
               ),
               (
-                Icons.help_outline,
+                FigmaGlyph.help,
                 'Hướng dẫn sử dụng',
                 data.helpVersionSeen == null
                     ? 'Bắt đầu học, lưu dữ liệu và backup'
@@ -136,7 +141,7 @@ class LocalProfileHome extends StatelessWidget {
                 '/help',
               ),
               (
-                Icons.flag_outlined,
+                FigmaGlyph.feedback,
                 'Báo lỗi của bạn',
                 'Lưu, xuất file và nhập kết quả xử lý',
                 '/feedback',
@@ -152,14 +157,17 @@ class LocalProfileHome extends StatelessWidget {
 class _ProfileGroup extends StatelessWidget {
   const _ProfileGroup({required this.title, required this.items});
   final String title;
-  final List<(IconData, String, String, String)> items;
+  final List<(FigmaGlyph, String, String, String)> items;
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
         title,
-        style: const TextStyle(color: brandTeal, fontWeight: FontWeight.w700),
+        style: TextStyle(
+          color: context.hanyu.interactive,
+          fontWeight: FontWeight.w700,
+        ),
       ),
       const SizedBox(height: 8),
       LearnerSurface(
@@ -169,12 +177,12 @@ class _ProfileGroup extends StatelessWidget {
           child: Column(
             children: [
               for (var i = 0; i < items.length; i++) ...[
-                if (i > 0) const Divider(height: 1, color: surfaceBorder),
+                if (i > 0) Divider(height: 1, color: context.hanyu.border),
                 ListTile(
                   leading: CircleAvatar(
                     radius: 16,
-                    backgroundColor: softSurface,
-                    child: Icon(items[i].$1, color: brandTeal, size: 17),
+                    backgroundColor: context.hanyu.soft,
+                    child: FigmaIcon(items[i].$1, size: 22),
                   ),
                   title: Text(
                     items[i].$2,

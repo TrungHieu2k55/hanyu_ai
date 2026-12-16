@@ -3,6 +3,8 @@ import 'package:doanchuyennganh2/features/vocabulary/domain/vocabulary_item.dart
 import 'package:doanchuyennganh2/features/vocabulary/presentation/personal_word_editor.dart';
 import 'package:doanchuyennganh2/shared/widgets/detail_scaffold.dart';
 
+import '../../../shared/widgets/figma_icon.dart';
+
 /// Manual bridge only; never treats OCR text as approved vocabulary.
 class CreatePersonalWordAction extends StatefulWidget {
   const CreatePersonalWordAction({
@@ -70,7 +72,7 @@ class _CreatePersonalWordActionState extends State<CreatePersonalWordAction> {
   @override
   Widget build(BuildContext context) => OutlinedButton.icon(
     onPressed: opening ? null : create,
-    icon: const Icon(Icons.edit_note_outlined),
+    icon: const FigmaIcon(FigmaGlyph.notebook, size: 20),
     label: const Text('Tạo từ riêng từ văn bản'),
   );
 }

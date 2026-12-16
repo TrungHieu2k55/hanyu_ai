@@ -3,9 +3,9 @@ import unittest
 
 import httpx
 
-from app.ocr_providers import GeminiVisionOcr, PaddleGeneralOcr, ProviderFailure
-from app.ocr_text import OcrLine, make_tokens
-from app.ports import Media
+from app.features.ocr.ocr_providers import GeminiVisionOcr, PaddleGeneralOcr, ProviderFailure
+from app.features.ocr.ocr_text import OcrLine, make_tokens
+from app.core.ports import Media
 
 IMAGE = Media(b"test-image", "image/png")
 

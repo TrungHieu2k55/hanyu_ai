@@ -64,13 +64,13 @@ class _LocalProgressScreenState extends State<LocalProgressScreen> {
           () => context.push('/progress/mistakes'),
         ),
         const SizedBox(height: 14),
-        buildSectionHeading('Lịch sử ôn và bài đọc'),
+        buildSectionHeading('Lịch sử ôn và bài luyện'),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final value in ['Tất cả', 'Ôn tập', 'Bài đọc'])
+            for (final value in ['Tất cả', 'Ôn tập', 'Bài đọc', 'Bài nghe'])
               ChoiceChip(
                 label: Text(value),
                 selected: kind == value,
@@ -81,7 +81,7 @@ class _LocalProgressScreenState extends State<LocalProgressScreen> {
         const SizedBox(height: 16),
         if (data.review.sessions.isEmpty && data.exams.attempts.isEmpty)
           const Text('Chưa có phiên học được lưu.'),
-        if (kind != 'Bài đọc')
+        if (kind == 'Tất cả' || kind == 'Ôn tập')
           for (final session in data.review.sessions)
             buildActionTile(
               Icons.style_outlined,
@@ -90,12 +90,14 @@ class _LocalProgressScreenState extends State<LocalProgressScreen> {
               () => context.push('/review/session/${session.id}'),
             ),
         if (kind != 'Ôn tập')
-          for (final attempt in data.exams.attempts)
+          for (final attempt in data.exams.attempts.where(
+            (attempt) => kind == 'Tất cả' || kind == attempt.mode.activityLabel,
+          ))
             buildActionTile(
               Icons.quiz_outlined,
               attempt.done
-                  ? 'Bài đọc · ${attempt.correctCount}/${attempt.questions.length} câu'
-                  : 'Bài đọc đang làm · ${attempt.answers.length}/${attempt.questions.length} đáp án lưu',
+                  ? '${attempt.mode.activityLabel} · ${attempt.correctCount}/${attempt.questions.length} câu'
+                  : '${attempt.mode.activityLabel} đang làm · ${attempt.answers.length}/${attempt.questions.length} đáp án lưu',
               '${attempt.timedOut
                   ? 'Hết giờ'
                   : attempt.done

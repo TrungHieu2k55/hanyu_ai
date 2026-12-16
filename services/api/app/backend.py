@@ -1,27 +1,33 @@
 import os
 
-from .accounts import Accounts, policies_from_env
-from .admin_content import AdminContent
-from .admin_import import AdminImport
-from .cnn import HandwritingCnn, Model, model_from_env
-from .conversation import ConversationJobs, GeminiConversation, conversation_models
-from .deletions import Deletions
-from .errors import ApiError
-from .exams import Exams
-from .feedback import Feedback
-from .ocr_backend import OcrService
-from .ocr_providers import pinned_models_from_env
-from .ports import Access, Call, Identity, Result, UnconfiguredBackend
-from .postgres import Database, one
-from .progress import Progress
-from .reviews import Reviews
-from .roleplay import Roleplay
-from .storage import LEARNING_BUCKET, ImageStorage, SupabaseImageStorage
-from .study_curriculum import StudyCurriculum
-from .study_tools import StudyTools
-from .tts import SpeechProvider, Tts, speech_from_env
-from .vocabulary import Vocabulary
-from .writing import Writing
+from app.infrastructure.health import HealthProbe, ready
+from app.core.ports import Access, Call, Identity, Result, UnconfiguredBackend
+from app.features.accounts.accounts import Accounts, policies_from_env
+from app.features.accounts.avatar import AvatarService
+from app.features.accounts.deletions import Deletions
+from app.features.accounts.feedback import Feedback
+from app.features.admin.admin_content import AdminContent
+from app.features.admin.admin_import import AdminImport
+from app.features.exams.exams import Exams
+from app.features.jobs.service import JobService
+from app.features.media.learning_images import LearningImages
+from app.features.media.service import MediaService
+from app.features.ocr.ocr_backend import OcrService
+from app.features.ocr.ocr_providers import pinned_models_from_env
+from app.features.review.progress import Progress
+from app.features.review.reviews import Reviews
+from app.features.roleplay.conversation_jobs import ConversationJobs, conversation_models
+from app.features.roleplay.conversation_providers import GeminiConversation
+from app.features.roleplay.roleplay import Roleplay
+from app.features.speech.tts import SpeechProvider, Tts, speech_from_env
+from app.features.study.study_curriculum import StudyCurriculum
+from app.features.study.study_tools import StudyTools
+from app.features.vocabulary.vocabulary import Vocabulary
+from app.features.vocabulary.vocabulary_path import VocabularyPath
+from app.features.writing.cnn import HandwritingCnn, Model, model_from_env
+from app.features.writing.writing import Writing
+from app.infrastructure.postgres import Database
+from app.infrastructure.storage import ImageStorage, LEARNING_BUCKET, LEARNING_IMAGE_BUCKET, SupabaseImageStorage
 
 
 class PostgresBackend(UnconfiguredBackend):
@@ -33,35 +39,28 @@ class PostgresBackend(UnconfiguredBackend):
         *,
         policies: dict | None = None,
         learning_storage: ImageStorage | None = None,
+        illustration_storage: ImageStorage | None = None,
         cnn_model: Model | None = None,
         speech_provider: SpeechProvider | None = None,
         deletion_enabled: bool = False,
         study_transcriber: GeminiConversation | None = None,
         live_conversation_models: dict | None = None,
     ):
-        self.ready = bool(
-            policies
-            and models
-            and learning_storage
-            and cnn_model
-            and speech_provider
-            and deletion_enabled
-            and (live_conversation_models or {}).keys()
-            >= {"transcription", "turn", "turn_audio"}
-        )
         self.db = db
         self.accounts = Accounts(db, policies)
         self.vocabulary = Vocabulary(db, self.accounts)
+        self.vocabulary_path = VocabularyPath(db, self.accounts)
         self.reviews = Reviews(db, self.accounts, self.vocabulary)
         self.progress = Progress(db, self.accounts)
         self.exams = Exams(db, self.accounts)
         self.feedback = Feedback(db, self.accounts)
         self.admin = AdminContent(db, self.accounts)
         self.learning_storage = learning_storage
+        self.illustrations = LearningImages(db, self.accounts, illustration_storage)
         self.admin_import = AdminImport(db, self.accounts, learning_storage)
         self.cnn = HandwritingCnn(db, self.accounts, cnn_model)
         self.writing = Writing(db, self.accounts, learning_storage, self.cnn)
-        self.roleplay = Roleplay(db, self.accounts)
+        self.roleplay = Roleplay(db, self.accounts, live_conversation_models)
         self.conversation = ConversationJobs(
             db, self.accounts, self.roleplay, storage, live_conversation_models
         )
@@ -75,25 +74,27 @@ class PostgresBackend(UnconfiguredBackend):
             (live_conversation_models or {}).get("transcription"),
         )
         self.study_tools = StudyTools(db, self.accounts)
-        self.ocr = OcrService(
-            db, self.accounts, storage, models or {}, learning_storage
-        )
+        self.jobs = JobService(db, self.accounts)
+        self.avatars = AvatarService(db, self.accounts, storage)
+        self.media = MediaService(db, self.accounts, storage, learning_storage)
+        self.ocr = OcrService(db, self.accounts, storage, models or {})
+        live = live_conversation_models or {}
+        self.health = HealthProbe(db, self.cnn, {
+            "policies": bool(policies),
+            "ocr": bool(models),
+            "learning_storage": bool(learning_storage),
+            "cnn": bool(cnn_model),
+            "tts": bool(speech_provider),
+            "account_deletion": deletion_enabled,
+            "transcription": bool(live.get("transcription")),
+            "roleplay": bool(live.get("turn")),
+            "reply_audio": bool(live.get("turn_audio")),
+        })
+        self.ready = all(self.health.settings.values())
         self._handlers = self._operation_handlers()
 
     async def healthy(self) -> bool:
-        if not self.ready:
-            return False
-        try:
-            async with self.db.transaction(receipt=True) as tx:
-                model = await self.cnn.published(tx)
-                migration = await one(
-                    tx,
-                    """SELECT to_regprocedure('app_private.ocr_lexicon()') IS NOT NULL
-                       AND to_regclass('app.study_lessons') IS NOT NULL AS ready""",
-                )
-                return model is not None and migration["ready"]
-        except ApiError:
-            return False
+        return ready(await self.health.checks())
 
     async def access(self, identity: Identity) -> Access:
         return await self.accounts.access(identity)
@@ -103,6 +104,10 @@ class PostgresBackend(UnconfiguredBackend):
 
     def _operation_handlers(self):
         return {
+            "listVocabularyPath": self.vocabulary_path.list_lessons,
+            "getVocabularyPathLesson": self.vocabulary_path.get_lesson,
+            "saveVocabularyPathDraft": self.vocabulary_path.save_draft,
+            "submitVocabularyPath": self.vocabulary_path.submit,
             "listStudyLessons": self.study.list_lessons,
             "getStudyLesson": self.study.get_lesson,
             "submitStudyAttempt": self.study.submit,
@@ -150,13 +155,13 @@ class PostgresBackend(UnconfiguredBackend):
             "getDashboard": self.progress.dashboard,
             "listActivities": self.progress.activities,
             "updateMe": self.accounts.update,
-            "updateAvatar": self.ocr.update_avatar,
+            "updateAvatar": self.avatars.update_avatar,
             "requestDeletion": self.deletions.request,
             "resolveSample": self.vocabulary.resolve_sample,
             "editPersonalEntry": self.vocabulary.edit_personal,
             "linkPersonalEntry": self.vocabulary.link_personal,
             "deleteScan": self.ocr.delete_scan,
-            "deletePrivateMedia": self.ocr.delete_media,
+            "deletePrivateMedia": self.media.delete_media,
             "createFeedback": self.feedback.create,
             "listOwnFeedback": self.feedback.list,
             "getOwnFeedback": self.feedback.get,
@@ -170,12 +175,17 @@ class PostgresBackend(UnconfiguredBackend):
             "validateImport": self.admin_import.validate,
             "getImportRows": self.admin_import.rows,
             "confirmImport": self.admin_import.confirm,
+            "adminOverview": self.admin.overview,
+            "adminArchiveContent": self.admin.archive,
+            "adminListContentRevisions": self.admin.list_revisions,
+            "adminGetContentRevision": self.admin.get_revision,
             "adminListWords": self.admin.words,
             "adminGetWord": self.admin.get_word,
             "adminCreateWord": self.admin.revise_word,
             "adminReviseWord": self.admin.revise_word,
             "adminListTests": self.admin.tests,
             "adminGetTest": self.admin.get_test,
+            "adminCreateTest": self.admin.revise_test,
             "adminReviseTest": self.admin.revise_test,
             "adminListQuestions": self.admin.questions,
             "adminGetQuestion": self.admin.get_question,
@@ -195,6 +205,7 @@ class PostgresBackend(UnconfiguredBackend):
             "getScenario": self.admin.scenarios,
             "adminListScenarios": self.admin.scenarios,
             "adminGetScenario": self.admin.scenarios,
+            "adminCreateScenario": self.admin.revise_scenario,
             "adminReviseScenario": self.admin.revise_scenario,
             "listCharacters": self.writing.characters,
             "strokeData": self.writing.strokes,
@@ -212,10 +223,14 @@ class PostgresBackend(UnconfiguredBackend):
             "getScan": self.ocr.get_scan,
             "editScan": self.ocr.edit_scan,
             "listScanTokens": self.ocr.list_scan_tokens,
-            "listJobs": self.ocr.list_jobs,
-            "getJob": self.ocr.get_job,
-            "cancelJob": self.ocr.cancel,
-            "getMediaUrl": self.ocr.sign_media,
+            "listJobs": self.jobs.list_jobs,
+            "getJob": self.jobs.get_job,
+            "cancelJob": self.jobs.cancel,
+            "getMediaUrl": self.media.sign_media,
+            "uploadLearningImage": self.illustrations.upload,
+            "adminPreviewLearningImage": self.illustrations.admin_preview,
+            "getLearningImage": self.illustrations.learner_link,
+            "adminPreviewExamAudio": self.media.preview_exam_audio,
         }
 
     async def execute(self, call: Call) -> Result:
@@ -249,6 +264,7 @@ def postgres_backend_from_env() -> PostgresBackend | UnconfiguredBackend:
         pinned_models_from_env(),
         policies=policies_from_env(terms),
         learning_storage=SupabaseImageStorage(url, storage, bucket=LEARNING_BUCKET),
+        illustration_storage=SupabaseImageStorage(url, storage, bucket=LEARNING_IMAGE_BUCKET),
         cnn_model=model_from_env(),
         speech_provider=speech_from_env(),
         deletion_enabled=os.getenv("HANYU_DELETION_ENABLED") == "1",

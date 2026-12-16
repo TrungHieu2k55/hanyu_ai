@@ -25,7 +25,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(Icons.check_circle_outline, size: 56, color: brandTeal),
+            Icon(
+              Icons.check_circle_outline,
+              size: 56,
+              color: context.hanyu.interactive,
+            ),
             const SizedBox(height: 16),
             const Text(
               'Đã xem hết bộ thẻ mẫu',
@@ -61,9 +65,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
           icon: const Icon(Icons.pause_circle_outline),
           label: const Text('Tạm dừng phiên mẫu'),
         ),
-        const Text(
+        Text(
           'Có thể tiếp tục từ tab Ôn tập trong lần mở app này.',
-          style: TextStyle(color: mutedText, fontSize: 14),
+          style: TextStyle(color: context.hanyu.muted, fontSize: 14),
         ),
         const SizedBox(height: 12),
         LinearProgressIndicator(
@@ -87,7 +91,10 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 if (session.revealed) ...[
                   Text(
                     word.pinyin,
-                    style: const TextStyle(fontSize: 24, color: brandTeal),
+                    style: TextStyle(
+                      fontSize: 24,
+                      color: context.hanyu.interactive,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Text(word.vietnamese),
@@ -137,10 +144,10 @@ class _ReviewScreenState extends State<ReviewScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          const Text(
+          Text(
             'Quên: chưa nhớ • Khó: cần gợi ý\nNhớ: tự nhớ được • Dễ: nhớ ngay',
             textAlign: TextAlign.center,
-            style: TextStyle(color: mutedText, fontSize: 14),
+            style: TextStyle(color: context.hanyu.muted, fontSize: 14),
           ),
         ],
       ],

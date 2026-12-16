@@ -9,7 +9,8 @@ class LocalAdminApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Hanyu AI · Admin local',
     debugShowCheckedModeBanner: false,
-    theme: AppTheme.light,
+    theme: AppTheme.learner,
+    darkTheme: AppTheme.learnerDark,
     home: const LocalAdminInboxScreen(),
   );
 }

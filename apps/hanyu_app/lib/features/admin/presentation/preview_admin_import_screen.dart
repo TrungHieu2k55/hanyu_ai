@@ -1,6 +1,9 @@
 import 'import_report_view.dart';
 
 import 'package:flutter/material.dart';
+
+import '../../../shared/ui_tokens.dart';
+
 import 'package:doanchuyennganh2/features/admin/application/preview_vocabulary_import_controller.dart';
 import 'package:doanchuyennganh2/features/admin/data/csv_file_source.dart';
 import 'package:doanchuyennganh2/features/admin/domain/admin_record.dart';
@@ -75,7 +78,7 @@ class _PreviewAdminImportScreenState extends State<PreviewAdminImportScreen> {
               padding: const EdgeInsets.only(bottom: 16),
               child: Text(
                 model.error!,
-                style: const TextStyle(color: Color(0xFFB91C1C)),
+                style: TextStyle(color: context.hanyu.danger),
               ),
             ),
           if (model.step == PreviewImportStep.source) ...[

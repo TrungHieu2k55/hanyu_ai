@@ -15,11 +15,23 @@ class MandarinPronunciation {
   late final _tts = FlutterTts();
   bool _speaking = false;
 
-  Future<PronunciationResult> speak(String hanzi) async {
+  Object? _owner;
+  Future<void> stopFor(Object owner) async {
+    if (!identical(_owner, owner)) return;
+    _owner = null;
+    try {
+      await _tts.stop().timeout(const Duration(seconds: 1));
+    } on Exception {
+      // The platform may already have completed the utterance.
+    }
+  }
+
+  Future<PronunciationResult> speak(String hanzi, {Object? owner}) async {
     if (_speaking) return PronunciationResult.busy;
     _speaking = true;
+    _owner = owner;
     try {
-      return await _play(hanzi);
+      return await _play(hanzi, owner);
     } on TimeoutException {
       try {
         await _tts.stop().timeout(const Duration(seconds: 1));
@@ -32,11 +44,12 @@ class MandarinPronunciation {
     } on MissingPluginException {
       return PronunciationResult.unavailable;
     } finally {
+      _owner = null;
       _speaking = false;
     }
   }
 
-  Future<PronunciationResult> _play(String hanzi) async {
+  Future<PronunciationResult> _play(String hanzi, Object? owner) async {
     final available = await _tts.getLanguages.timeout(_setupTimeout);
     final languages = <String, String>{
       if (available is List)
@@ -68,6 +81,8 @@ class MandarinPronunciation {
     if (selected == 0 || selected == false) {
       return PronunciationResult.noVoice;
     }
+    // A route can close while the device is loading the Mandarin voice.
+    if (!identical(_owner, owner)) return PronunciationResult.unavailable;
     final result = await _tts.speak(hanzi).timeout(const Duration(seconds: 12));
     return result == 0 || result == false
         ? PronunciationResult.unavailable
