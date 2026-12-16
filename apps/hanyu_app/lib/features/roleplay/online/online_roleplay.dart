@@ -7,7 +7,6 @@ import 'package:uuid/uuid.dart';
 import '../../../core/media/mandarin_pronunciation.dart';
 import '../../../shared/online/learning_illustration.dart';
 import '../../../core/network/learner_api.dart';
-import '../../../shared/online/online_learner_menu.dart';
 import '../../../shared/online/online_navigation.dart';
 import '../../../shared/online/online_widgets.dart';
 import '../../../shared/ui_tokens.dart';
@@ -51,6 +50,16 @@ class OnlineRoleplay extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      OutlinedButton.icon(
+        icon: const Icon(Icons.history_rounded),
+        label: const Text('Lịch sử hội thoại'),
+        onPressed: () => openOnlinePage(
+          context,
+          'Lịch sử hội thoại',
+          _ConversationHistory(api: api, soundEnabled: soundEnabled),
+        ),
+      ),
+      const SizedBox(height: 16),
       OnlineResource(() => api.get('/v1/roleplay/scenarios'), (data, _) {
         final scenarios = jsonRows(data);
         if (scenarios.isEmpty) {
@@ -95,18 +104,6 @@ class OnlineRoleplay extends StatelessWidget {
       }),
       const SizedBox(height: 20),
       OnlineRoleplaySamples(soundEnabled: soundEnabled),
-      const SizedBox(height: 20),
-      OnlineLearnerMenu(
-        title: 'Phiên của bạn',
-        items: [
-          (
-            const Icon(Icons.history, size: 20),
-            'Lịch sử hội thoại',
-            'Mở phiên cũ hoặc tiếp tục phần đang luyện',
-            _ConversationHistory(api: api, soundEnabled: soundEnabled),
-          ),
-        ],
-      ),
     ],
   );
 }
@@ -271,27 +268,133 @@ class _ConversationHistoryState extends State<_ConversationHistory> {
 
   @override
   Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (sessions.isEmpty && !loading && error == null)
-        const Text('Chưa có phiên hội thoại.'),
+        const StatusPanel(
+          icon: Icons.history_rounded,
+          title: 'Chưa có lịch sử hội thoại',
+          message:
+              'Khi bắt đầu một tình huống, bạn có thể quay lại phiên đó ở đây.',
+        ),
       for (final MapEntry(key: id, value: row) in sessions.entries)
-        ListTile(
+        Padding(
           key: ValueKey(id),
-          title: Text(row['title'] as String),
-          subtitle: Text(
-            "${row['completed_turns']} lượt · ${row['status'] == 'active' ? 'Đang luyện' : 'Đã kết thúc'}",
+          padding: const EdgeInsets.only(bottom: 12),
+          child: _ConversationHistoryCard(
+            row: row,
+            onOpen: () => openSession(id),
           ),
-          onTap: () => openSession(id),
         ),
       if (loading)
-        const CircularProgressIndicator(semanticsLabel: 'Đang tải lịch sử')
+        const Center(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: CircularProgressIndicator(
+              semanticsLabel: 'Đang tải lịch sử',
+            ),
+          ),
+        )
       else if (error case final Object problem) ...[
-        Text(onlineError(problem)),
+        Semantics(liveRegion: true, child: Text(onlineError(problem))),
         TextButton(onPressed: fetchPage, child: const Text('Thử lại')),
       ] else if (cursor != null)
         OutlinedButton(onPressed: fetchPage, child: const Text('Tải thêm')),
     ],
   );
+}
+
+class _ConversationHistoryCard extends StatelessWidget {
+  const _ConversationHistoryCard({required this.row, required this.onOpen});
+
+  final Json row;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.hanyu;
+    final type = Theme.of(context).textTheme;
+    final active = row['status'] == 'active';
+    final started = DateTime.tryParse(row['created_at'] as String? ?? '')
+        ?.toUtc()
+        .add(const Duration(hours: 7));
+    final details = [
+      if (started != null)
+        '${started.day}/${started.month}/${started.year} '
+            '${started.hour.toString().padLeft(2, '0')}:${started.minute.toString().padLeft(2, '0')}',
+      if (row['hsk_level'] case final int level) 'HSK $level',
+      "${row['completed_turns']} lượt",
+    ];
+
+    return LearnerSurface(
+      padding: EdgeInsets.zero,
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 10,
+                  runSpacing: 6,
+                  children: [
+                    Text(row['title'] as String, style: type.titleMedium),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: active ? colors.soft : colors.page,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          active ? 'Đang luyện' : 'Đã kết thúc',
+                          style: type.labelMedium?.copyWith(
+                            color: active ? colors.interactive : colors.muted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  details.join(' · '),
+                  style: type.bodyMedium?.copyWith(color: colors.muted),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        active ? 'Tiếp tục hội thoại' : 'Xem lại hội thoại',
+                        style: type.labelLarge?.copyWith(
+                          color: colors.interactive,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right,
+                      size: 20,
+                      color: colors.interactive,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Conversation extends StatefulWidget {

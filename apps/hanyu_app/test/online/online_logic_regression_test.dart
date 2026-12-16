@@ -970,8 +970,10 @@ void main() {
         Json row(String id) => {
           'id': id,
           'title': 'Phiên $id',
-          'status': 'ended',
+          'status': id == '1' ? 'active' : 'ended',
           'completed_turns': 1,
+          'created_at': '2026-12-13T14:25:00Z',
+          'hsk_level': 3,
         };
         if (path.endsWith('/scenarios')) {
           body = {'items': []};
@@ -1037,6 +1039,9 @@ void main() {
       }
 
       await tap('Lịch sử hội thoại');
+      expect(find.text('Tiếp tục hội thoại'), findsOneWidget);
+      expect(find.text('Đang luyện'), findsOneWidget);
+      expect(find.text('13/12/2026 21:25 · HSK 3 · 1 lượt'), findsNWidgets(20));
       await tap('Tải thêm');
       expect(find.text('Chưa tải được lịch sử.'), findsOneWidget);
       expect(find.text('Phiên 20'), findsOneWidget);
@@ -1046,7 +1051,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Phiên 21').hitTestable(), findsOneWidget);
-      expect(find.text('2 lượt · Đã kết thúc'), findsOneWidget);
+      expect(find.text('13/12/2026 21:25 · HSK 3 · 2 lượt'), findsOneWidget);
       expect(pageRequests, 3);
       expect(detailRequests, 2);
     },
