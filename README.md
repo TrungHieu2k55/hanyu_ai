@@ -1,17 +1,33 @@
-# doanchuyennganh2
+# Hanyu AI
 
-A new Flutter project.
+Ứng dụng học tiếng Trung cho người Việt, gồm Flutter, FastAPI và Supabase.
 
-## Getting Started
+## Cài đặt bản dev
 
-This project is a starting point for a Flutter application.
+Từ thư mục gốc, tạo môi trường Python và sao chép [mẫu cấu hình backend](services/api/.env.example).
 
-A few resources to get you started if this is your first Flutter project:
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r services/api/requirements.txt
+if (!(Test-Path services/api/.env)) {
+    Copy-Item services/api/.env.example services/api/.env
+}
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Điền `services/api/.env` bằng cấu hình dev của bạn. Với Supabase mới, chạy SQL trong [supabase/migrations](supabase/migrations) theo thứ tự tên tệp và cấp login PostgreSQL theo vai trò ghi trong mẫu. Đặt `SUPABASE_JWT_ALGORITHM` theo signing key của dự án Supabase. Tạo `HANYU_SIGNING_KEY` ngẫu nhiên, dài ít nhất 32 byte. Ứng dụng Flutter chỉ nhận URL API, URL Supabase và publishable key khi build.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```powershell
+.\services\api\run-dev.ps1 -Target check
+.\services\api\run-dev.ps1 -Target api
+```
+
+Dùng `-Target backend` khi đã cấu hình worker OCR, hội thoại và Gemini. Nếu thử CNN qua ONNX, cài thêm `services/api/requirements-cnn.txt` và điền nhóm biến CNN.
+
+Trong cửa sổ PowerShell khác, chạy một trong hai lệnh dưới đây. Với Android, bật máy ảo trước.
+
+```powershell
+.\services\api\run-dev.ps1 -Target web
+.\services\api\run-dev.ps1 -Target android
+```
+
+Để xem giao diện với dữ liệu trên thiết bị, chạy `flutter run` từ `apps/hanyu_app`. Khi build iPhone online, đặt `HANYU_API_ORIGIN` là URL HTTPS mà iPhone truy cập được.
