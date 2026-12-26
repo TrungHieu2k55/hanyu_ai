@@ -678,7 +678,10 @@ class AdminContent:
             return Result(201, self._scenario_dto({**row, **root}, True))
 
     async def overview(self, call: Call) -> Result:
-        counts = {"draft": 0, "in_review": 0}
+        by_kind = {
+            kind: {"draft": 0, "in_review": 0}
+            for kind in ("vocabulary", "tests", "scenarios", "lessons")
+        }
         async with self.db.transaction(call.identity) as tx:
             await self.accounts.require_access(tx, call.identity, admin=True)
             for root, table, field in (
@@ -694,11 +697,25 @@ class AdminContent:
                     GROUP BY r.status
                 """)
                 for row in rows:
-                    counts[row["status"]] += row["total"]
+                    by_kind[root][row["status"]] = row["total"]
+            # to_jsonb keeps this readable before the lesson editorial migration.
+            for row in await many(tx, """
+                SELECT status, count(*) AS total FROM (
+                    SELECT DISTINCT ON (l.id) to_jsonb(l)->>'editorial_status' AS status
+                    FROM app.vocabulary_path_lessons l ORDER BY l.id, l.revision DESC
+                ) latest WHERE status IN ('draft','in_review') GROUP BY status
+            """):
+                by_kind["lessons"][row["status"]] = row["total"]
             row = await one(tx, """SELECT count(*) AS total FROM app.feedback_reports
                  WHERE status NOT IN ('resolved','no_change')""")
-            counts["open_reports"] = row["total"]
-        return Result(200, counts)
+        return Result(200, {
+            **{
+                status: sum(counts[status] for counts in by_kind.values())
+                for status in ("draft", "in_review")
+            },
+            "open_reports": row["total"],
+            "by_kind": by_kind,
+        })
 
     async def archive(self, call: Call) -> Result:
         owner, kind = call.identity.user_id, call.path["kind"]

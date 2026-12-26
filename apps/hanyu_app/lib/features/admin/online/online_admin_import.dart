@@ -389,6 +389,7 @@ class _ImportState extends State<OnlineAdminImport> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _AdminSurface(
+          padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -451,6 +452,7 @@ class _ImportState extends State<OnlineAdminImport> {
         if (picked != null) Text(picked.name),
         if (csvRows.isNotEmpty && current?['status'] != 'completed') ...[
           _AdminSurface(
+            padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -585,6 +587,7 @@ class _ImportState extends State<OnlineAdminImport> {
           ),
         if (current != null) ...[
           _AdminSurface(
+            padding: const EdgeInsets.all(20),
             child: ListTile(
               title: Text(_status(current)),
               subtitle: Text(
@@ -704,7 +707,7 @@ class _ImportState extends State<OnlineAdminImport> {
             _AdminPages(
               searchEnabled: false,
               load: (query) => widget.api.get('$path/rows', query: query),
-              content: (data, _) => Column(
+              content: (data, _, _) => Column(
                 children: [
                   for (final row in jsonRows(data))
                     ListTile(

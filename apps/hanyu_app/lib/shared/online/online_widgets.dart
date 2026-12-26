@@ -39,7 +39,11 @@ class OnlineData extends StatelessWidget {
     required this.future,
     required this.retry,
     required this.content,
+    this.statusPadding = EdgeInsets.zero,
   });
+
+  /// Space around the loading and error states, not the loaded content.
+  final EdgeInsetsGeometry statusPadding;
 
   final Future<Json> future;
   final VoidCallback retry;
@@ -50,20 +54,26 @@ class OnlineData extends StatelessWidget {
     future: future,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return const Center(
-          child: CircularProgressIndicator(semanticsLabel: 'Đang tải'),
+        return Padding(
+          padding: statusPadding,
+          child: const Center(
+            child: CircularProgressIndicator(semanticsLabel: 'Đang tải'),
+          ),
         );
       }
       if (snapshot.hasError) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(
-              liveRegion: true,
-              child: Text(onlineError(snapshot.error!)),
-            ),
-            TextButton(onPressed: retry, child: const Text('Thử lại')),
-          ],
+        return Padding(
+          padding: statusPadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Text(onlineError(snapshot.error!)),
+              ),
+              TextButton(onPressed: retry, child: const Text('Thử lại')),
+            ],
+          ),
         );
       }
       return content(snapshot.requireData);

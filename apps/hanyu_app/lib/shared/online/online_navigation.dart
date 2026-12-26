@@ -67,7 +67,13 @@ class OnlineLink extends StatelessWidget {
 }
 
 class OnlineResource extends StatefulWidget {
-  const OnlineResource(this.load, this.content, {super.key});
+  const OnlineResource(
+    this.load,
+    this.content, {
+    super.key,
+    this.statusPadding = EdgeInsets.zero,
+  });
+  final EdgeInsetsGeometry statusPadding;
   final Future<Json> Function() load;
   final Widget Function(Json, VoidCallback) content;
   @override
@@ -88,6 +94,7 @@ class _OnlineResourceState extends State<OnlineResource> {
   Widget build(BuildContext context) => OnlineData(
     future: future,
     retry: reload,
+    statusPadding: widget.statusPadding,
     content: (data) => widget.content(data, reload),
   );
 }

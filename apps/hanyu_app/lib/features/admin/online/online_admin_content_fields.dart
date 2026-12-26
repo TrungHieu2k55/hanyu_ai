@@ -121,6 +121,14 @@ class AdminContentFields extends StatelessWidget {
   Widget build(BuildContext context) {
     final vocabulary = kind == 'vocabulary';
     final examples = vocabulary ? jsonRows(content, 'examples') : <Json>[];
+    final hskField = AdminHskField(
+      level: content['hsk_level'] as int?,
+      optional: vocabulary || content['hsk_level'] == null,
+      onChanged: (value) {
+        if (!vocabulary && value == null) return;
+        _set('hsk_level', value);
+      },
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -137,6 +145,7 @@ class AdminContentFields extends StatelessWidget {
             onChanged: (value) =>
                 _set('part_of_speech', value.trim().isEmpty ? null : value),
           ),
+          hskField,
           _WordStudyDetails(
             api: api,
             entryId: entryId,
@@ -146,9 +155,7 @@ class AdminContentFields extends StatelessWidget {
           ),
           for (final (index, example) in examples.indexed)
             Card(
-              key: ValueKey(
-                'example:$index:${examples.length}',
-              ),
+              key: ValueKey('example:$index:${examples.length}'),
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(
@@ -241,14 +248,13 @@ class AdminContentFields extends StatelessWidget {
             onChanged: (value) => _set('reference_turns', value),
           ),
         ],
-        AdminHskField(
-          level: content['hsk_level'] as int?,
-          optional: vocabulary || content['hsk_level'] == null,
-          onChanged: (value) {
-            if (!vocabulary && value == null) return;
-            _set('hsk_level', value);
-          },
+        if (!vocabulary) hskField,
+        const SizedBox(height: 8),
+        Text(
+          'Nguồn và quyền sử dụng',
+          style: Theme.of(context).textTheme.titleMedium,
         ),
+        const SizedBox(height: 12),
         ..._fields(
           content,
           vocabulary

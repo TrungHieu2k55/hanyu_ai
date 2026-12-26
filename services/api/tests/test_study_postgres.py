@@ -199,8 +199,27 @@ class StudyApiTests(unittest.TestCase):
         ]
         route = "/v1/admin/content/bulk-transitions"
         body = {"items": bulk, "expected_status": "draft", "target_status": "in_review"}
+        before = self.call("GET", "/v1/admin/overview").json()
+        self.conn.execute(
+            """INSERT INTO app.vocabulary_path_lessons(id,revision,hsk_level,title,position)
+            VALUES (%s,1,1,'Overview',9000)""",
+            ("overview-" + tag,),
+        )
         transition_key = uuid4()
         review = self.call("POST", route, key=transition_key, json=body).json()
+        after = self.call("GET", "/v1/admin/overview").json()
+        self.conn.execute(
+            "DELETE FROM app.vocabulary_path_lessons WHERE id=%s", ("overview-" + tag,)
+        )
+        for kind, draft, in_review in (
+            ("vocabulary", -1, 1), ("scenarios", -1, 1), ("tests", 0, 0), ("lessons", 1, 0),
+        ):
+            old, new = before["by_kind"][kind], after["by_kind"][kind]
+            self.assertEqual(new["draft"] - old["draft"], draft, kind)
+            self.assertEqual(new["in_review"] - old["in_review"], in_review, kind)
+        self.assertEqual(
+            after["draft"], sum(kind["draft"] for kind in after["by_kind"].values())
+        )
         self.assertEqual({item["status"] for item in review["items"]}, {"in_review"})
         self.assertEqual(
             self.call("POST", route, key=transition_key, json=body).json(), review

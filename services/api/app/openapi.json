@@ -53161,6 +53161,49 @@
                     "open_reports": {
                       "type": "integer",
                       "minimum": 0
+                    },
+                    "by_kind": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["vocabulary", "tests", "scenarios", "lessons"],
+                      "properties": {
+                        "vocabulary": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["draft", "in_review"],
+                          "properties": {
+                            "draft": {"type": "integer", "minimum": 0},
+                            "in_review": {"type": "integer", "minimum": 0}
+                          }
+                        },
+                        "tests": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["draft", "in_review"],
+                          "properties": {
+                            "draft": {"type": "integer", "minimum": 0},
+                            "in_review": {"type": "integer", "minimum": 0}
+                          }
+                        },
+                        "scenarios": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["draft", "in_review"],
+                          "properties": {
+                            "draft": {"type": "integer", "minimum": 0},
+                            "in_review": {"type": "integer", "minimum": 0}
+                          }
+                        },
+                        "lessons": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["draft", "in_review"],
+                          "properties": {
+                            "draft": {"type": "integer", "minimum": 0},
+                            "in_review": {"type": "integer", "minimum": 0}
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [
