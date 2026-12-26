@@ -6,16 +6,18 @@ import re
 import httpx
 
 from app.core.errors import unavailable
+from app.infrastructure.http_client import provider_client
 
 DEFAULT_MODEL = "meta/muse-ember-1.1:free"
 
 
 class OpenRouterReply:
-    def __init__(self, key: str, model: str = DEFAULT_MODEL):
+    def __init__(self, key: str, model: str = DEFAULT_MODEL, *, client: httpx.AsyncClient | None = None):
         if not re.fullmatch(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+:free", model):
             raise ValueError("HANYU_OPENROUTER_MODEL must be a free model")
         self.key = key
         self.model = model
+        self.client = client
 
     async def generate(self, task: str, context: str) -> dict:
         packet = {
@@ -31,11 +33,12 @@ class OpenRouterReply:
             "reasoning": {"effort": "low"},
         }
         try:
-            async with httpx.AsyncClient(timeout=12, follow_redirects=False) as client:
+            async with provider_client(self.client, 12) as client:
                 response = await client.post(
                     "https://openrouter.ai/api/v1/chat/completions",
                     headers={"Authorization": f"Bearer {self.key}"},
                     json=packet,
+                    timeout=12,
                 )
                 response.raise_for_status()
             choice = response.json()["choices"][0]
@@ -52,7 +55,7 @@ class OpenRouterReply:
             ) from None
 
 
-def fallback_from_env():
+def fallback_from_env(*, client: httpx.AsyncClient | None = None):
     key = os.getenv("OPENROUTER_API_KEY", "").strip()
     model = os.getenv("HANYU_OPENROUTER_MODEL", "").strip() or DEFAULT_MODEL
-    return OpenRouterReply(key, model) if key else None
+    return OpenRouterReply(key, model, client=client) if key else None

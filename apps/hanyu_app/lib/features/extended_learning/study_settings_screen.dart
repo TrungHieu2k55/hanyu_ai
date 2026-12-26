@@ -8,7 +8,7 @@ import '../../shared/widgets/presentation_helpers.dart';
 import '../../shared/widgets/status_panel.dart';
 import 'study_catalog_screen.dart';
 import 'study_lesson.dart';
-import 'study_preview.dart';
+import 'domain/study_preview.dart';
 import 'study_tools_widgets.dart';
 
 class StudyReminderScreen extends StatelessWidget {
@@ -188,7 +188,7 @@ class _OfflinePackTile extends ConsumerWidget {
   final bool saved;
   @override
   Widget build(BuildContext context, WidgetRef ref) => LearnerSurface(
-    color: saved ? softSurface : Colors.white,
+    color: saved ? context.hanyu.soft : context.hanyu.surface,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

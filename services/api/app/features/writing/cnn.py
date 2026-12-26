@@ -9,6 +9,7 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from psycopg.types.json import Jsonb
+from pypinyin import Style, lazy_pinyin
 
 from app.core.errors import ApiError, missing, unavailable
 from app.core.ports import Call, Result
@@ -27,9 +28,11 @@ class Model(Protocol):
 
 
 class OnnxModel:
-    def __init__(self, version: str, path: str, expected_hash: str):
+    def __init__(self, version: str, path: str, expected_hash: str, *, robust: bool = False):
         import onnxruntime
         from hanyu_cnn.preprocess import InvalidInk, PreprocessConfig, preprocess
+        from app.features.writing.ink_guard import detect_doodle
+        from app.features.writing.robust_inference import robust_logits
         from PIL import Image
 
         with Path(path).open("rb") as artifact:
@@ -41,10 +44,17 @@ class OnnxModel:
             raise ValueError(
                 "CNN weight file is too large or its checksum does not match"
             )
+        options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = min(2, os.cpu_count() or 1)
+        options.inter_op_num_threads = 1
         self._session = onnxruntime.InferenceSession(
-            model, providers=["CPUExecutionProvider"]
+            model, sess_options=options, providers=["CPUExecutionProvider"]
         )
+        self._input_name = self._session.get_inputs()[0].name
+        self._robust_logits = robust_logits
+        self.robust = robust
         self._prepare = preprocess
+        self._detect_doodle = detect_doodle
         self._image = Image
         self._invalid_ink = InvalidInk
         self._config = PreprocessConfig()
@@ -68,12 +78,21 @@ class OnnxModel:
             raise ApiError(
                 422, "INVALID_CANVAS", "Hãy viết chữ trước khi nhận diện."
             ) from exc
-        result = self._session.run(None, {self._session.get_inputs()[0].name: tensor})[
-            0
-        ]
+        if self._detect_doodle(tensor[0]) is not None:
+            raise ApiError(
+                422,
+                "INVALID_CANVAS",
+                "Nét vẽ giống hình tròn hoặc ngôi sao. Hãy viết một chữ Hán rồi thử lại.",
+            )
+        if self.robust:
+            return self._robust_logits(tensor[0], self._single_view).tolist()
+        return self._single_view(tensor[0]).tolist()
+
+    def _single_view(self, ink):
+        result = self._session.run(None, {self._input_name: ink[None]})[0]
         if result.ndim != 2 or result.shape[0] != 1:
             raise ValueError("unexpected CNN output")
-        return result[0].tolist()
+        return result[0]
 
 
 def model_from_env():
@@ -85,7 +104,9 @@ def model_from_env():
         return None
     if not all((version, path, checksum)):
         raise ValueError("Configure CNN version, path and checksum together")
-    return OnnxModel(version, path, checksum)
+    # This inference variant was validated against the current frozen model.
+    # Other registered versions retain their original single-view behavior.
+    return OnnxModel(version, path, checksum, robust=version == "casia-pahcc-d0-e30")
 
 
 def rank(logits, classes):
@@ -175,7 +196,9 @@ class HandwritingCnn:
             ) from exc
         candidates = rank(logits, classes)
         threshold = model["confidence_threshold"]
-        if threshold is None:
+        # Averaging logits changes the confidence distribution. A threshold
+        # calibrated for one view cannot certify the combined result.
+        if threshold is None or getattr(self.model, "robust", False):
             uncertainty = "not_calibrated"
         else:
             low = candidates[0]["confidence"] < float(threshold) or (
@@ -211,8 +234,34 @@ class HandwritingCnn:
         )
         if row is None:
             raise missing()
+        words = await many(
+            tx,
+            """SELECT DISTINCT v.hanzi, r.pinyin_display AS pinyin, r.vietnamese
+            FROM app.vocabulary v JOIN app.vocabulary_revisions r
+              ON r.id=v.published_revision_id AND r.status='published'
+            WHERE v.hanzi=ANY(%s) ORDER BY v.hanzi,r.pinyin_display,r.vietnamese""",
+            ([candidate["hanzi"] for candidate in row["candidates"]],),
+        )
+        meanings = {}
+        for word in words:
+            meanings.setdefault(word["hanzi"], []).append(word)
+        candidates = []
+        for candidate in row["candidates"]:
+            readings = meanings.get(candidate["hanzi"], [])
+            if readings:
+                candidate = {
+                    **candidate,
+                    "pinyin": " / ".join(dict.fromkeys(word["pinyin"] for word in readings))[:300],
+                    "vietnamese": "; ".join(dict.fromkeys(word["vietnamese"] for word in readings))[:1000],
+                }
+            else:
+                pinyin = " ".join(lazy_pinyin(candidate["hanzi"], style=Style.TONE))
+                if pinyin.replace(" ", "") != candidate["hanzi"]:
+                    candidate = {**candidate, "pinyin": pinyin}
+            candidates.append(candidate)
         return {
             **row,
+            "candidates": candidates,
             "id": str(row["id"]),
             "confirmed_character_id": uuid_str(row["confirmed_character_id"]),
             "confirmed_at": row["confirmed_at"].isoformat()

@@ -1,0 +1,31 @@
+{
+  "package_key": "first-greeting-draft",
+  "version": "1",
+  "items": [
+    {
+      "external_id": "hsk1-1",
+      "kind": "word",
+      "content": {
+        "hanzi": "你好",
+        "reading_key": "ni3hao3",
+        "content": {
+          "pinyin_display": "nǐ hǎo",
+          "vietnamese": "xin chào",
+          "source_name": "Hanyu AI dev lesson samples",
+          "source_external_id": "hsk1-1",
+          "source_version": "demo-1",
+          "license": "Internal draft learning sample; editorial review required before publication.",
+          "hsk_level": 1,
+          "examples": [
+            {
+              "hanzi": "你好，我叫小明。",
+              "pinyin": "nǐ hǎo ， wǒ jiào xiǎo míng 。",
+              "vietnamese": "Xin chào, tôi tên là Tiểu Minh."
+            }
+          ],
+          "illustration": null
+        }
+      }
+    }
+  ]
+}

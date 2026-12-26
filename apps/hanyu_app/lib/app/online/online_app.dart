@@ -4,6 +4,7 @@ import '../../features/vocabulary_path/presentation/lesson_mistake_scope.dart';
 import '../../features/vocabulary_path/data/path_repositories.dart';
 import '../../features/vocabulary_path/presentation/path_screens.dart';
 import '../../features/vocabulary_path/presentation/study_level_button.dart';
+import '../../features/vocabulary_path/presentation/learning_plan_screen.dart';
 import '../../features/guided_greeting/online/online_guided_greeting.dart';
 
 import 'dart:async';
@@ -51,6 +52,7 @@ class OnlineApp extends StatefulWidget {
 }
 
 class _OnlineAppState extends State<OnlineApp> {
+  final practiceClient = http.Client();
   late final StreamSubscription<AuthState> subscription;
   late Session? session = widget.auth.auth.currentSession;
   bool recovering = false;
@@ -91,6 +93,7 @@ class _OnlineAppState extends State<OnlineApp> {
   @override
   void dispose() {
     unawaited(subscription.cancel());
+    practiceClient.close();
     super.dispose();
   }
 
@@ -109,7 +112,16 @@ class _OnlineAppState extends State<OnlineApp> {
         builder: userId == null
             ? null
             : (_, child) => LessonMistakeScope(
-                store: LessonMistakeStore('account:$userId'),
+                store: LessonMistakeStore(
+                  'account:$userId',
+                  api: LearnerApi(
+                    origin: widget.configuration.api,
+                    client: practiceClient,
+                    accessToken: () => widget.auth.tokenFor(userId),
+                    refreshToken: (rejected) =>
+                        widget.auth.refreshFor(userId, rejected),
+                  ),
+                ),
                 child: child!,
               ),
         home: recovering || userId == null
@@ -193,7 +205,9 @@ class _OnlineAccountState extends State<OnlineAccount> {
         final String owner,
         final bool enabled,
       )) {
-        await rememberStudySound(owner, enabled);
+        // The profile already contains the authoritative preference.
+        // Persist the offline copy without delaying the learner's first screen.
+        unawaited(rememberStudySound(owner, enabled));
       }
       return data;
     } on LearnerApiError catch (error) {
@@ -432,7 +446,9 @@ class _WorkspaceState extends State<_Workspace> {
       setState(() {
         page = index;
         shortcut = null;
-        if (index == 0 || index == 1) reviewQueue = _fetchReviewQueue();
+        if (index == 0 || index == 1) {
+          reviewQueue = widget.api.get('/v1/reviews/queue', reuseTab: true);
+        }
       });
     }
 
@@ -598,6 +614,8 @@ class _WorkspaceState extends State<_Workspace> {
                                   if (hasActive) review else path,
                                   const SizedBox(height: 12),
                                   if (hasActive) path else review,
+                                  const SizedBox(height: 12),
+                                  DailyVocabularyPlan(api: widget.api),
                                 ],
                               );
                             },
@@ -631,7 +649,11 @@ class _WorkspaceState extends State<_Workspace> {
                                 ),
                                 OnlineLink(
                                   'Luyện viết chữ',
-                                  OnlineWriting(api: widget.api),
+                                  OnlineWriting(
+                                    api: widget.api,
+                                    soundEnabled:
+                                        profile['sound_enabled'] == true,
+                                  ),
                                 ),
                               ],
                             ),

@@ -125,55 +125,63 @@ class OcrWorker:
         if hashlib.sha256(data).hexdigest() != settings["sha256"]:
             raise ApiError(422, "INVALID_INPUT", "Ảnh lưu trữ không khớp bản tải lên.")
         image = Media(data, settings["mime_type"])
-        warnings: list[str] = []
-        for name in ("paddleocr", "gemini"):
-            provider = self.providers.get(name)
-            if provider is None or provider.model != lease.provider_config.get(name):
-                continue
-            if await self.queue.image(lease) is None:
-                raise ApiError(410, "MEDIA_EXPIRED", "Ảnh không còn sẵn sàng.")
-            try:
-                async with asyncio.timeout(12):
-                    lines = await provider.read(image)
-                raw = "\n".join(line.text for line in lines)
-                if len(raw) > 10000:
-                    raise ApiError(
-                        422, "INVALID_INPUT", "Văn bản nhận được vượt giới hạn."
-                    )
-                if "\0" in raw:
-                    raise ProviderFailure()
+        lexicon = None
+        try:
+            warnings: list[str] = []
+            for name in ("paddleocr", "gemini"):
+                provider = self.providers.get(name)
+                if provider is None or provider.model != lease.provider_config.get(name):
+                    continue
+                if await self.queue.image(lease) is None:
+                    raise ApiError(410, "MEDIA_EXPIRED", "Ảnh không còn sẵn sàng.")
+                if lexicon is None:
+                    lexicon = asyncio.create_task(self.queue.lexicon())
                 try:
-                    raw.encode()
-                except UnicodeError as exc:
-                    raise ProviderFailure() from exc
-                if not raw.strip():
-                    raw = ""
-                    warnings.append("NO_TEXT_FOUND")
-                return {
-                    "raw": raw,
-                    "provider": provider.name,
-                    "model": provider.model,
-                    "tokens": await run_in_threadpool(
-                        make_tokens, lines, await self.queue.lexicon()
-                    )
-                    if raw
-                    else [],
-                    "warnings": tuple(warnings),
-                }
-            except TimeoutError:
-                if name == "paddleocr":
-                    warnings.append("PADDLEOCR_FAILED")
-            except ProviderFailure as exc:
-                if not exc.retryable:
-                    break
-                if name == "paddleocr":
-                    warnings.append("PADDLEOCR_FAILED")
-        raise ApiError(
-            503,
-            "PROVIDER_UNAVAILABLE",
-            "Dịch vụ nhận diện chưa trả được kết quả.",
-            retryable=True,
-        )
+                    async with asyncio.timeout(12):
+                        lines = await provider.read(image)
+                    raw = "\n".join(line.text for line in lines)
+                    if len(raw) > 10000:
+                        raise ApiError(
+                            422, "INVALID_INPUT", "Văn bản nhận được vượt giới hạn."
+                        )
+                    if "\0" in raw:
+                        raise ProviderFailure()
+                    try:
+                        raw.encode()
+                    except UnicodeError as exc:
+                        raise ProviderFailure() from exc
+                    if not raw.strip():
+                        raw = ""
+                        warnings.append("NO_TEXT_FOUND")
+                    return {
+                        "raw": raw,
+                        "provider": provider.name,
+                        "model": provider.model,
+                        "tokens": await run_in_threadpool(
+                            make_tokens, lines, await lexicon
+                        )
+                        if raw
+                        else [],
+                        "warnings": tuple(warnings),
+                    }
+                except TimeoutError:
+                    if name == "paddleocr":
+                        warnings.append("PADDLEOCR_FAILED")
+                except ProviderFailure as exc:
+                    if not exc.retryable:
+                        break
+                    if name == "paddleocr":
+                        warnings.append("PADDLEOCR_FAILED")
+            raise ApiError(
+                503,
+                "PROVIDER_UNAVAILABLE",
+                "Dịch vụ nhận diện chưa trả được kết quả.",
+                retryable=True,
+            )
+        finally:
+            if lexicon is not None:
+                lexicon.cancel()
+                await asyncio.gather(lexicon, return_exceptions=True)
 
     async def _pipeline(self, lease: Lease) -> dict:
         remaining = (lease.processing_deadline - datetime.now(UTC)).total_seconds()
@@ -245,14 +253,15 @@ async def main() -> int:
             "Configure the worker database URL, Supabase origin, Storage key and signing key."
         )
         return 2
-    queue = OcrQueue(Database(dsn, signing.encode(), ""))
+    db = Database(dsn, signing.encode(), "")
+    queue = OcrQueue(db)
     try:
-        async with httpx.AsyncClient(timeout=12, follow_redirects=False) as client:
+        async with db.pooled(max_size=2), httpx.AsyncClient(timeout=12, follow_redirects=False) as client:
             providers = build_providers(client, pinned_models_from_env())
             if not providers:
                 print("Configure at least one OCR provider.")
                 return 2
-            worker = OcrWorker(queue, SupabaseImageStorage(url, key), providers)
+            worker = OcrWorker(queue, SupabaseImageStorage(url, key, client=client), providers)
             await worker.run()
     except ValueError:
         print("OCR provider or Storage settings are invalid.")

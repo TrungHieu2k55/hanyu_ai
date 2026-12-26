@@ -28,7 +28,7 @@ class OnlineProgress extends StatefulWidget {
 }
 
 class _OnlineProgressState extends State<OnlineProgress> {
-  late Future<Json> progress = widget.api.get('/v1/dashboard');
+  late Future<Json> progress = widget.api.get('/v1/dashboard', reuseTab: true);
 
   @override
   Widget build(BuildContext context) => Column(

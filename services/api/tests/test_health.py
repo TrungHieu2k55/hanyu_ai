@@ -26,7 +26,7 @@ class HealthTests(unittest.IsolatedAsyncioTestCase):
         query = patch("app.infrastructure.health.one", new_callable=AsyncMock)
         self.one = query.start()
         self.addCleanup(query.stop)
-        self.one.return_value = {"names": self.tables, "lexicon": True}
+        self.one.return_value = {"names": self.tables, "lexicon": True, "details_insert": True}
 
     async def test_disabled_deletion_does_not_mask_other_checks(self):
         self.probe.settings["account_deletion"] = False
@@ -37,6 +37,13 @@ class HealthTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(checks["cnn_registry"], "ok")
         self.assertEqual(checks["exams_schema"], "missing")
         self.assertEqual(checks["account_deletion"], "missing")
+
+    async def test_editorial_column_grant_is_checked_separately_from_schema(self):
+        self.one.return_value["details_insert"] = False
+        report = await self.probe.checks()
+        self.assertEqual(report["database"], "ok")
+        self.assertEqual(report["vocabulary_details_insert"], "missing")
+        self.assertFalse(ready(report))
 
     async def test_cache_is_bounded_and_isolated(self):
         checks = await self.probe.checks()

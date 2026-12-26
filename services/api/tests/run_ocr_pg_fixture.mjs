@@ -1,5 +1,5 @@
 import net from "node:net";
-import {readFile} from "node:fs/promises";
+import {readFile,readdir} from "node:fs/promises";
 import {createRequire} from "node:module";
 import {join} from "node:path";
 import {spawn} from "node:child_process";
@@ -40,59 +40,49 @@ async function startFixture() {
     CREATE TABLE storage.objects (id uuid PRIMARY KEY, bucket_id text NOT NULL);
     ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
   `);
-  const migration = new URL("../../../supabase/migrations/202611240001_ocr_queue.sql", import.meta.url);
-  await db.exec(await readFile(migration, "utf8"));
-  const workerMigration = new URL("../../../supabase/migrations/202611240002_ocr_worker.sql", import.meta.url);
-  await db.exec(await readFile(workerMigration, "utf8"));
-  const accountMigration = new URL("../../../supabase/migrations/202611240003_learner_account_bootstrap.sql", import.meta.url);
-  await db.exec(await readFile(accountMigration, "utf8"));
-  const vocabularyMigration = new URL("../../../supabase/migrations/202611250001_learner_vocabulary.sql", import.meta.url);
-  await db.exec(await readFile(vocabularyMigration, "utf8"));
-  const reviewMigration = new URL("../../../supabase/migrations/202611250002_review_sessions.sql", import.meta.url);
-  await db.exec(await readFile(reviewMigration, "utf8"));
-  const examMigration = new URL("../../../supabase/migrations/202611250003_exams.sql", import.meta.url);
-  await db.exec(await readFile(examMigration, "utf8"));
-  const learnerManagement = new URL("../../../supabase/migrations/202611250004_learner_management.sql", import.meta.url);
-  await db.exec(await readFile(learnerManagement, "utf8"));
-  const adminContent = new URL("../../../supabase/migrations/202611250005_admin_content.sql", import.meta.url);
-  await db.exec(await readFile(adminContent, "utf8"));
-  const scenarioWriting = new URL("../../../supabase/migrations/202611250006_scenarios_writing.sql", import.meta.url);
-  await db.exec(await readFile(scenarioWriting, "utf8"));
-  const roleplay = new URL("../../../supabase/migrations/202611250007_roleplay_sessions.sql", import.meta.url);
-  await db.exec(await readFile(roleplay, "utf8"));
-  const avatars = new URL("../../../supabase/migrations/202611250008_avatars.sql", import.meta.url);
-  await db.exec(await readFile(avatars, "utf8"));
-  const adminImport = new URL("../../../supabase/migrations/202611250009_admin_import.sql", import.meta.url);
-  await db.exec(await readFile(adminImport, "utf8"));
-  const cnn = new URL("../../../supabase/migrations/202611250010_cnn_prediction.sql", import.meta.url);
-  await db.exec(await readFile(cnn, "utf8"));
-  const tts = new URL("../../../supabase/migrations/202611250011_tts.sql", import.meta.url);
-  await db.exec(await readFile(tts, "utf8"));
-  const deletion = new URL("../../../supabase/migrations/202611250012_account_deletion.sql", import.meta.url);
-  await db.exec(await readFile(deletion, "utf8"));
-  const conversation = new URL("../../../supabase/migrations/202611250013_conversation_jobs.sql", import.meta.url);
-  await db.exec(await readFile(conversation, "utf8"));
-  const ocrDictionary = new URL("../../../supabase/migrations/202611260001_ocr_dictionary.sql", import.meta.url);
-  await db.exec(await readFile(ocrDictionary, "utf8"));
-  const ttsStaging = new URL("../../../supabase/migrations/202611260002_tts_staging.sql", import.meta.url);
-  await db.exec(await readFile(ttsStaging, "utf8"));
-  const studyMigration = new URL("../../../supabase/migrations/202611260003_extended_learning.sql", import.meta.url);
-  await db.exec(await readFile(studyMigration, "utf8"));
-  const singleDraft = new URL("../../../supabase/migrations/202611270001_single_roleplay_draft.sql", import.meta.url);
-  await db.exec(await readFile(singleDraft, "utf8"));
-  const hsk6 = new URL("../../../supabase/migrations/202611290001_hsk6_vocabulary.sql", import.meta.url);
-  await db.exec(await readFile(hsk6, "utf8"));
-  const pendingExamAudio = new URL("../../../supabase/migrations/202611290002_exam_drafts_optional_audio.sql", import.meta.url);
-  await db.exec(await readFile(pendingExamAudio, "utf8"));
-  const vocabularyPath = new URL("../../../supabase/migrations/202612030001_vocabulary_path.sql", import.meta.url);
-  await db.exec(await readFile(vocabularyPath, "utf8"));
-  const guidedGreeting = new URL("../../../supabase/migrations/202612040001_guided_greeting_scenario.sql", import.meta.url);
-  await db.exec(await readFile(guidedGreeting, "utf8"));
-  const profileHskTarget = new URL("../../../supabase/migrations/202612110001_hsk6_profile_target.sql", import.meta.url);
-  await db.exec(await readFile(profileHskTarget, "utf8"));
-  const examHskTarget = new URL("../../../supabase/migrations/202612120001_hsk6_exams.sql", import.meta.url);
-  await db.exec(await readFile(examHskTarget, "utf8"));
-  console.log("Backend migrations applied to local PGlite fixture");
+  const directory = new URL("../../../supabase/migrations/", import.meta.url);
+  const migrations = (await readdir(directory)).filter(name => /^\d+_.*\.sql$/.test(name)).sort();
+  for (const name of migrations) {
+    // Exercise the upgrade with pre-editorial data on this disposable database only.
+    if (name === "202612190001_admin_vocabulary_paths.sql") {
+      await db.exec(`
+        INSERT INTO app.vocabulary_path_lessons (id, revision, hsk_level, title, position, reviewed_at, published)
+          VALUES ('legacy-path-fixture', 1, 4, 'Old revision', 1, now(), false),
+                 ('legacy-path-fixture', 2, 4, 'Unreleased', 2, null, false);
+        INSERT INTO app.vocabulary (id, hanzi, reading_key, sense_id)
+          VALUES ('00000000-0000-4000-9000-000000000011', '书', 'shu1', gen_random_uuid());
+        INSERT INTO app.vocabulary_revisions
+          (entry_id,revision,pinyin_display,vietnamese,source_name,source_external_id,source_version,license,content_hash)
+          VALUES ('00000000-0000-4000-9000-000000000011',1,'shū','sách','legacy','book','1','fixture',repeat('a',64));
+      `);
+    }
+    await db.exec(await readFile(new URL(name, directory), "utf8"));
+  }
+  const legacy = await db.query(`
+    SELECT l.editorial_status, l.quiz_seed, r.study_details
+    FROM app.vocabulary_path_lessons l CROSS JOIN app.vocabulary_revisions r
+    WHERE l.id='legacy-path-fixture' AND r.entry_id='00000000-0000-4000-9000-000000000011'
+    ORDER BY l.revision`);
+  if (legacy.rows.length !== 2 || legacy.rows[0].editorial_status !== "withdrawn"
+      || legacy.rows[1].editorial_status !== "draft"
+      || legacy.rows.some(r => r.quiz_seed !== null || Object.keys(r.study_details).length !== 0)) {
+    throw new Error("Migration changed legacy lessons or word revisions");
+  }
+  const permissions = await db.query(`
+    SELECT has_column_privilege('app_api','app.vocabulary_revisions','study_details','INSERT') AS author,
+           has_column_privilege('app_api','app.vocabulary_revisions','study_details','UPDATE') AS edit,
+           has_column_privilege('authenticated','app.vocabulary_revisions','study_details','INSERT') AS learner,
+           has_column_privilege('anon','app.vocabulary_revisions','study_details','INSERT') AS guest`);
+  const access = permissions.rows[0];
+  if (!access.author || access.edit || access.learner || access.guest) {
+    throw new Error("Vocabulary details must remain append-only through the API");
+  }
+  await db.exec(`
+    DELETE FROM app.vocabulary_path_lessons WHERE id='legacy-path-fixture';
+    DELETE FROM app.vocabulary_revisions WHERE entry_id='00000000-0000-4000-9000-000000000011';
+    DELETE FROM app.vocabulary WHERE id='00000000-0000-4000-9000-000000000011';
+  `);
+  console.log("Backend migrations and legacy content upgrade verified on local PGlite fixture");
 
   fixture.server = new PGLiteSocketServer({db, port, host:"127.0.0.1", maxConnections:16});
   await fixture.server.start();

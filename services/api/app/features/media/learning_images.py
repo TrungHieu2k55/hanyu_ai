@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import io
 import os
@@ -177,7 +178,21 @@ class LearningImages:
     async def learner_link(self, call):
         return await self._link(call, admin=False)
 
-    async def _link(self, call, *, admin):
+    async def learner_offline(self, call):
+        row = await self._authorized_image(call, admin=False)
+        data = await self._storage().fetch(row["object_key"])
+        if len(data) > 5 * MIB or len(data) != row["byte_size"]:
+            raise unavailable("CONTENT_UNAVAILABLE", "Ảnh học liệu không còn hợp lệ.")
+        return Result(
+            200,
+            {
+                "data": base64.b64encode(data).decode("ascii"),
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "mime": row["mime_type"],
+            },
+        )
+
+    async def _authorized_image(self, call, *, admin):
         image_id = call.path["media_id"]
         async with self.db.transaction(call.identity) as tx:
             await self.accounts.require_access(tx, call.identity, admin=admin)
@@ -199,12 +214,17 @@ class LearningImages:
                 params += (call.identity.user_id,) * 3
             row = await one(
                 tx,
-                "SELECT object_key FROM app.learning_images m WHERE m.id=%s AND m.state='ready' "
+                "SELECT object_key,byte_size,mime_type FROM app.learning_images m WHERE m.id=%s AND m.state='ready' "
                 + scope,
                 params,
             )
         if row is None:
             raise missing()
+        return row
+
+    async def _link(self, call, *, admin):
+        row = await self._authorized_image(call, admin=admin)
+        image_id = call.path["media_id"]
         ttl = 300
         url = await self._storage().sign(row["object_key"], ttl)
         return Result(

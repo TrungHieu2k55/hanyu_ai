@@ -19,15 +19,15 @@ class _HanyuBootstrapState extends State<HanyuBootstrap> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _start();
-    });
+    // Start restoring preferences and the login session in parallel with
+    // the first frame. There is no UI or inherited dependency in loadApp.
+    _start();
   }
 
   Future<void> _start() async {
     if (_starting || _app != null) return;
     _starting = true;
-    setState(() => _failed = false);
+    if (_failed) setState(() => _failed = false);
 
     try {
       final app = await widget.loadApp();

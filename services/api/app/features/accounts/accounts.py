@@ -1,5 +1,6 @@
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 from unicodedata import category
 from uuid import UUID, uuid4
@@ -13,6 +14,26 @@ from app.infrastructure.postgres import Database, many, one
 _TERMS = "terms"
 _TRAINING = "training_handwriting"
 _CONSENT_COLUMNS = "id, purpose, policy_version, granted, occurred_at"
+
+
+_PROFILE_SQL = """
+SELECT p.id, p.display_name, p.hsk_target, p.daily_minutes, p.sound_enabled,
+       p.role, p.avatar_media_id, p.version,
+       NOT coalesce((
+         SELECT c.granted AND c.policy_version = %s FROM app.consent_events c
+         WHERE c.owner_id = p.id AND c.purpose = 'terms'
+         ORDER BY c.occurred_at DESC, c.id DESC LIMIT 1
+       ), false) AS terms_required
+FROM app.profiles p WHERE p.id = %s AND p.owner_id = %s
+"""
+
+# Keep the session check and the learner profile in one statement snapshot.
+# An absent profile must still return the session flags for onboarding.
+_ACCESS_SQL = f"""
+SELECT flags.live_session, flags.deleting, profile.*
+FROM app_private.read_access(%s, %s, %s) AS flags
+LEFT JOIN ({_PROFILE_SQL}) AS profile ON flags.live_session AND NOT flags.deleting
+"""
 
 
 def policies_from_env(terms_version: str) -> dict | None:
@@ -238,26 +259,31 @@ class Accounts:
             (owner, operation_id, event_id, purpose, version, granted),
         )
 
-    async def _read_access(self, tx, who: Identity) -> Access:
-        flags = await one(
+    async def _read_access(self, tx, who: Identity) -> tuple[Access, dict | None]:
+        row = await one(
             tx,
-            "SELECT * FROM app_private.read_access(%s, %s, %s)",
-            (who.user_id, who.session_id, self.db.subject_hash(who.user_id)),
+            _ACCESS_SQL,
+            (
+                who.user_id, who.session_id, self.db.subject_hash(who.user_id),
+                self.db.terms_version, who.user_id, who.user_id,
+            ),
         )
-        if flags is None:
+        if row is None:
             raise unavailable("AUTH_UNAVAILABLE", "Chưa kiểm tra được phiên đăng nhập.")
-        if not flags["live_session"] or flags["deleting"]:
-            return Access(**flags)
-        profile = await self._profile(tx, who.user_id)
-        if profile is None:
-            return Access(**flags)
+        live = row.pop("live_session")
+        deleting = row.pop("deleting")
+        if not live or deleting or row["id"] is None:
+            return Access(live, deleting), None
         return Access(
-            **flags, role=profile["role"], terms_required=profile["terms_required"]
-        )
+            live, deleting, role=row["role"], terms_required=row["terms_required"]
+        ), row
 
     async def access(self, identity: Identity) -> Access:
         async with self.db.transaction(identity, auth=True) as tx:
-            return await self._read_access(tx, identity)
+            access, row = await self._read_access(tx, identity)
+            if row is None:
+                return access
+            return replace(access, profile=self._profile_dto(row))
 
     async def require_access(
         self,
@@ -267,8 +293,8 @@ class Accounts:
         terms: bool = True,
         profile: bool = True,
         admin: bool = False,
-    ) -> None:
-        access = await self._read_access(tx, who)
+    ) -> dict | None:
+        access, row = await self._read_access(tx, who)
         if not access.live_session:
             raise ApiError(401, "SESSION_REVOKED", "Phiên đăng nhập đã bị thu hồi.")
         if access.deleting:
@@ -279,22 +305,14 @@ class Accounts:
             raise ApiError(403, "FORBIDDEN", "Cần quyền quản trị.")
         if terms and access.terms_required:
             raise ApiError(403, "TERMS_REQUIRED", "Hãy xác nhận điều khoản hiện hành.")
+        return row
 
     async def _profile(self, tx, user: UUID) -> dict | None:
-        profile = await one(
-            tx,
-            """
-            SELECT p.id, p.display_name, p.hsk_target, p.daily_minutes, p.sound_enabled,
-                   p.role, p.avatar_media_id, p.version,
-                   NOT coalesce((
-                     SELECT c.granted AND c.policy_version = %s FROM app.consent_events c
-                     WHERE c.owner_id = p.id AND c.purpose = 'terms'
-                     ORDER BY c.occurred_at DESC, c.id DESC LIMIT 1
-                   ), false) AS terms_required
-            FROM app.profiles p WHERE p.id = %s AND p.owner_id = %s
-            """,
-            (self.db.terms_version, user, user),
-        )
+        row = await one(tx, _PROFILE_SQL, (self.db.terms_version, user, user))
+        return self._profile_dto(row)
+
+    @staticmethod
+    def _profile_dto(profile: dict | None) -> dict | None:
         if profile is not None:
             profile["id"] = str(profile["id"])
             profile["avatar_media_id"] = (
@@ -304,8 +322,8 @@ class Accounts:
 
     async def get_me(self, call: Call) -> Result:
         async with self.db.transaction(call.identity) as tx:
-            await self.require_access(tx, call.identity, terms=False)
-            profile = await self._profile(tx, call.identity.user_id)
+            row = await self.require_access(tx, call.identity, terms=False)
+            profile = self._profile_dto(row)
         if profile is None:
             raise ApiError(404, "PROFILE_NOT_READY", "Hồ sơ học tập chưa sẵn sàng.")
         return Result(200, profile)

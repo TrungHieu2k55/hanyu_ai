@@ -25,6 +25,8 @@ class Access:
     deleting: bool = False
     role: Literal["learner", "admin"] | None = None
     terms_required: bool = True
+    # Valid only for the request whose session was checked in the same SQL snapshot.
+    profile: dict[str, Any] | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)

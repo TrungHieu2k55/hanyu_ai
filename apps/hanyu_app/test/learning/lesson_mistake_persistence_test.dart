@@ -25,6 +25,30 @@ void main() {
     addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
   });
 
+  test('lesson revision and legacy records resolve independently', () async {
+    final store = LessonMistakeStore('owner');
+    LessonMistake mistake(String? revision) => LessonMistake(
+      revisionKey: revision,
+      kind: LessonMistakeKind.meaning,
+      word: words.first,
+      options: const ['xin chào', 'tôi'],
+      chosen: 'tôi',
+      correct: 'xin chào',
+      at: DateTime.now().toUtc(),
+    );
+    for (final revision in [null, 'hello:v1', 'hello:v2']) {
+      await store.save(mistake(revision));
+    }
+    await store.resolve(mistake('hello:v2'));
+    final entries = await LessonMistakeStore('owner').read();
+    expect(entries, hasLength(3));
+    expect(
+      entries.singleWhere((item) => item.resolved).revisionKey,
+      'hello:v2',
+    );
+    expect(await LessonMistakeStore('second').read(), isEmpty);
+  });
+
   testWidgets(
     'mistakes survive leaving an unfinished exercise and reopening under the same account',
     (tester) async {

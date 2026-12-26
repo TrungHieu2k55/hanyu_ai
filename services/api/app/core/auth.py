@@ -10,7 +10,7 @@ from jwt.exceptions import PyJWKClientConnectionError, PyJWKClientError, PyJWTEr
 from starlette.concurrency import run_in_threadpool
 
 from app.core.errors import ApiError, unavailable
-from app.core.ports import Backend, Identity, TokenVerifier
+from app.core.ports import Access, Backend, Identity, TokenVerifier
 
 
 def unauthorized() -> ApiError:
@@ -118,7 +118,7 @@ async def authorize(
     scope: str,
     *,
     allow_unprovisioned: bool = False,
-) -> Identity:
+) -> tuple[Identity, Access]:
     header = request.headers.getlist("authorization")
     if len(header) != 1:
         raise unauthorized()
@@ -145,4 +145,4 @@ async def authorize(
             raise ApiError(403, "FORBIDDEN", "Tài khoản chưa được cấp quyền.")
         if access.terms_required:
             raise ApiError(403, "TERMS_REQUIRED", "Hãy xác nhận điều khoản hiện hành.")
-    return identity
+    return identity, access

@@ -1,5 +1,6 @@
 import asyncio
 import unittest
+from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -14,6 +15,8 @@ from test_api import png, wav
 from test_ocr_postgres import DSN, TERMS, FixtureImages, TestTokens, run_async
 
 from app.backend import PostgresBackend
+from app.features.admin.admin_import import AdminImport
+from app.core.errors import ApiError
 from app.features.ocr.cleanup_ocr import clean_batch
 from app.features.roleplay.conversation import ConversationWorker
 from app.features.roleplay.conversation_providers import TransientConversationError
@@ -626,7 +629,7 @@ class ExamTests(unittest.TestCase):
 
     def test_scenario_seed_greetings_stays_draft_until_admin_publishes(self):
         seed_path = (
-            Path(__file__).resolve().parents[3] / "supabase/seed/dev-greeting-scenario.sql"
+            Path(__file__).parent / "fixtures/greeting-scenario.sql"
         )
         seed = seed_path.read_text(encoding="utf-8")
         self.conn.execute(seed)
@@ -841,6 +844,20 @@ class ExamTests(unittest.TestCase):
         self.assertEqual(m.status_code, 200, m.text)
         bad = self.client.post(path + "/validate", headers=self.headers("b"))
         self.assertEqual(bad.json()["status"], "invalid")
+        self.assertEqual(self.client.get(root,headers=self.headers("a")).status_code,403)
+        self.assertEqual(self.client.get(path+"/source",headers=self.headers("a")).status_code,403)
+        ours = self.client.get(root,headers=self.headers("b")).json()["items"]
+        self.assertIn(created.json()["id"], [entry["id"] for entry in ours])
+        preview = self.client.get(path+"/source",headers=self.headers("b")).json()
+        self.assertEqual(preview["rows"][0][0],chr(23398))
+        self.assertEqual(preview["columns"][0],"han")
+        self.assertEqual(preview["mapping"],wrong)
+        self.assertEqual(preview["errors"][0]["line_number"],2)
+        self.assertNotIn("object_key",preview)
+        self.conn.execute("UPDATE app.profiles SET role='admin' WHERE id=%s",(self.users["a"].user_id,))
+        self.assertEqual(self.client.get(path+"/source",headers=self.headers("a")).status_code,404)
+        self.assertEqual(self.client.get(root,headers=self.headers("a")).json()["items"],[])
+
         rows = self.client.get(path + "/rows", headers=self.headers("b")).json()[
             "items"
         ]
@@ -856,14 +873,31 @@ class ExamTests(unittest.TestCase):
         ok = self.client.post(path + "/validate", headers=self.headers("b"))
         self.assertEqual(ok.status_code, 200, ok.text)
         self.assertEqual(ok.json()["status"], "validated")
-        saved = self.client.post(
-            path + "/confirm",
-            headers=self.headers("b"),
-            json={
-                "expected_mapping_version": 3,
-                "validated_hash": ok.json()["validated_hash"],
-            },
-        )
+        commit_headers = self.headers("b")
+        confirmation = {
+            "expected_mapping_version":3,
+            "validated_hash":ok.json()["validated_hash"],
+        }
+        original_word = AdminImport._import_word
+
+        async def fail_after_insert(importer, tx, actor, candidate):
+            await original_word(importer, tx, actor, candidate)
+            raise ApiError(409, "SOURCE_VERSION_CONFLICT", "Simulated conflict")
+
+        with patch.object(AdminImport, "_import_word", fail_after_insert):
+            failure = self.client.post(path+"/confirm",headers=commit_headers,json=confirmation)
+        self.assertEqual(failure.status_code,409,failure.text)
+        self.assertEqual(self.client.get(path,headers=self.headers("b")).json()["status"],"validated")
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM app.vocabulary_revisions WHERE source_name='import-fixture' AND source_external_id='learn'"
+        ).fetchone()[0],0)
+        saved = self.client.post(path+"/confirm",headers=commit_headers,json=confirmation)
+        again = self.client.post(path+"/confirm",headers=commit_headers,json=confirmation)
+        self.assertEqual(again.json(),saved.json())
+        self.assertEqual(again.headers.get("Idempotency-Replayed"),"true")
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM app.vocabulary_revisions WHERE source_name='import-fixture' AND source_external_id='learn'"
+        ).fetchone()[0],1)
         self.assertEqual(saved.status_code, 200, saved.text)
         self.assertEqual(saved.json()["inserted_rows"], 1)
         self.assertEqual(
@@ -912,6 +946,14 @@ class ExamTests(unittest.TestCase):
             conflict_path + "/rows", headers=self.headers("b")
         ).json()["items"][0]["errors"]
         self.assertEqual(row_errors[0]["code"], "SOURCE_VERSION_CONFLICT")
+        self.conn.execute(
+            "UPDATE app.admin_media_uploads SET expires_at=clock_timestamp()-interval '1 minute' WHERE id=%s",
+            (upload.json()["media_id"],),
+        )
+        self.assertEqual(self.client.get(path+"/source",headers=self.headers("b")).status_code,404)
+        latest = self.client.get(root,headers=self.headers("b")).json()["items"]
+        self.assertNotIn(created.json()["id"], [entry["id"] for entry in latest])
+
 
     def test_published_cnn_attempt_and_confirmation(self):
         self.conn.execute(

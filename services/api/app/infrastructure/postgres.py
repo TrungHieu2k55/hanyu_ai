@@ -13,6 +13,7 @@ from uuid import UUID
 import psycopg
 from psycopg.errors import QueryCanceled
 from psycopg.rows import dict_row
+from psycopg_pool import AsyncConnectionPool, PoolClosed, PoolTimeout, TooManyRequests
 
 from app.core.errors import ApiError, unavailable
 from app.core.ports import Identity
@@ -31,6 +32,37 @@ class Database:
         self._dsn = dsn
         self._signing_key = signing_key
         self.terms_version = terms_version
+        self._pool: AsyncConnectionPool | None = None
+
+    @asynccontextmanager
+    async def pooled(self, *, max_size: int = 4):
+        if self._pool is not None:
+            raise RuntimeError("Database pool is already open")
+        pool = AsyncConnectionPool(
+            self._dsn,
+            kwargs={"connect_timeout": 5, "prepare_threshold": None, "row_factory": dict_row},
+            min_size=1, max_size=max_size, timeout=5, max_waiting=16,
+            max_idle=60, max_lifetime=300, open=False,
+        )
+        async with pool:
+            self._pool = pool
+            try:
+                yield
+            finally:
+                self._pool = None
+
+    @asynccontextmanager
+    async def _connection(self):
+        if self._pool is not None:
+            async with self._pool.connection() as connection:
+                yield connection
+        else:
+            async with await psycopg.AsyncConnection.connect(
+                self._dsn, connect_timeout=5,
+                # Supavisor transaction mode cannot reuse named prepared statements.
+                prepare_threshold=None, row_factory=dict_row,
+            ) as connection:
+                yield connection
 
     @asynccontextmanager
     async def transaction(
@@ -42,27 +74,24 @@ class Database:
         receipt: bool = False,
     ) -> AsyncIterator[psycopg.AsyncConnection]:
         try:
-            connection = await psycopg.AsyncConnection.connect(
-                self._dsn,
-                connect_timeout=5,
-                # Supavisor transaction mode cannot reuse named prepared statements.
-                prepare_threshold=None,
-                row_factory=dict_row,
-            )
-            async with connection:
+            async with self._connection() as connection:
                 if worker:
-                    await connection.execute("SET LOCAL ROLE app_worker")
+                    role = "app_worker"
                 elif receipt:
-                    await connection.execute("SET LOCAL ROLE app_api")
+                    role = "app_api"
                 elif identity is None:
-                    await connection.execute("SET LOCAL ROLE app_cleanup")
+                    role = "app_cleanup"
                 else:
-                    await connection.execute("SET LOCAL ROLE app_api")
-                    await connection.execute(
-                        "SELECT set_config('app.actor_id', %s, true), set_config('app.subject_hash', %s, true)",
-                        (str(identity.user_id), self.subject_hash(identity.user_id)),
-                    )
-                await connection.execute("SET LOCAL statement_timeout = '5s'")
+                    role = "app_api"
+
+                # All settings are transaction-local, including the database role.
+                # One round trip avoids repeated latency to the remote pooler.
+                settings = "SELECT set_config('role', %s, true), set_config('statement_timeout', '5s', true)"
+                params = (role,)
+                if not (worker or receipt) and identity is not None:
+                    settings += ", set_config('app.actor_id', %s, true), set_config('app.subject_hash', %s, true)"
+                    params += (str(identity.user_id), self.subject_hash(identity.user_id))
+                await connection.execute(settings, params)
                 yield connection
         except QueryCanceled as exc:
             if auth:
@@ -72,6 +101,9 @@ class Database:
             raise ApiError(
                 504, "DB_TIMEOUT", "Kho dữ liệu phản hồi quá chậm.", retryable=True
             ) from exc
+        except (PoolTimeout, PoolClosed, TooManyRequests) as exc:
+            code = "AUTH_UNAVAILABLE" if auth else "CONTENT_UNAVAILABLE"
+            raise unavailable(code, "Chưa kết nối được kho dữ liệu.") from exc
         except psycopg.Error as exc:
             state = exc.sqlstate
             transient = (

@@ -25,17 +25,108 @@ class LearnerApi {
   final String? Function() accessToken;
   final Future<String?> Function(String rejected) refreshToken;
 
-  Future<Json> get(String path, {Map<String, String>? query}) => _request(
-    () =>
-        http.Request('GET', origin.replace(path: path, queryParameters: query)),
-  );
+  final _inflightReads = <(String, Uri), Future<Json>>{};
+
+  // Only small, read-only tab summaries can survive a quick switch. Explicit
+  // reads (including retry), writes and credential changes always take priority.
+  final _tabReads = <String, ({String token, Json data, DateTime until})>{};
+
+  Future<Json> get(
+    String path, {
+    Map<String, String>? query,
+    bool reuseTab = false,
+  }) {
+    final uri = origin.replace(
+      path: path,
+      queryParameters: query == null
+          ? null
+          : Map.fromEntries(
+              query.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+            ),
+    );
+    final token = accessToken();
+    if (token == null) {
+      _tabReads.clear();
+      return _request(() => http.Request('GET', uri));
+    }
+    final key = (token, uri);
+    final existing = _inflightReads[key];
+    if (existing != null) return existing.then(_copy);
+    final tab =
+        query == null &&
+        (path == '/v1/dashboard' || path == '/v1/reviews/queue');
+    if (tab) {
+      final last = _tabReads[path];
+      if (reuseTab &&
+          last != null &&
+          last.token == token &&
+          DateTime.now().isBefore(last.until)) {
+        return Future.value(_copy(last.data));
+      }
+      _tabReads.remove(path);
+    }
+    late final Future<Json> request;
+    request = _request(() => http.Request('GET', uri), readToken: token)
+        .then((data) {
+          if (tab &&
+              reuseTab &&
+              identical(_inflightReads[key], request) &&
+              accessToken() == token) {
+            final now = DateTime.now();
+            // The dashboard rolls over at midnight in Vietnam.
+            final local = now.toUtc().add(const Duration(hours: 7));
+            final midnight = DateTime.utc(
+              local.year,
+              local.month,
+              local.day + 1,
+            ).subtract(const Duration(hours: 7));
+            final limit = now.add(const Duration(seconds: 12));
+            _tabReads[path] = (
+              token: token,
+              data: data,
+              until: limit.isBefore(midnight) ? limit : midnight,
+            );
+          }
+          return data;
+        })
+        .whenComplete(() {
+          if (identical(_inflightReads[key], request)) {
+            _inflightReads.remove(key);
+          }
+        });
+    _inflightReads[key] = request;
+    return request.then(_copy);
+  }
+
+  // JSON trees only contain maps, lists and immutable scalar values.
+  Json _copy(Json data) =>
+      data.map((key, value) => MapEntry(key, _copyValue(value)));
+
+  Object? _copyValue(Object? value) => switch (value) {
+    Json object => _copy(object),
+    List list => list.map(_copyValue).toList(),
+    _ => value,
+  };
+
+  void _invalidateReads() {
+    _inflightReads.clear();
+    _tabReads.clear();
+  }
+
+  Future<Json> _mutate(
+    http.BaseRequest Function() build, {
+    required String key,
+  }) {
+    _invalidateReads();
+    return _request(build, key: key).whenComplete(_invalidateReads);
+  }
 
   Future<Json> write(
     String path,
     String key,
     Json body, {
     String method = 'POST',
-  }) => _request(
+  }) => _mutate(
     () => http.Request(method, origin.replace(path: path))
       ..headers['Content-Type'] = 'application/json; charset=utf-8'
       ..bodyBytes = utf8.encode(jsonEncode(body)),
@@ -47,7 +138,7 @@ class LearnerApi {
     String path,
     String key, {
     Map<String, String>? query,
-  }) => _request(
+  }) => _mutate(
     () => http.Request(
       method,
       origin.replace(path: path, queryParameters: query),
@@ -63,7 +154,7 @@ class LearnerApi {
     required String mime,
     required String filename,
     Map<String, String> fields = const {},
-  }) => _request(
+  }) => _mutate(
     () => http.MultipartRequest('POST', origin.replace(path: path))
       ..fields.addAll(fields)
       ..files.add(
@@ -89,8 +180,9 @@ class LearnerApi {
     http.BaseRequest Function() build, {
     String? key,
     String? receipt,
+    String? readToken,
   }) async {
-    final token = receipt ?? accessToken();
+    final token = receipt ?? readToken ?? accessToken();
     if (token == null) {
       throw const LearnerApiError(
         'UNAUTHORIZED',

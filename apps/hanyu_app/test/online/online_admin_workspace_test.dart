@@ -10,7 +10,7 @@ import 'package:http/testing.dart';
 void main() {
   for (final width in [390.0, 768.0, 1366.0]) {
     testWidgets(
-      'Admin opens real workspace sections at width ' + width.toString(),
+      'Admin opens real workspace sections at width $width',
       (tester) async {
         final requests = <Uri>[];
         final client = MockClient((request) async {
@@ -451,7 +451,7 @@ void main() {
             'content': question,
           },
           previewPath => {'code': 'NOT_FOUND', 'message': 'Tệp thử chưa có.'},
-          _ => throw StateError('Unexpected request ' + path),
+          _ => throw StateError('Unexpected request $path'),
         };
         return http.Response.bytes(
           utf8.encode(jsonEncode(body)),
@@ -524,7 +524,7 @@ void main() {
       expect(requests, contains('/v1/admin/questions/question-from-live'));
       expect(requests, isNot(contains('/v1/admin/tests/exam')));
       await tap(find.text('Nghe thử audio'));
-      expect(requests, contains('/v1/admin/media/' + audioId + '/preview'));
+      expect(requests, contains('/v1/admin/media/$audioId/preview'));
       expect(find.text('Tệp thử chưa có.'), findsOneWidget);
       await tap(find.text('Mở câu tương ứng trong bản mới nhất'));
       expect(find.text('Sửa câu hỏi').hitTestable(), findsOneWidget);

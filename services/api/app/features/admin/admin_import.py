@@ -5,12 +5,20 @@ import json
 from re import fullmatch
 from unicodedata import normalize
 from uuid import NAMESPACE_URL, uuid4, uuid5
+from zipfile import BadZipFile, ZipFile
+from xml.etree.ElementTree import ParseError
+
+from defusedxml.common import DefusedXmlException
+from starlette.concurrency import run_in_threadpool
+
+from openpyxl import load_workbook
+from openpyxl.utils.exceptions import InvalidFileException
 
 from psycopg.types.json import Jsonb
 
 from app.core.contract import validator
 from app.core.errors import ApiError, invalid_input, missing, unavailable
-from app.core.ports import Call, Result
+from app.core.ports import Call, Media, Result
 from app.core.validation import uuid_str
 from app.features.accounts.accounts import Accounts
 from app.features.admin.admin_content import AdminContent
@@ -39,6 +47,13 @@ _REQUIRED = {
     "source_version",
     "license",
 }
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+_EXAMPLE_FIELDS = ("example_hanzi", "example_pinyin", "example_vietnamese")
+_IMAGE_FIELDS = ("image_media_id", "image_alt", "image_source")
+_DETAIL_FIELDS = ("topic", "radical", "structure")
+_MAX_IMPORT_ROWS = 1000
+_MAX_IMPORT_COLUMNS = 32
+_MAX_EXPANDED_BYTES = 25 * 1024 * 1024
 _AUDIO_EXT = {
     "audio/wav": "wav",
     "audio/mpeg": "mp3",
@@ -59,9 +74,56 @@ def csv_records(data):
         rows = list(csv.reader(io.StringIO(decoded, newline=""), strict=True))
     except (UnicodeError, csv.Error, ValueError) as exc:
         raise invalid_input() from exc
-    if not 2 <= len(rows) <= 1001 or len(set(rows[0])) != len(rows[0]):
+    if not 2 <= len(rows) <= _MAX_IMPORT_ROWS + 1:
         raise invalid_input()
-    return rows[0], rows[1:]
+    header = [value.strip() for value in rows[0]]
+    if (not 1 <= len(header) <= _MAX_IMPORT_COLUMNS
+            or any(not column or len(column) > 1000 for column in header)
+            or len(set(header)) != len(header)):
+        raise invalid_input()
+    return header, rows[1:]
+
+
+def canonical_import(media: Media) -> tuple[Media, list[str]]:
+    if media.content_type != XLSX_MIME:
+        header, _ = csv_records(media.data)
+        return media, header
+
+    try:
+        stream = io.BytesIO(media.data)
+        with ZipFile(stream) as archive:
+            entries = archive.infolist()
+            if len(entries) > 256 or sum(e.file_size for e in entries) > _MAX_EXPANDED_BYTES:
+                raise ValueError("Workbook too large")
+            if any(e.flag_bits & 1 for e in entries):
+                raise ValueError("Encrypted workbook")
+        stream.seek(0)
+        workbook = load_workbook(stream, read_only=True, data_only=False, keep_links=False)
+        try:
+            if len(workbook.worksheets) != 1:
+                raise ValueError("Use a workbook with one sheet")
+            sheet = workbook.worksheets[0]
+            if (sheet.max_row is not None and sheet.max_row > _MAX_IMPORT_ROWS + 1
+                    or sheet.max_column is not None and sheet.max_column > _MAX_IMPORT_COLUMNS):
+                raise ValueError("Workbook exceeds row or column limits")
+            output = io.StringIO(newline="")
+            writer = csv.writer(output)
+            for row_number, row in enumerate(sheet.iter_rows(), 1):
+                if row_number > _MAX_IMPORT_ROWS + 1 or len(row) > _MAX_IMPORT_COLUMNS:
+                    raise ValueError("Workbook exceeds limits")
+                if any(cell.data_type in {"f", "e"} for cell in row):
+                    raise ValueError("Formula or invalid cell")
+                writer.writerow(["" if cell.value is None else str(cell.value) for cell in row])
+        finally:
+            workbook.close()
+        data = output.getvalue().encode("utf-8")
+        if len(data) > 5 * 1024 * 1024:
+            raise ValueError("Converted workbook too large")
+        header, _ = csv_records(data)
+    except (BadZipFile, InvalidFileException, DefusedXmlException, ParseError, ValueError, TypeError, KeyError, OSError) as exc:
+        raise ApiError(400, "INVALID_INPUT",
+                       "Excel cần một trang tính, tối đa 1000 dòng dữ liệu, không chứa công thức.") from exc
+    return Media(data, "text/csv"), header
 
 
 def stage_rows(header, rows, columns):
@@ -94,8 +156,30 @@ def stage_rows(header, rows, columns):
             content = {
                 k: v
                 for k, v in row.items()
-                if k not in {"hanzi", "reading_key", "sense_id", "hsk_level"}
+                if k not in {"hanzi", "reading_key", "sense_id", "hsk_level", *_EXAMPLE_FIELDS, *_IMAGE_FIELDS, *_DETAIL_FIELDS}
+                and v
             }
+            details = {key: row[key] for key in _DETAIL_FIELDS if row.get(key)}
+            if details:
+                content["study_details"] = details
+            image = [row.get(key, "") for key in _IMAGE_FIELDS]
+            if any(image):
+                if all(image):
+                    content["illustration"] = dict(zip(("media_id", "alt", "source"), image))
+                else:
+                    errors.append({
+                        "field": "image_media_id", "code": "MISSING_DATA",
+                        "message": "Ảnh cần mã trong kho, mô tả và nguồn.",
+                    })
+            example = [row.get(field, "") for field in _EXAMPLE_FIELDS]
+            if any(example):
+                if not all(example):
+                    errors.append({
+                        "field": "examples", "code": "MISSING_DATA",
+                        "message": "Câu ví dụ cần Hán tự, Pinyin và nghĩa Việt.",
+                    })
+                else:
+                    content["examples"] = [dict(zip(("hanzi", "pinyin", "vietnamese"), example))]
             if row.get("hsk_level"):
                 content["hsk_level"] = (
                     int(row["hsk_level"])
@@ -146,6 +230,8 @@ def comparable_content(content: dict) -> tuple:
             )
         ),
         content.get("examples", []),
+        content.get("study_details", {}),
+        content.get("illustration"),
     )
 
 
@@ -167,21 +253,23 @@ class AdminImport:
     async def upload(self, call: Call) -> Result:
         actor, media, kind = call.identity.user_id, call.media, call.body["kind"]
         operation = "admin.media"
-        sha = hashlib.sha256(media.data).hexdigest()
+        original_sha = hashlib.sha256(media.data).hexdigest()
         digest = fingerprint(
-            call, operation, {"kind": kind, "sha": sha, "type": media.content_type}
+            call, operation, {"kind": kind, "sha": original_sha, "type": media.content_type}
         )
         identifier = uuid4()
+        columns = None
         if kind == "import_file":
-            csv_records(media.data)
+            media, columns = await run_in_threadpool(canonical_import, media)
             object_key = f"imports/{identifier}.csv"
         else:
             object_key = f"exams/{identifier}.{_AUDIO_EXT[media.content_type]}"
+        sha = hashlib.sha256(media.data).hexdigest()
         async with self.db.transaction(call.identity) as tx:
             await self.accounts.require_access(tx, call.identity, admin=True)
             prior = await receipt(tx, call, operation, digest)
             if prior is not None:
-                return Result(200, await self._upload_dto(tx, prior), replayed=True)
+                return Result(200, await self._upload_dto(tx, prior, columns), replayed=True)
             await tx.execute(
                 """INSERT INTO app.admin_media_uploads(id,owner_id,kind,object_key,sha256,expires_at)
                      VALUES (%s,%s,%s,%s,%s,clock_timestamp()+interval '1 hour')""",
@@ -199,7 +287,7 @@ class AdminImport:
             await self.accounts.require_access(tx, call.identity, admin=True)
             prior = await receipt(tx, call, operation, digest)
             if prior is not None:
-                return Result(200, await self._upload_dto(tx, prior), replayed=True)
+                return Result(200, await self._upload_dto(tx, prior, columns), replayed=True)
             saved = await one(
                 tx,
                 """UPDATE app.admin_media_uploads SET state='ready',
@@ -220,10 +308,10 @@ class AdminImport:
             await AdminContent._audit(
                 tx, actor, op, operation, kind, identifier, None, "ready"
             )
-            return Result(200, await self._upload_dto(tx, identifier))
+            return Result(200, await self._upload_dto(tx, identifier, columns))
 
     @staticmethod
-    async def _upload_dto(tx, identifier):
+    async def _upload_dto(tx, identifier, columns=None):
         row = await one(
             tx,
             "SELECT id,kind,expires_at FROM app.admin_media_uploads WHERE id=%s AND state='ready'",
@@ -235,6 +323,7 @@ class AdminImport:
             "media_id": str(row["id"]),
             "kind": row["kind"],
             "state": "ready",
+            **({"columns": columns} if columns is not None else {}),
             "expires_at": row["expires_at"].isoformat()
             if row["kind"] == "import_file"
             else None,
@@ -278,6 +367,59 @@ class AdminImport:
             )
             await write_receipt(tx, call, operation, digest, batch, "import_batch")
             return Result(201, batch_dto(await self._batch(tx, actor, batch)))
+
+    async def recent(self, call: Call) -> Result:
+        actor = call.identity.user_id
+        async with self.db.transaction(call.identity) as tx:
+            await self.accounts.require_access(tx, call.identity, admin=True)
+            rows = await many(
+                tx,
+                """SELECT b.* FROM app.import_batches b
+                   JOIN app.admin_media_uploads f ON f.id=b.file_media_id AND f.owner_id=b.owner_id
+                   WHERE b.owner_id=%s AND f.kind='import_file' AND f.state='ready'
+                     AND f.expires_at>clock_timestamp()
+                   ORDER BY f.expires_at DESC,b.id LIMIT 30""",
+                (actor,),
+            )
+        return Result(200, {"items": [batch_dto(row) for row in rows]})
+
+    async def _source_data(self, file):
+        if file is None:
+            raise missing()
+        data = await self._storage().fetch(file["object_key"])
+        if hashlib.sha256(data).hexdigest() != file["sha256"]:
+            raise ApiError(409, "SOURCE_VERSION_CONFLICT", "Tệp CSV đã thay đổi.")
+        return await run_in_threadpool(csv_records, data)
+
+    async def source(self, call: Call) -> Result:
+        actor, batch = call.identity.user_id, call.path["batch_id"]
+        async with self.db.transaction(call.identity) as tx:
+            await self.accounts.require_access(tx, call.identity, admin=True)
+            row = await self._batch(tx, actor, batch)
+            file = await one(
+                tx,
+                """SELECT object_key,sha256 FROM app.admin_media_uploads WHERE id=%s AND owner_id=%s
+                     AND kind='import_file' AND state='ready' AND expires_at>clock_timestamp()""",
+                (row["file_media_id"], actor),
+            )
+            errors = await many(
+                tx,
+                """SELECT line_number,errors FROM app.import_rows
+                   WHERE owner_id=%s AND batch_id=%s AND errors<>'[]'::jsonb
+                   ORDER BY line_number""",
+                (actor, batch),
+            )
+        header, records = await self._source_data(file)
+        return Result(200, {
+            "batch": batch_dto(row),
+            "columns": header,
+            "rows": records,
+            "mapping": row["mapping"] or {},
+            "errors": [
+                {"line_number": item["line_number"], "messages": [e["message"] for e in item["errors"]]}
+                for item in errors
+            ],
+        })
 
     async def get(self, call: Call) -> Result:
         async with self.db.transaction(call.identity) as tx:
@@ -373,13 +515,8 @@ class AdminImport:
                     AND state='ready' AND expires_at>clock_timestamp()""",
                 (original["file_media_id"], actor),
             )
-            if file is None:
-                raise missing()
-        data = await self._storage().fetch(file["object_key"])
-        if hashlib.sha256(data).hexdigest() != file["sha256"]:
-            raise ApiError(409, "SOURCE_VERSION_CONFLICT", "Tệp CSV đã thay đổi.")
-        header, rows = csv_records(data)
-        staged = stage_rows(header, rows, original["mapping"])
+        header, rows = await self._source_data(file)
+        staged = await run_in_threadpool(stage_rows, header, rows, original["mapping"])
         async with self.db.transaction(call.identity) as tx:
             await lock_owner(tx, actor)
             await self.accounts.require_access(tx, call.identity, admin=True)
@@ -540,7 +677,8 @@ class AdminImport:
     async def _existing_revision(tx, entry, source, content):
         old = await one(
             tx,
-            """SELECT id,pinyin_display,vietnamese,hsk_level,license,part_of_speech,examples FROM app.vocabulary_revisions
+            """SELECT id,pinyin_display,vietnamese,hsk_level,license,part_of_speech,examples,illustration,
+                coalesce(to_jsonb(vocabulary_revisions)->'study_details','{}'::jsonb) AS study_details FROM app.vocabulary_revisions
               WHERE entry_id=%s AND source_name=%s AND source_external_id=%s AND source_version=%s AND source_snapshot""",
             (entry, *source, content["source_version"]),
         )
@@ -549,6 +687,17 @@ class AdminImport:
         return old
 
     async def _validate_sources(self, tx, rows):
+        media = {
+            image["media_id"]
+            for item in rows if item.get("content")
+            if (image := item["content"]["content"].get("illustration"))
+        }
+        ready = set()
+        if media:
+            ready = {row["id"] for row in await many(
+                tx, "SELECT id::text AS id FROM app.learning_images WHERE id=ANY(%s::uuid[]) AND state='ready'",
+                (list(media),),
+            )}
         accepted_sources = {}
         accepted_versions = {}
         for staged in rows:
@@ -556,6 +705,14 @@ class AdminImport:
             if row is None:
                 continue
             content = row["content"]
+            image = content.get("illustration")
+            if image and image["media_id"].lower() not in ready:
+                staged["errors"].append({
+                    "field": "image_media_id", "code": "INVALID_VALUE",
+                    "message": "Ảnh chưa sẵn sàng. Tải ảnh lên kho và kiểm tra mã.",
+                })
+                staged["content"] = None
+                continue
             source = (content["source_name"], content["source_external_id"])
             version = (*source, content["source_version"])
             try:

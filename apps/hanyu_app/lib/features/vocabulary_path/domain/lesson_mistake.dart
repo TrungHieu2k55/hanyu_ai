@@ -4,7 +4,13 @@ import 'path_models.dart';
 
 enum LessonMistakeKind {
   listening('Nghe chọn chữ'),
-  meaning('Đoán nghĩa');
+  meaning('Đoán nghĩa'),
+  hanzi('Nhập Hán tự'),
+  pinyin('Nhập Pinyin'),
+  fill('Điền từ'),
+  matching('Ghép cặp'),
+  image('Nhìn hình đoán từ'),
+  sentence('Ghép câu');
 
   const LessonMistakeKind(this.label);
   final String label;
@@ -18,6 +24,8 @@ class LessonMistake {
     required this.chosen,
     required this.correct,
     required this.at,
+    this.resolved = false,
+    this.revisionKey,
   });
 
   factory LessonMistake.fromJson(Map<String, dynamic> data) => LessonMistake(
@@ -27,6 +35,8 @@ class LessonMistake {
     chosen: data['chosen'] as String,
     correct: data['correct'] as String,
     at: DateTime.parse(data['at'] as String),
+    resolved: data['resolved'] == true,
+    revisionKey: data['lesson_revision'] as String?,
   );
 
   final LessonMistakeKind kind;
@@ -34,22 +44,25 @@ class LessonMistake {
   final List<String> options;
   final String chosen, correct;
   final DateTime at;
+  final bool resolved;
+  final String? revisionKey;
 
-  String get key => jsonEncode([kind.name, word.id, word.hanzi, correct]);
+  String get key => jsonEncode([
+    kind.name,
+    word.id,
+    word.hanzi,
+    correct,
+    if (revisionKey != null) revisionKey,
+  ]);
 
   Map<String, dynamic> toJson() => {
     'kind': kind.name,
-    'word': {
-      'entry_id': word.id,
-      'hanzi': word.hanzi,
-      'pinyin': word.pinyin,
-      'vietnamese': word.meaning,
-      'example_hanzi': word.example,
-      'example_vietnamese': word.translation,
-    },
+    if (revisionKey != null) 'lesson_revision': revisionKey,
+    'word': word.toJson(),
     'options': options,
     'chosen': chosen,
     'correct': correct,
     'at': at.toIso8601String(),
+    'resolved': resolved,
   };
 }

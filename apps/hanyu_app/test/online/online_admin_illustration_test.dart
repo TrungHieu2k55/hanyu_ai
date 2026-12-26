@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:doanchuyennganh2/core/network/learner_api.dart';
 import 'package:doanchuyennganh2/features/admin/online/admin_illustration_field.dart';
@@ -33,7 +32,7 @@ void main() {
       Json? image;
       var uploads = 0;
       var previews = 0;
-      final longName = List.filled(18, 'ten-anh-hoc-lieu').join('-') + '.png';
+      final longName = '${List.filled(18, 'ten-anh-hoc-lieu').join('-')}.png';
       final file = _SampleImage(longName);
       final client = MockClient((request) async {
         final path = request.url.path;

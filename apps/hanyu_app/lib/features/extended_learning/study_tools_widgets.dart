@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/widgets/status_panel.dart';
-import 'study_preview.dart';
+import 'domain/study_preview.dart';
 import 'study_preview_controller.dart';
 
 class StudyDataView extends ConsumerWidget {

@@ -75,6 +75,7 @@ dev_dependencies:
 # following page: https://dart.dev/tools/pub/pubspec
 
 # The following section is specific to Flutter packages.
+  shared_preferences_platform_interface: any
 flutter:
 
   # The following line ensures that the Material Icons font is
@@ -83,6 +84,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/stroke_guides/
     - assets/figma/
     - assets/dev_exam_audio/
     - assets/dev_guided_audio/

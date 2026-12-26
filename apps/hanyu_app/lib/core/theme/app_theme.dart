@@ -7,9 +7,9 @@ abstract final class AppTheme {
   static const jade = brandTeal;
   static const rice = Color(0xFFF8FAFC);
   static const vermilion = Color(0xFFB42318);
-  static ThemeData get light => _build();
-  static ThemeData get learner => _build(learner: true);
-  static ThemeData get learnerDark => _build(learner: true, dark: true);
+  static final ThemeData light = _build();
+  static final ThemeData learner = _build(learner: true);
+  static final ThemeData learnerDark = _build(learner: true, dark: true);
 
   static ThemeData _build({bool learner = false, bool dark = false}) {
     final c = dark ? HanyuColors.dark : HanyuColors.light;

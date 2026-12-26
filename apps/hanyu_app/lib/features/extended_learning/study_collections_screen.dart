@@ -7,7 +7,7 @@ import '../../core/local/local_models.dart';
 import '../../shared/widgets/learner_surface.dart';
 import '../../shared/widgets/presentation_helpers.dart';
 import '../../shared/widgets/status_panel.dart';
-import 'study_preview.dart';
+import 'domain/study_preview.dart';
 import 'study_tools_widgets.dart';
 
 class StudyCollectionsScreen extends ConsumerWidget {

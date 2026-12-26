@@ -6,13 +6,18 @@ import 'package:share_plus/share_plus.dart';
 
 import 'local_file_handoff.dart';
 
-Future<FileHandoff> handoffJson(Uint8List bytes, String name) async {
+Future<FileHandoff> handoffJson(Uint8List bytes, String name) =>
+    handoffFile(bytes, name, 'application/json');
+
+Future<FileHandoff> handoffFile(
+  Uint8List bytes,
+  String name,
+  String mime,
+) async {
   if (Platform.isAndroid || Platform.isIOS) {
     final result = await SharePlus.instance.share(
       ShareParams(
-        files: [
-          XFile.fromData(bytes, mimeType: 'application/json', name: name),
-        ],
+        files: [XFile.fromData(bytes, mimeType: mime, name: name)],
         fileNameOverrides: [name],
       ),
     );

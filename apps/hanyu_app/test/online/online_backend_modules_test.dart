@@ -26,6 +26,151 @@ LearnerApi clientFor(http.Client client) => LearnerApi(
 );
 
 void main() {
+  test(
+    'quick tab reads are isolated, bypassed on refresh and cleared on writes',
+    () async {
+      var token = 'a';
+      var hits = 0;
+      final client = MockClient((request) async {
+        if (request.method != 'GET') return reply({});
+        return reply({
+          'round': ++hits,
+          'items': [
+            {'id': 'example'},
+          ],
+        });
+      });
+      addTearDown(client.close);
+      final api = LearnerApi(
+        origin: Uri.parse('https://api.example.test'),
+        client: client,
+        accessToken: () => token,
+        refreshToken: (_) async => null,
+      );
+      Future<int> read(String path) async =>
+          (await api.get(path, reuseTab: true))['round'] as int;
+      const queue = '/v1/reviews/queue', dash = '/v1/dashboard';
+      final first = await api.get(queue, reuseTab: true);
+      ((first['items'] as List).first as Map).clear();
+      final second = await api.get(queue, reuseTab: true);
+      expect((second['items'] as List).single, {'id': 'example'});
+      expect(hits, 1);
+      expect(await read(dash), 2);
+      expect(await read(dash), 2);
+      expect((await api.get(dash))['round'], 3);
+      expect(await read(dash), 4);
+      await api.write('/v1/learning-items', 'demo', {});
+      expect(await read(queue), 5);
+      expect(await read(dash), 6);
+      token = 'b';
+      expect(await read(queue), 7);
+      expect(await read('/v1/me'), 8);
+      expect(await read('/v1/me'), 9);
+    },
+  );
+
+  test(
+    'a read finishing after a write cannot repopulate the tab cache',
+    () async {
+      final pending = Completer<http.Response>();
+      var count = 0;
+      final client = MockClient((request) async {
+        if (request.method != 'GET') return reply({});
+        if (++count == 1) return pending.future;
+        return reply({'due_count': 2});
+      });
+      addTearDown(client.close);
+      final api = clientFor(client);
+      final old = api.get('/v1/reviews/queue', reuseTab: true);
+      await api.write('/v1/learning-items', 'demo', {});
+      pending.complete(reply({'due_count': 0}));
+      await old;
+      expect(
+        (await api.get('/v1/reviews/queue', reuseTab: true))['due_count'],
+        2,
+      );
+      expect(count, 2);
+    },
+  );
+
+  test(
+    'overlapping GETs share one request and isolate response bodies',
+    () async {
+      var calls = 0;
+      final pending = Completer<http.Response>();
+      final client = MockClient((_) async {
+        calls++;
+        return pending.future;
+      });
+      final api = clientFor(client);
+      final first = api.get('/v1/words', query: {'q': 'a', 'limit': '2'});
+      final second = api.get('/v1/words', query: {'limit': '2', 'q': 'a'});
+      pending.complete(
+        reply({
+          'items': [
+            {'word': '你好'},
+          ],
+        }),
+      );
+      final results = await Future.wait([first, second]);
+      expect(calls, 1);
+      (results[0]['items'] as List).clear();
+      expect(results[1]['items'], isNotEmpty);
+      await api.get('/v1/words', query: {'q': 'a', 'limit': '2'});
+      expect(calls, 2);
+      client.close();
+    },
+  );
+
+  test('mutations and token changes isolate outstanding GETs', () async {
+    var token = 'one';
+    final reads = <Completer<http.Response>>[];
+    final client = MockClient((request) async {
+      if (request.method != 'GET') return reply({});
+      final pending = Completer<http.Response>();
+      reads.add(pending);
+      return pending.future;
+    });
+    final api = LearnerApi(
+      origin: Uri.parse('https://example.test'),
+      client: client,
+      accessToken: () => token,
+      refreshToken: (_) async => null,
+    );
+    final first = api.get('/v1/me');
+    await api.write('/v1/profile', 'key', {});
+    final second = api.get('/v1/me');
+    token = 'two';
+    final third = api.get('/v1/me');
+    await Future<void>.delayed(Duration.zero);
+    expect(reads.length, 3);
+    reads[0].complete(reply({'name': 'old'}));
+    reads[1].complete(reply({'name': 'new'}));
+    reads[2].complete(reply({'name': 'other'}));
+    expect((await first)['name'], 'old');
+    expect((await second)['name'], 'new');
+    expect((await third)['name'], 'other');
+    client.close();
+  });
+
+  test('failed overlapping GETs are removed so retry works', () async {
+    var calls = 0;
+    final client = MockClient(
+      (_) async => ++calls == 1
+          ? reply({'code': 'UNAVAILABLE'}, 503)
+          : reply({'ok': true}),
+    );
+    final api = clientFor(client);
+    await Future.wait([
+      expectLater(api.get('/v1/me'), throwsA(isA<LearnerApiError>())),
+      expectLater(api.get('/v1/me'), throwsA(isA<LearnerApiError>())),
+    ]);
+    expect(calls, 1);
+    expect((await api.get('/v1/me'))['ok'], true);
+    expect(calls, 2);
+    client.close();
+  });
+
   test('multipart upload uses the same key, bytes and file media type after refresh', () async {
     var calls = 0;
     final client = MockClient((request) async {
@@ -285,7 +430,14 @@ void main() {
     final upload = Completer<http.Request>();
     final confirm = Completer<http.Request>();
     const candidates = [
-      {'character_id': 'first', 'hanzi': '你', 'rank': 1, 'confidence': .62},
+      {
+        'character_id': 'first',
+        'hanzi': '你',
+        'rank': 1,
+        'confidence': .62,
+        'pinyin': 'nǐ',
+        'vietnamese': 'bạn',
+      },
       {'character_id': 'second', 'hanzi': '们', 'rank': 2, 'confidence': .21},
       {'character_id': 'third', 'hanzi': '他', 'rank': 3, 'confidence': .09},
     ];
@@ -385,6 +537,9 @@ void main() {
       find.text('Gợi ý chưa chắc chắn. Kiểm tra chữ trước khi chọn.'),
       findsOneWidget,
     );
+    expect(find.text('bạn'), findsOneWidget);
+    expect(find.text('hậu tố chỉ số nhiều'), findsOneWidget);
+    expect(find.text('Nghĩa mẫu'), findsNWidgets(2));
     final options = ['你', '们', '他'].map(find.text).toList();
     for (final option in options) {
       expect(option, findsOneWidget);
@@ -416,6 +571,133 @@ void main() {
     expect(find.text('Đã xác nhận chữ.'), findsOneWidget);
     expect(options[1], findsOneWidget);
     expect(confirmButton, findsNothing);
+  });
+
+  testWidgets(
+    'a hand-drawn star shows a local warning without a prediction request',
+    (tester) async {
+      var requests = 0;
+      final client = MockClient((request) async {
+        requests++;
+        return reply({}, 500);
+      });
+      addTearDown(client.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: OnlineWriting(api: clientFor(client)),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Viết tay để tra chữ'));
+      await tester.pumpAndSettle();
+      final canvas = find.descendant(
+        of: find.byType(HandwritingPad),
+        matching: find.byType(RawGestureDetector),
+      );
+      final pad = tester.getRect(canvas);
+      Offset point(double x, double y) =>
+          pad.topLeft + Offset(pad.width * x, pad.height * y);
+      final gesture = await tester.startGesture(point(.5, .14));
+      for (final xy in [
+        (.73, .83),
+        (.16, .39),
+        (.84, .39),
+        (.27, .83),
+        (.5, .14),
+      ]) {
+        await gesture.moveTo(point(xy.$1, xy.$2));
+        await tester.pump();
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(requests, 0);
+      expect(find.text('Chữ gợi ý'), findsNothing);
+      expect(find.text('Hình này giống ngôi sao'), findsOneWidget);
+      expect(find.text('Nhận diện chữ'), findsNothing);
+      await tester.ensureVisible(find.text('Xóa và viết lại'));
+      await tester.tap(find.text('Xóa và viết lại'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hình này giống ngôi sao'), findsNothing);
+      expect(find.text('Nhận diện chữ'), findsOneWidget);
+    },
+  );
+  testWidgets('rejected doodle keeps canvas and offers recognition retry', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const message =
+        'Nét vẽ giống hình tròn hoặc ngôi sao. Hãy viết một chữ Hán rồi thử lại.';
+    var requests = 0;
+    final client = MockClient((request) async {
+      expect(request.url.path, '/v1/handwriting/predict');
+      requests++;
+      return reply({
+        'code': 'INVALID_CANVAS',
+        'message': message,
+        'retryable': false,
+      }, 422);
+    });
+    addTearDown(client.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: OnlineWriting(api: clientFor(client)),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Viết tay để tra chữ'));
+    await tester.pumpAndSettle();
+    final canvas = find.descendant(
+      of: find.byType(HandwritingPad),
+      matching: find.byType(RawGestureDetector),
+    );
+    final pad = tester.getRect(canvas);
+    Offset point(double x, double y) =>
+        pad.topLeft + Offset(pad.width * x, pad.height * y);
+    final gesture = await tester.startGesture(point(.5, .14));
+
+    for (final xy in [
+      (.72, .19),
+      (.81, .44),
+      (.66, .71),
+      (.48, .8),
+      (.26, .65),
+      (.18, .37),
+      (.5, .14),
+    ]) {
+      await gesture.moveTo(point(xy.$1, xy.$2));
+      await tester.pump();
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final recognize = find.widgetWithText(FilledButton, 'Nhận diện chữ');
+    await tester.ensureVisible(recognize);
+    await tester.tap(recognize);
+    for (var frame = 0; frame < 250 && requests == 0; frame++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+    expect(find.text(message), findsOneWidget);
+    expect(find.text('Chữ gợi ý'), findsNothing);
+    expect(find.byType(HandwritingPad), findsOneWidget);
+    final retry = find.widgetWithText(FilledButton, 'Thử lại · Nhận diện chữ');
+    expect(tester.widget<FilledButton>(retry).onPressed, isNotNull);
+    await tester.ensureVisible(find.text('Xóa bảng'));
+    await tester.tap(find.text('Xóa bảng'));
+    await tester.pumpAndSettle();
+    expect(find.text(message), findsNothing);
+    expect(tester.widget<FilledButton>(recognize).onPressed, isNull);
   });
 
   testWidgets('writing menu links to the existing photo recognition flow', (

@@ -282,7 +282,7 @@ void main() {
         await activate('Luyện flashcard');
         expect(find.text('Từ 1/2'), findsOneWidget);
         expect(find.text('安排'), findsOneWidget);
-        await activate('Lật thẻ');
+        await activate('安排');
         expect(find.text('ānpái'), findsOneWidget);
         expect(find.text('sắp xếp'), findsOneWidget);
         await tester.pageBack();

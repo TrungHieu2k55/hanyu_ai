@@ -176,6 +176,12 @@ void main() {
       );
       expect(score.score, 5);
       expect(score.draft, isNull);
+      expect(score.assessment, hasLength(5));
+      expect(score.assessment.every((item) => item.isCorrect), isTrue);
+      expect(
+        (await repository.lesson(item.id)).progress.assessment,
+        hasLength(5),
+      );
       expect(replay.version, score.version);
       expect((await repository.catalog()).resume, family.id);
       expect((await repository.lesson(family.id)).progress.score, isNull);
@@ -270,6 +276,8 @@ void main() {
     final catalog = await repo.catalog();
     expect(catalog.resume, 'six');
     expect(catalog.pendingLessonIds, ['six', 'four']);
+    expect(prefs.bulkReads, 1);
+    expect(prefs.singleReads, 0);
     expect(catalog.resumeForLevel(4)?.id, 'four');
     expect(catalog.resumeForLevel(6)?.id, 'six');
     final other = OnlinePathRepository(api, owner: 'b', preferences: prefs);
@@ -404,8 +412,25 @@ void main() {
 
 class _PathPrefs extends Fake implements SharedPreferencesAsync {
   final values = <String, String>{};
+  final _readCounts = {'single': 0, 'bulk': 0};
+  int get singleReads => _readCounts['single']!;
+  int get bulkReads => _readCounts['bulk']!;
   @override
-  Future<String?> getString(String key) async => values[key];
+  Future<String?> getString(String key) async {
+    _readCounts['single'] = singleReads + 1;
+    return values[key];
+  }
+
+  @override
+  Future<Map<String, Object?>> getAll({Set<String>? allowList}) async {
+    _readCounts['bulk'] = bulkReads + 1;
+    return {
+      for (final entry in values.entries)
+        if (allowList == null || allowList.contains(entry.key))
+          entry.key: entry.value,
+    };
+  }
+
   @override
   Future<void> setString(String key, String value) async {
     values[key] = value;

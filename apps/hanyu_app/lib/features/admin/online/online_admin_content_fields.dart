@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/learner_api.dart';
-import '../../../shared/online/online_navigation.dart';
+import '../../../shared/online/online_widgets.dart';
 
 const _sentenceFields = [
   ('hanzi', 'Hán tự', 500),
@@ -41,8 +41,9 @@ class AdminTextField extends StatelessWidget {
       decoration: InputDecoration(labelText: label, helperText: helperText),
       validator: (value) {
         final text = value?.trim() ?? '';
-        if (requiredValue && text.isEmpty)
-          return 'Cần nhập ' + label.toLowerCase() + '.';
+        if (requiredValue && text.isEmpty) {
+          return 'Cần nhập ${label.toLowerCase()}.';
+        }
         if (text.length > limit) return 'Vượt quá độ dài cho phép.';
         return validate?.call(text);
       },
@@ -76,7 +77,7 @@ class AdminHskField extends StatelessWidget {
       dropdownMenuEntries: [
         if (optional) const DropdownMenuEntry(value: 0, label: 'Chưa phân cấp'),
         for (var level = 1; level <= 6; level++)
-          DropdownMenuEntry(value: level, label: 'HSK ' + level.toString()),
+          DropdownMenuEntry(value: level, label: 'HSK $level'),
       ],
     ),
   );
@@ -88,8 +89,12 @@ class AdminContentFields extends StatelessWidget {
     required this.kind,
     required this.content,
     required this.onChanged,
+    this.api,
+    this.entryId,
   });
 
+  final LearnerApi? api;
+  final String? entryId;
   final String kind;
   final Json content;
   final ValueChanged<Json> onChanged;
@@ -132,26 +137,52 @@ class AdminContentFields extends StatelessWidget {
             onChanged: (value) =>
                 _set('part_of_speech', value.trim().isEmpty ? null : value),
           ),
+          _WordStudyDetails(
+            api: api,
+            entryId: entryId,
+            level: content['hsk_level'] as int? ?? 1,
+            details: content['study_details'] as Json? ?? {},
+            onChanged: (value) => _set('study_details', value),
+          ),
           for (final (index, example) in examples.indexed)
             Card(
               key: ValueKey(
-                'example:' +
-                    index.toString() +
-                    ':' +
-                    examples.length.toString(),
+                'example:$index:${examples.length}',
               ),
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('Ví dụ ' + (index + 1).toString()),
+                    Text('Ví dụ ${index + 1}'),
                     const SizedBox(height: 8),
                     ..._fields(example, _sentenceFields, (value) {
                       final updated = [...examples];
                       updated[index] = value;
                       _set('examples', updated);
                     }),
+                    AdminTextField(
+                      label: 'Tách cụm từ để ghép câu',
+                      requiredValue: false,
+                      helperText: 'Ví dụ: 我 / 安排 / 了 / 会议 / 。',
+                      value: (example['tokens'] as List? ?? []).join(' / '),
+                      onChanged: (value) {
+                        final tokens = value
+                            .split('/')
+                            .map((item) => item.trim())
+                            .where((item) => item.isNotEmpty)
+                            .toList();
+                        final updated = [...examples];
+                        final next = {...example};
+                        if (tokens.isEmpty) {
+                          next.remove('tokens');
+                        } else {
+                          next['tokens'] = tokens;
+                        }
+                        updated[index] = next;
+                        _set('examples', updated);
+                      },
+                    ),
                     TextButton(
                       onPressed: () =>
                           _set('examples', [...examples]..removeAt(index)),
@@ -247,7 +278,7 @@ class _ReferenceTurns extends StatelessWidget {
   Widget build(BuildContext context) => ExpansionTile(
     maintainState: true,
     title: const Text('Câu gợi ý theo lượt'),
-    subtitle: Text(turns.length.toString() + ' lượt có câu gợi ý'),
+    subtitle: Text('${turns.length} lượt có câu gợi ý'),
     children: [
       for (final index in List.generate(8, (index) => (index + 1).toString()))
         if (turns[index] case final Json turn)
@@ -256,9 +287,9 @@ class _ReferenceTurns extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Lượt ' + index),
+                Text('Lượt $index'),
                 AdminTextField(
-                  key: ValueKey('prompt-' + index),
+                  key: ValueKey('prompt-$index'),
                   label: 'Gợi ý bằng tiếng Việt',
                   limit: 300,
                   value: turn['prompt_vi'] as String,
@@ -268,7 +299,7 @@ class _ReferenceTurns extends StatelessWidget {
                   }),
                 ),
                 AdminTextField(
-                  key: ValueKey('answers-' + index),
+                  key: ValueKey('answers-$index'),
                   label: 'Câu Hán tự chấp nhận, mỗi câu một dòng',
                   limit: 4000,
                   lines: 2,
@@ -303,7 +334,7 @@ class _ReferenceTurns extends StatelessWidget {
                 ...turns,
                 index: {'prompt_vi': '', 'accepted': <String>[]},
               }),
-              child: Text('Thêm gợi ý lượt ' + index),
+              child: Text('Thêm gợi ý lượt $index'),
             ),
           ),
     ],
@@ -314,4 +345,158 @@ class _ReferenceTurns extends StatelessWidget {
       .map((line) => line.trim())
       .where((line) => line.isNotEmpty)
       .toList();
+}
+
+class _WordStudyDetails extends StatefulWidget {
+  const _WordStudyDetails({
+    required this.api,
+    required this.entryId,
+    required this.level,
+    required this.details,
+    required this.onChanged,
+  });
+  final LearnerApi? api;
+  final String? entryId;
+  final int level;
+  final Json details;
+  final ValueChanged<Json> onChanged;
+  @override
+  State<_WordStudyDetails> createState() => _WordStudyDetailsState();
+}
+
+class _WordStudyDetailsState extends State<_WordStudyDetails> {
+  final search = TextEditingController();
+  late int level = widget.level;
+  String relation = 'confusable';
+  final names = <String, String>{};
+  Future<Json>? results;
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  void _search() => setState(() {
+    results = widget.api!.get(
+      '/v1/admin/path-words',
+      query: {'hsk_level': '$level', 'q': search.text.trim(), 'limit': '30'},
+    );
+  });
+  @override
+  Widget build(BuildContext context) {
+    final details = widget.details;
+    final related = (details['related'] as List? ?? const []).cast<Json>();
+    return ExpansionTile(
+      title: const Text('Cấu tạo và từ liên quan'),
+      children: [
+        for (final (field, label, limit) in [
+          ('topic', 'Chủ đề', 100),
+          ('radical', 'Bộ thủ', 100),
+          ('structure', 'Cấu tạo', 300),
+        ])
+          AdminTextField(
+            label: label,
+            value: details[field] as String? ?? '',
+            limit: limit,
+            requiredValue: false,
+            onChanged: (value) => widget.onChanged({...details, field: value}),
+          ),
+        for (final (index, row) in related.indexed)
+          ListTile(
+            title: Text(switch (row['kind']) {
+              'synonym' => 'Đồng nghĩa',
+              'antonym' => 'Trái nghĩa',
+              _ => 'Dễ nhầm',
+            }),
+            subtitle: Text(
+              names[row['entry_id']] ?? row['entry_id'].toString(),
+            ),
+            trailing: IconButton(
+              tooltip: 'Bỏ liên kết',
+              icon: const Icon(Icons.close),
+              onPressed: () => widget.onChanged({
+                ...details,
+                'related': [...related]..removeAt(index),
+              }),
+            ),
+          ),
+        if (widget.api != null && related.length < 10) ...[
+          DropdownButtonFormField<String>(
+            initialValue: relation,
+            decoration: const InputDecoration(labelText: 'Loại liên kết'),
+            items: const [
+              DropdownMenuItem(value: 'confusable', child: Text('Dễ nhầm')),
+              DropdownMenuItem(value: 'synonym', child: Text('Đồng nghĩa')),
+              DropdownMenuItem(value: 'antonym', child: Text('Trái nghĩa')),
+            ],
+            onChanged: (value) => setState(() => relation = value!),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<int>(
+            initialValue: level,
+            decoration: const InputDecoration(
+              labelText: 'Cấp HSK của từ liên quan',
+            ),
+            items: [
+              for (var i = 1; i <= 6; i++)
+                DropdownMenuItem(value: i, child: Text('HSK $i')),
+            ],
+            onChanged: (value) => setState(() {
+              level = value!;
+              results = null;
+            }),
+          ),
+          TextField(
+            controller: search,
+            decoration: const InputDecoration(labelText: 'Tìm từ đã công bố'),
+            onChanged: (_) {
+              if (results != null) setState(() => results = null);
+            },
+            onSubmitted: (_) => _search(),
+          ),
+          TextButton(onPressed: _search, child: const Text('Tìm từ liên quan')),
+          if (results != null)
+            OnlineData(
+              future: results!,
+              retry: _search,
+              content: (result) => Column(
+                children: [
+                  for (final word in jsonRows(result))
+                    ListTile(
+                      title: Text(word['hanzi'] as String),
+                      subtitle: Text(word['vietnamese'] as String),
+                      trailing: IconButton(
+                        tooltip: 'Thêm liên kết',
+                        icon: const Icon(Icons.add_circle_outline),
+                        onPressed:
+                            word['entry_id'] == widget.entryId ||
+                                related.any(
+                                  (item) =>
+                                      item['entry_id'] == word['entry_id'] &&
+                                      item['kind'] == relation,
+                                )
+                            ? null
+                            : () {
+                                names[word['entry_id'] as String] =
+                                    "${word['hanzi']} · ${word['vietnamese']}";
+                                widget.onChanged({
+                                  ...details,
+                                  'related': [
+                                    ...related,
+                                    {
+                                      'kind': relation,
+                                      'entry_id': word['entry_id'],
+                                    },
+                                  ],
+                                });
+                              },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ],
+    );
+  }
 }

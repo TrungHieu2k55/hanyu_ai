@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+<rect x="0" y="0" width="390" height="844" rx="0" fill="#17262E"/>
+<text x="24" y="25" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="12" font-weight="600" fill="#E9F5F4" text-anchor="start">9:41</text>
+<text x="365" y="25" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="12" font-weight="600" fill="#E9F5F4" text-anchor="end">•••  ▰</text>
+<text x="20" y="65" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="28" font-weight="500" fill="#E9F5F4" text-anchor="start">‹</text>
+<text x="54" y="64" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="21" font-weight="700" fill="#E9F5F4" text-anchor="start">Luyện phát âm</text>
+<text x="20" y="99" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#B4CBD0" text-anchor="start">Nghe, nói lại và kiểm tra chữ nhận được</text>
+<text x="20" y="125" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="600" fill="#B4CBD0" text-anchor="start">Luyện 1/5</text>
+<rect x="20" y="139" width="350" height="6" rx="3" fill="#405861"/>
+<rect x="20" y="139" width="70.0" height="6" rx="3" fill="#85E3DF"/>
+<rect x="20" y="167" width="350" height="262" rx="18" fill="#21353D" stroke="#405861"/>
+<text x="195" y="248" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="60" font-weight="700" fill="#E9F5F4" text-anchor="middle">安排</text>
+<text x="195" y="290" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="23" font-weight="500" fill="#85E3DF" text-anchor="middle">ānpái</text>
+<text x="195" y="326" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="17" font-weight="500" fill="#E9F5F4" text-anchor="middle">sắp xếp</text>
+<rect x="85" y="354" width="220" height="48" rx="12" fill="#21353D" stroke="#405861"/>
+<text x="195.0" y="384" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#85E3DF" text-anchor="middle">♪  Nghe mẫu</text>
+<rect x="20" y="449" width="350" height="164" rx="18" fill="#24484B"/>
+<text x="34" y="480" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="18" font-weight="700" fill="#E9F5F4" text-anchor="start">Nhận được: 安排</text>
+<text x="34" y="510" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="500" fill="#85E3DF" text-anchor="start">Khớp văn bản với từ mẫu</text>
+<text x="34" y="537" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="400" fill="#B4CBD0" text-anchor="start">Có thể nghe lại bản ghi và nói lại.</text>
+<text x="34" y="583" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#85E3DF" text-anchor="start">♪  Nghe bản ghi</text>
+<rect x="0" y="724" width="390" height="120" rx="0" fill="#21353D"/>
+<path d="M 0 724 L 390 724" stroke="#405861" fill="none"/>
+<rect x="20" y="737" width="350" height="48" rx="12" fill="#21353D" stroke="#405861"/>
+<text x="195.0" y="767" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#85E3DF" text-anchor="middle">Tiếp tục</text>
+<rect x="20" y="790" width="350" height="48" rx="12" fill="#006F79"/>
+<text x="195.0" y="820" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#FFFFFF" text-anchor="middle">Thử nói lại</text>
+</svg>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="779" viewBox="0 0 390 844">
+<rect x="0" y="0" width="390" height="844" rx="0" fill="#F5F8F9"/>
+<text x="24" y="25" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="12" font-weight="600" fill="#163D46" text-anchor="start">9:41</text>
+<text x="365" y="25" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="12" font-weight="600" fill="#163D46" text-anchor="end">•••  ▰</text>
+<text x="20" y="65" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="28" font-weight="500" fill="#163D46" text-anchor="start">‹</text>
+<text x="54" y="64" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="21" font-weight="700" fill="#163D46" text-anchor="start">Trợ giảng AI</text>
+<text x="20" y="99" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#516B73" text-anchor="start">HSK 4 · Giải thích từ trong ngữ cảnh</text>
+<rect x="20" y="126" width="350" height="48" rx="12" fill="#E2F3F0"/>
+<text x="35" y="157" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="16" font-weight="600" fill="#163D46" text-anchor="start">So sánh 安排 và 计划</text>
+<text x="20" y="211" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="18" font-weight="700" fill="#163D46" text-anchor="start">AI giải thích</text>
+<rect x="20" y="228" width="350" height="168" rx="15" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="35" y="257" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="21" font-weight="700" fill="#163D46" text-anchor="start">安排 · ānpái</text>
+<text x="35" y="286" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="400" fill="#163D46" text-anchor="start">Sắp xếp một việc cụ thể.</text>
+<text x="35" y="319" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="20" font-weight="600" fill="#163D46" text-anchor="start">我安排了会议。</text>
+<text x="35" y="347" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#516B73" text-anchor="start">Tôi đã sắp xếp cuộc họp.</text>
+<rect x="20" y="411" width="350" height="168" rx="15" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="35" y="440" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="21" font-weight="700" fill="#163D46" text-anchor="start">计划 · jìhuà</text>
+<text x="35" y="469" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">Kế hoạch hoặc dự định làm việc gì.</text>
+<text x="35" y="502" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="20" font-weight="600" fill="#163D46" text-anchor="start">我计划明天学习。</text>
+<text x="35" y="529" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#516B73" text-anchor="start">Tôi dự định học vào ngày mai.</text>
+<text x="20" y="614" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="400" fill="#516B73" text-anchor="start">Nội dung AI · cần đối chiếu khi học.</text>
+<rect x="0" y="724" width="390" height="120" rx="0" fill="#FFFFFF"/>
+<path d="M 0 724 L 390 724" stroke="#D8E3E7" fill="none"/>
+<rect x="20" y="737" width="350" height="48" rx="12" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="195.0" y="767" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#006F79" text-anchor="middle">Đặt câu để AI góp ý</text>
+<rect x="20" y="790" width="350" height="48" rx="12" fill="#006F79"/>
+<text x="195.0" y="820" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#FFFFFF" text-anchor="middle">Luyện phân biệt hai từ</text>
+</svg>

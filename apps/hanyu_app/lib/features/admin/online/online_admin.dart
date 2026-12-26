@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:csv/csv.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
@@ -19,6 +20,12 @@ import 'admin_illustration_field.dart';
 import 'online_admin_audio_upload.dart';
 import 'online_admin_content_fields.dart';
 import 'online_admin_exam_fields.dart';
+import 'online_admin_path_lessons.dart';
+import 'online_admin_packages.dart';
+import '../../../core/files/local_file_transfer_platform.dart' show handoffFile;
+import '../../../core/files/local_file_handoff.dart';
+
+part 'online_admin_import.dart';
 
 class OnlineAdminPage extends StatelessWidget {
   const OnlineAdminPage({super.key, required this.api, this.signOut});
@@ -155,10 +162,10 @@ class _OnlineAdminState extends State<OnlineAdmin> {
         ),
       ),
       _AdminSection(
-        'Nhập từ vựng bằng CSV',
+        'Nhập từ vựng CSV / Excel',
         'Nhập nhiều mục từ trong một đợt.',
         Icons.upload_file_outlined,
-        _Import(api: api),
+        OnlineAdminImport(api: api),
       ),
       _AdminSection(
         'Tải audio học liệu',
@@ -171,6 +178,18 @@ class _OnlineAdminState extends State<OnlineAdmin> {
         'Xem và xử lý báo lỗi từ người học.',
         Icons.flag_outlined,
         _ReportList(api: api, initialStatus: initialStatus),
+      ),
+      _AdminSection(
+        'Bài học HSK',
+        'Chọn từ đã công bố, sắp xếp bài học và quản lý phiên bản.',
+        Icons.menu_book_outlined,
+        OnlineAdminPathLessons(api: api),
+      ),
+      _AdminSection(
+        'Nhập gói học liệu',
+        'Nhập từ, đề thi và kịch bản theo gói, kiểm tra trước khi tạo bản nháp.',
+        Icons.inventory_2_outlined,
+        OnlineAdminPackages(api: api),
       ),
     ];
     final current = sections[selected];
@@ -577,7 +596,7 @@ class _AdminPagesState extends State<_AdminPages> {
     do {
       final result = await widget.questionApi!.get(
         '/v1/admin/tests',
-        query: {if (after != null) 'cursor': after},
+        query: {'cursor': ?after},
       );
       all.addAll(jsonRows(result));
       after = result['next_cursor'] as String?;
@@ -659,7 +678,7 @@ class _AdminPagesState extends State<_AdminPages> {
                 for (var level = 1; level <= 6; level++)
                   DropdownMenuEntry(
                     value: level.toString(),
-                    label: 'HSK ' + level.toString(),
+                    label: 'HSK $level',
                   ),
               ],
             ),
@@ -704,7 +723,7 @@ class _AdminPagesState extends State<_AdminPages> {
           if (hsk.isNotEmpty) 'hsk_level': hsk,
           if (questionKind.isNotEmpty) 'kind': questionKind,
           if (testId.isNotEmpty) 'test_id': testId,
-          if (cursors.last case final cursor?) 'cursor': cursor,
+          'cursor': ?cursors.last,
         }),
         (data, reload) {
           final next = data['next_cursor'] as String?;
@@ -847,7 +866,7 @@ class _ContentList extends StatelessWidget {
     VoidCallback reload, {
     Json? initialDraft,
   }) async {
-    final detailPath = '$path/' + (row[idField] as String);
+    final detailPath = '$path/${row[idField] as String}';
     await openOnlinePage(
       context,
       _itemTitle(row),
@@ -1062,10 +1081,10 @@ class _CatalogRow extends StatelessWidget {
         if (content['pinyin_display'] case final String pinyin) pinyin,
         if (content['vietnamese'] case final String meaning) meaning,
       ],
-      if (!desktop && level != null) 'HSK ' + level.toString(),
+      if (!desktop && level != null) 'HSK $level',
       if (collection == 'tests')
         if (content['questions'] case final List questions)
-          questions.length.toString() + ' câu hỏi',
+          '${questions.length} câu hỏi',
       if (collection == 'scenarios')
         if (content['goal'] case final String goal) goal,
     ].join(' · ');
@@ -1137,7 +1156,7 @@ class _CatalogRow extends StatelessWidget {
             SizedBox(
               width: _catalogLevelWidth,
               child: Text(
-                level == null ? '—' : 'HSK ' + level.toString(),
+                level == null ? '—' : 'HSK $level',
                 style: theme.textTheme.bodySmall,
               ),
             ),
@@ -1320,7 +1339,7 @@ class _VersionLabels extends StatelessWidget {
         ? 'archived'
         : latest['status'];
     String withVersion(String label, Object? number) =>
-        number == null ? label : label + ' · v' + number.toString();
+        number == null ? label : '$label · v$number';
     return Wrap(
       spacing: 6,
       runSpacing: 5,
@@ -1334,7 +1353,7 @@ class _VersionLabels extends StatelessWidget {
           status: latestStatus,
           label: withVersion(
             editor && twoVersions
-                ? 'Đang biên tập: ' + _adminStatus(latestStatus)
+                ? 'Đang biên tập: ${_adminStatus(latestStatus)}'
                 : twoVersions && latestStatus == 'draft'
                 ? 'Bản nháp mới'
                 : _adminStatus(latestStatus),
@@ -1411,7 +1430,7 @@ String _itemTitle(Json row) =>
     (row['hanzi'] ??
             row['title'] ??
             row['scenario_id'] ??
-            'HSK ' + row['hsk_level'].toString())
+            'HSK ${row['hsk_level']}')
         as String;
 
 (String, int?)? _batchRevision(Json row, String target) {
@@ -1454,12 +1473,12 @@ class _BatchDialogState extends State<_BatchDialog> {
         if (_batchRevision(row, target) case (final id, final version))
           if (selected.contains(id))
             _itemTitle(row) +
-                (version == null ? '' : ' · v' + version.toString()),
+                (version == null ? '' : ' · v$version'),
     ];
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(label + ' ' + names.length.toString() + ' mục?'),
+        title: Text('$label ${names.length} mục?'),
         scrollable: true,
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1490,11 +1509,7 @@ class _BatchDialogState extends State<_BatchDialog> {
     for (final id in selected) {
       try {
         await widget.api.write(
-          '/v1/admin/content/' +
-              widget.kind +
-              '/revisions/' +
-              id +
-              '/transitions',
+          '/v1/admin/content/${widget.kind}/revisions/$id/transitions',
           keys.putIfAbsent(id, () => const Uuid().v4()),
           {
             'target_status': target,
@@ -1554,7 +1569,7 @@ class _BatchDialogState extends State<_BatchDialog> {
                   subtitle: Text(
                     [
                       if (entry.value.$2 case final int version)
-                        'v' + version.toString(),
+                        'v$version',
                       if (results[entry.key] case final String result) result,
                     ].join(' · '),
                   ),
@@ -1769,14 +1784,15 @@ class _RevisionFormState extends State<_RevisionForm> {
                           data: data,
                           canReuse: !archived,
                         );
-                        if (!mounted || historical == null) return;
+                        if (!context.mounted || historical == null) return;
                         if (editor.text != original &&
                             !await confirmOnline(
                               context,
                               'Thay bản soạn chưa lưu?',
                               'Nội dung phiên bản đã chọn sẽ thay phần đang nhập.',
-                            ))
+                            )) {
                           return;
+                        }
                         if (!mounted) return;
                         _edit(historical);
                       },
@@ -1867,6 +1883,8 @@ class _RevisionFormState extends State<_RevisionForm> {
                       AdminContentFields(
                         key: ValueKey((create, latest?['id'])),
                         kind: widget.kind,
+                        api: widget.api,
+                        entryId: data['entry_id'] as String?,
                         content: content,
                         onChanged: updateContent,
                       ),
@@ -1886,6 +1904,84 @@ class _RevisionFormState extends State<_RevisionForm> {
               ),
             ),
           ),
+          if (!archived &&
+              !create &&
+              widget.kind == 'vocabulary' &&
+              data['published_revision_id'] != null &&
+              data['entry_id'] is String) ...[
+            const SizedBox(height: 12),
+            OnlineAction(
+              label: 'AI gợi ý câu ví dụ',
+              intent: 'admin-coach:${data['entry_id']}:${latest?['id']}',
+              secondary: true,
+              submit: (key) async {
+                final content = jsonDecode(editor.text) as Json;
+                final response = await widget.api.write(
+                  '/v1/admin/vocabulary-coach',
+                  key,
+                  {
+                    'mode': 'example',
+                    'entry_ids': [data['entry_id']],
+                    'hsk_level': content['hsk_level'] ?? 1,
+                  },
+                );
+                if (!context.mounted) return;
+                final suggestions = jsonRows(
+                  response['output'] as Json,
+                  'examples',
+                );
+                final accepted = await showDialog<bool>(
+                  context: context,
+                  builder: (dialog) => AlertDialog(
+                    scrollable: true,
+                    title: const Text('Ví dụ AI tạo · cần kiểm duyệt'),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final item in suggestions)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              "${item['hanzi']}\n${item['pinyin']}\n${item['vietnamese']}",
+                            ),
+                          ),
+                      ],
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialog, false),
+                        child: const Text('Bỏ qua'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(dialog, true),
+                        child: const Text('Thêm vào bản nháp'),
+                      ),
+                    ],
+                  ),
+                );
+                if (!mounted || accepted != true) return;
+                final current = jsonDecode(editor.text) as Json;
+                _edit({
+                  ...current,
+                  'examples': [
+                    ...jsonRows(current, 'examples'),
+                    ...suggestions.map(
+                      (example) => {
+                        ...example,
+                        'provenance': {
+                          'kind': 'ai',
+                          'provider': response['provider'],
+                          'model': response['model'],
+                          'request_key': key,
+                        },
+                      },
+                    ),
+                  ].take(5).toList(),
+                });
+              },
+            ),
+          ],
           if (revisionConflict) ...[
             Semantics(
               liveRegion: true,
@@ -1958,15 +2054,16 @@ class _RevisionFormState extends State<_RevisionForm> {
             const SizedBox(height: 12),
             OnlineAction(
               label: 'Thu hồi bản đang công bố',
-              intent: 'withdraw:' + publishedId,
+              intent: 'withdraw:$publishedId',
               enabled: !savingRevision && editor.text == original,
               submit: (key) async {
                 if (!await confirmOnline(
                   context,
                   'Thu hồi bản đang công bố?',
                   'Người học sẽ không thấy học liệu này trong danh mục. Bản nháp vẫn được giữ.',
-                ))
+                )) {
                   return;
+                }
                 if (!mounted) return;
                 await _withdrawCatalogRevision(
                   widget.api,
@@ -1974,7 +2071,7 @@ class _RevisionFormState extends State<_RevisionForm> {
                   publishedId,
                   key,
                 );
-                if (mounted)
+                if (mounted) {
                   setState(() {
                     data = {
                       ...data,
@@ -1983,6 +2080,7 @@ class _RevisionFormState extends State<_RevisionForm> {
                     };
                     notice = 'Đã thu hồi bản đang công bố.';
                   });
+                }
               },
             ),
           ],
@@ -1999,8 +2097,9 @@ class _RevisionFormState extends State<_RevisionForm> {
                   context,
                   archived ? 'Khôi phục học liệu?' : 'Lưu trữ học liệu?',
                   'Lịch sử học và các phiên bản vẫn được giữ.',
-                ))
+                )) {
                   return;
+                }
                 if (!mounted) return;
                 final result = await _setCatalogArchived(
                   widget.api,
@@ -2009,13 +2108,14 @@ class _RevisionFormState extends State<_RevisionForm> {
                   !archived,
                   key,
                 );
-                if (mounted)
+                if (mounted) {
                   setState(() {
                     data = {...data, 'archived': result['archived']};
                     notice = archived
                         ? 'Đã khôi phục học liệu.'
                         : 'Đã lưu trữ học liệu.';
                   });
+                }
               },
             ),
           ],
@@ -2162,7 +2262,7 @@ class _RevisionHistoryState extends State<_RevisionHistory> {
   final before = <int?>[null];
   String? current;
   String get path =>
-      '/v1/admin/catalog/' + widget.kind + '/' + widget.id + '/revisions';
+      '/v1/admin/catalog/${widget.kind}/${widget.id}/revisions';
 
   @override
   Widget build(BuildContext context) {
@@ -2191,7 +2291,7 @@ class _RevisionHistoryState extends State<_RevisionHistory> {
                       const Text('Không có phiên bản trong trang này.'),
                     for (final row in jsonRows(data))
                       ListTile(
-                        title: Text('Phiên bản ' + row['revision'].toString()),
+                        title: Text('Phiên bản ${row['revision']}'),
                         subtitle: Text(
                           [
                             if (row['id'] == widget.liveId) 'Đang công bố',
@@ -2229,7 +2329,7 @@ class _RevisionHistoryState extends State<_RevisionHistory> {
               )
             : OnlineResource(
                 key: ValueKey(selected),
-                () => widget.api.get(path + '/' + selected),
+                () => widget.api.get('$path/$selected'),
                 (data, _) {
                   final content = data['content'] as Json;
                   final version = data['revision'] as Json;
@@ -2238,10 +2338,7 @@ class _RevisionHistoryState extends State<_RevisionHistory> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Phiên bản ' +
-                            version['revision'].toString() +
-                            ' · ' +
-                            _adminStatus(version['status']),
+                        'Phiên bản ${version['revision']} · ${_adminStatus(version['status'])}',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 14),
@@ -2341,7 +2438,7 @@ class _HistoryContent extends StatelessWidget {
           _HistoryValue(label: 'Câu mở đầu', value: _readSentence(opening)),
         for (final (index, example) in examples.indexed)
           _HistoryValue(
-            label: 'Ví dụ ' + (index + 1).toString(),
+            label: 'Ví dụ ${index + 1}',
             value: _readSentence(example),
           ),
         if (content['vocabulary_entry_ids'] case final List items)
@@ -2352,7 +2449,7 @@ class _HistoryContent extends StatelessWidget {
         if (refs != null)
           for (final entry in refs.entries)
             _HistoryValue(
-              label: 'Gợi ý lượt ' + entry.key,
+              label: 'Gợi ý lượt ${entry.key}',
               value: [
                 (entry.value as Json)['prompt_vi'],
                 ...((entry.value as Json)['accepted'] as List),
@@ -2361,16 +2458,13 @@ class _HistoryContent extends StatelessWidget {
         for (final question in questions)
           ExpansionTile(
             title: Text(
-              'Câu ' +
-                  question['position'].toString() +
-                  '. ' +
-                  (question['prompt'] as String),
+              'Câu ${question['position']}. ${question['prompt'] as String}',
             ),
             children: [
               for (final (index, option)
                   in (question['options'] as List).indexed)
                 ListTile(
-                  title: Text('ABCD'[index] + '. ' + (option as String)),
+                  title: Text('${'ABCD'[index]}. ${option as String}'),
                   trailing: index == question['correct_index']
                       ? const Icon(
                           Icons.check_rounded,
@@ -2449,19 +2543,17 @@ class _AdminQuestionPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => OnlineResource(
-    () => api.get('/v1/admin/questions/' + questionId),
+    () => api.get('/v1/admin/questions/$questionId'),
     (detail, _) {
       final question = detail['content'] as Json;
-      final testPath = '/v1/admin/tests/' + (detail['test_id'] as String);
+      final testPath = '/v1/admin/tests/${detail['test_id'] as String}';
       final audio = question['audio_media_id'] as String?;
       final answers = question['options'] as List;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Câu ' +
-                question['position'].toString() +
-                (question['kind'] == 'listening' ? ' · Nghe' : ' · Đọc'),
+            'Câu ${question['position']}${question['kind'] == 'listening' ? ' · Nghe' : ' · Đọc'}',
             style: Theme.of(context).textTheme.labelLarge,
           ),
           const SizedBox(height: 8),
@@ -2515,14 +2607,11 @@ class _AdminQuestionPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Câu gốc · ' +
-                        question['position'].toString() +
-                        '. ' +
-                        (question['prompt'] as String),
+                    'Câu gốc · ${question['position']}. ${question['prompt'] as String}',
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                   for (final (index, answer) in answers.indexed)
-                    Text('ABCD'[index] + '. ' + (answer as String)),
+                    Text('${'ABCD'[index]}. ${answer as String}'),
                   if (question['kind'] == 'listening' && audio != null)
                     Align(
                       alignment: AlignmentDirectional.centerStart,
@@ -2609,18 +2698,12 @@ class _ResolutionState extends State<_Resolution> {
             'Mở học liệu được báo',
             OnlineResource(
               () => widget.api.get(
-                '/v1/admin/' +
-                    target['kind'].toString() +
-                    '/' +
-                    target['id'].toString(),
+                '/v1/admin/${target['kind']}/${target['id']}',
               ),
               (data, _) => _RevisionForm(
                 api: widget.api,
                 path:
-                    '/v1/admin/' +
-                    target['kind'].toString() +
-                    '/' +
-                    target['id'].toString(),
+                    '/v1/admin/${target['kind']}/${target['id']}',
                 kind: target['kind'] as String,
                 data: data,
               ),
@@ -2656,271 +2739,6 @@ class _ResolutionState extends State<_Resolution> {
               }, method: 'PATCH');
               widget.reload();
             },
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-const importFields = [
-  'hanzi',
-  'reading_key',
-  'sense_id',
-  'pinyin_display',
-  'vietnamese',
-  'hsk_level',
-  'source_name',
-  'source_external_id',
-  'source_version',
-  'license',
-];
-
-class _Import extends StatefulWidget {
-  const _Import({required this.api});
-  final LearnerApi api;
-  @override
-  State<_Import> createState() => _ImportState();
-}
-
-class _ImportState extends State<_Import> {
-  XFile? file;
-  int selection = 0;
-  String? mediaId;
-  Json? batch;
-  String? problem;
-  final mapping = <String, String>{};
-
-  Map<String, String>? savedMapping;
-  bool get mappingMatches =>
-      savedMapping != null &&
-      savedMapping!.length == mapping.length &&
-      savedMapping!.entries.every((entry) => mapping[entry.key] == entry.value);
-  List<String> header = [];
-  String get path => '/v1/admin/imports/${batch!['id']}';
-
-  Future<void> pick() async {
-    try {
-      final selected = await openFile(
-        acceptedTypeGroups: const [
-          XTypeGroup(
-            label: 'CSV',
-            extensions: ['csv'],
-            mimeTypes: ['text/csv'],
-          ),
-        ],
-      );
-      if (selected == null || !mounted) return;
-      if (await selected.length() > 5 * 1024 * 1024) {
-        throw const FormatException();
-      }
-      final rows =
-          const CsvToListConverter(
-            shouldParseNumbers: false,
-            allowInvalid: false,
-          ).convert(
-            utf8
-                .decode(await selected.readAsBytes())
-                .replaceFirst('\uFEFF', ''),
-          );
-      final columns = rows.first.map((item) => item.toString().trim()).toList();
-      if (columns.any((value) => value.isEmpty) ||
-          columns.toSet().length != columns.length) {
-        throw const FormatException();
-      }
-      if (mounted) {
-        setState(() {
-          selection++;
-          file = selected;
-          header = columns;
-          mediaId = null;
-          batch = null;
-          savedMapping = null;
-          problem = null;
-          mapping
-            ..clear()
-            ..addEntries(
-              columns
-                  .where(importFields.contains)
-                  .map((value) => MapEntry(value, value)),
-            );
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => problem =
-              'Chọn CSV UTF-8 dưới 5 MiB, có hàng đầu đề cột duy nhất.',
-        );
-      }
-    }
-  }
-
-  void show(Json data) {
-    if (mounted) setState(() => batch = data);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final picked = file;
-    final current = batch;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        OutlinedButton(onPressed: pick, child: const Text('Chọn CSV')),
-        if (problem != null) Text(problem!),
-        if (picked != null) Text(picked.name),
-        if (picked != null && mediaId == null)
-          OnlineAction(
-            label: 'Tải tệp CSV',
-            intent: 'csv:$selection',
-            submit: (key) async {
-              final result = await widget.api.upload(
-                '/v1/admin/media',
-                key,
-                field: 'file',
-                bytes: await picked.readAsBytes(),
-                mime: 'text/csv',
-                filename: picked.name,
-                fields: {'kind': 'import_file'},
-              );
-              if (mounted) {
-                setState(() => mediaId = result['media_id'] as String);
-              }
-            },
-          ),
-        if (mediaId != null && current == null)
-          OnlineAction(
-            label: 'Tạo đợt import',
-            intent: 'batch:$mediaId',
-            submit: (key) async {
-              show(
-                await widget.api.write('/v1/admin/imports', key, {
-                  'file_media_id': mediaId,
-                }),
-              );
-            },
-          ),
-        if (current != null) ...[
-          _AdminSurface(
-            child: ListTile(
-              title: Text(switch (current['status']) {
-                'uploaded' => 'Ánh xạ cột',
-                'mapped' => 'Sẵn sàng kiểm tra',
-                'validated' => 'Sẵn sàng tạo bản nháp',
-                'invalid' => 'Cần sửa các dòng lỗi',
-                'completed' => 'Đã nhập học liệu nháp',
-                _ => 'Chưa xác định trạng thái',
-              }),
-              subtitle: Text(
-                current['status'] == 'completed'
-                    ? "${current['inserted_rows']} mục tạo mới, ${current['updated_rows']} mục cập nhật."
-                    : "${current['valid_rows']} dòng hợp lệ, ${current['invalid_rows']} dòng lỗi.",
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (!['confirmed', 'completed'].contains(current['status'])) ...[
-            for (final column in header)
-              DropdownButtonFormField<String>(
-                key: ValueKey('$selection:$column'),
-                initialValue: mapping[column] ?? '',
-                isExpanded: true,
-                decoration: InputDecoration(labelText: column),
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('Bỏ qua')),
-                  for (final target in importFields)
-                    DropdownMenuItem(value: target, child: Text(target)),
-                ],
-                onChanged: (value) => setState(() {
-                  if (value == null || value.isEmpty) {
-                    mapping.remove(column);
-                  } else {
-                    mapping[column] = value;
-                  }
-                }),
-              ),
-            OnlineAction(
-              label: 'Lưu ánh xạ cột',
-              intent:
-                  'map:${current['id']}:${current['mapping_version']}:$mapping',
-              enabled:
-                  mapping.isNotEmpty &&
-                  mapping.values.toSet().length == mapping.length,
-              submit: (key) async {
-                final submitted = Map<String, String>.of(mapping);
-                final data = await widget.api.write('$path/mapping', key, {
-                  'expected_mapping_version': current['mapping_version'],
-                  'columns': submitted,
-                }, method: 'PATCH');
-                if (mounted)
-                  setState(() {
-                    savedMapping = submitted;
-                    batch = data;
-                  });
-              },
-            ),
-            if (mappingMatches &&
-                ['mapped', 'invalid', 'validated'].contains(current['status']))
-              OnlineAction(
-                label: 'Kiểm tra dữ liệu',
-                intent:
-                    'validate:${current['id']}:${current['mapping_version']}',
-                submit: (key) async => show(
-                  await widget.api.change('POST', '$path/validate', key),
-                ),
-              ),
-            if (mappingMatches && current['status'] == 'validated')
-              OnlineAction(
-                label: 'Xác nhận tạo bản nháp',
-                intent: 'confirm:${current['validated_hash']}',
-                submit: (key) async {
-                  if (!await confirmOnline(
-                    context,
-                    'Xác nhận import?',
-                    'Các dòng đã kiểm tra sẽ được lưu dưới dạng bản nháp.',
-                  )) {
-                    return;
-                  }
-                  show(
-                    await widget.api.write('$path/confirm', key, {
-                      'expected_mapping_version': current['mapping_version'],
-                      'validated_hash': current['validated_hash'],
-                    }),
-                  );
-                },
-              ),
-          ],
-          TextButton(
-            onPressed: () async {
-              try {
-                show(await widget.api.get(path));
-              } catch (error) {
-                if (mounted) setState(() => problem = onlineError(error));
-              }
-            },
-            child: const Text('Cập nhật trạng thái'),
-          ),
-          OnlineLink(
-            'Xem từng dòng',
-            _AdminPages(
-              searchEnabled: false,
-              load: (query) => widget.api.get('$path/rows', query: query),
-              content: (data, _) => Column(
-                children: [
-                  for (final row in jsonRows(data))
-                    ListTile(
-                      title: Text("Dòng ${row['line_number']}"),
-                      subtitle: Text(
-                        jsonRows(
-                          row,
-                          'errors',
-                        ).map((error) => error['message']).join('\n'),
-                      ),
-                    ),
-                ],
-              ),
-            ),
           ),
         ],
       ],

@@ -761,24 +761,45 @@ class Vocabulary:
         owner = call.identity.user_id
         async with self.db.transaction(call.identity) as tx:
             await self.accounts.require_access(tx, call.identity)
-            now = (await one(tx, "SELECT clock_timestamp() AS now"))["now"]
-            rows = await self.due_rows(tx, owner, now, 20)
-            active = await one(
+            # A single statement keeps the queue, count and session on the
+            # same snapshot. The anchor preserves server_time on an empty day.
+            rows = await many(
                 tx,
-                """SELECT s.id, s.status, count(c.id) AS total,
+                f"""
+                WITH moment AS (SELECT clock_timestamp() AS at_time),
+                active AS (
+                    SELECT s.id, s.status, count(c.id) AS total,
                           count(c.id) FILTER (WHERE c.state = 'reviewed') AS reviewed_count
                    FROM app.review_sessions s
                    JOIN app.review_session_items c ON c.owner_id = s.owner_id AND c.session_id = s.id
                    WHERE s.owner_id = %s AND s.status IN ('active', 'paused')
-                   GROUP BY s.id, s.status""",
-                (owner,),
+                   GROUP BY s.id, s.status
+                )
+                SELECT moment.at_time AS server_time, to_jsonb(active) AS session_data, due.*
+                FROM moment
+                LEFT JOIN active ON true
+                LEFT JOIN LATERAL (
+                    SELECT items.*, count(*) OVER () AS due_count
+                    FROM ({_ITEMS}
+                        WHERE i.owner_id = %s AND i.status = 'active' AND s.archived_at IS NULL AND s.due_at <= moment.at_time
+                    ) items
+                    ORDER BY items.due_at, items.id LIMIT 20
+                ) due ON true
+                ORDER BY due.due_at, due.id
+                """,
+                (owner, owner),
             )
+        first = rows[0]
+        active = first["session_data"]
+        now = first["server_time"]
+        if first["id"] is None:
+            rows = []
         return Result(
             200,
             {
                 "due_count": rows[0]["due_count"] if rows else 0,
                 "items": [item_summary(r) for r in rows],
                 "server_time": now.isoformat(),
-                "active_session": {**active, "id": str(active["id"])} if active else None,
+                "active_session": active,
             },
         )

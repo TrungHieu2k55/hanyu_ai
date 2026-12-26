@@ -188,6 +188,33 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(response.headers["X-Schema-Version"], "1")
         return error
 
+    def test_me_uses_only_the_verified_profile_for_the_current_request(self):
+        # The alternate adapter below returns no snapshot by default.
+        profile = self.client.get("/v1/me", headers=self.auth).json()
+        self.backend.calls.clear()
+        self.backend.access_state = Access(
+            live_session=True, role="learner", terms_required=False, profile=profile
+        )
+        self.assertEqual(self.client.get("/v1/me", headers=self.auth).json(), profile)
+        self.assertFalse(self.backend.calls)
+        self.backend.access_state = Access(live_session=False, profile=profile)
+        self.check_error(
+            self.client.get("/v1/me", headers=self.auth), 401, "SESSION_REVOKED"
+        )
+        self.backend.access_state = Access(
+            live_session=True, role="learner", profile={**profile, "id": str(OTHER)}
+        )
+        self.check_error(
+            self.client.get("/v1/me", headers=self.auth), 500, "INTERNAL_ERROR"
+        )
+        self.backend.access_state = Access(
+            live_session=True, role="learner", profile={**profile, "unsafe": True}
+        )
+        self.check_error(
+            self.client.get("/v1/me", headers=self.auth), 500, "INTERNAL_ERROR"
+        )
+        self.assertFalse(self.backend.calls)
+
     def test_runtime_paths_match_openapi_without_legacy_routes(self):
         paths = self.client.get("/openapi.json").json()["paths"]
         self.assertEqual(paths, CONTRACT["paths"])

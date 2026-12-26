@@ -61,8 +61,9 @@ class _AdminIllustrationFieldState extends State<AdminIllustrationField> {
         picked = selectionError == null ? file : null;
       });
     } on Exception {
-      if (mounted)
+      if (mounted) {
         setState(() => selectionError = 'Chưa mở được tệp ảnh. Hãy thử lại.');
+      }
     }
   }
 

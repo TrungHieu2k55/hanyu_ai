@@ -1,0 +1,25 @@
+{
+  "package_key": "hsk4-lesson-demo",
+  "version": "1",
+  "items": [
+    {
+      "external_id": "work-lesson",
+      "kind": "lesson",
+      "content": {
+        "lesson_id": "hsk4-work-demo",
+        "expected_revision": 0,
+        "title": "Sắp xếp công việc",
+        "hsk_level": 4,
+        "position": 1,
+        "entry_ids": [],
+        "quiz_modes": [
+          "meaning",
+          "auto",
+          "meaning",
+          "auto",
+          "meaning"
+        ]
+      }
+    }
+  ]
+}

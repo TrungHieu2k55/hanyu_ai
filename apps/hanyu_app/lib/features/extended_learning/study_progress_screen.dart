@@ -55,7 +55,7 @@ class StudyGoalsScreen extends StatelessWidget {
           const SizedBox(height: 20),
           LearnerSplit(
             main: LearnerSurface(
-              color: softSurface,
+              color: context.hanyu.soft,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -99,7 +99,9 @@ class StudyGoalsScreen extends StatelessWidget {
                           count >= goal
                               ? Icons.emoji_events_outlined
                               : Icons.lock_outline,
-                          color: count >= goal ? streakInk : mutedText,
+                          color: count >= goal
+                              ? context.hanyu.interactive
+                              : context.hanyu.muted,
                         ),
                         title: Text(name),
                         subtitle: Text(

@@ -26,7 +26,7 @@ class AdminAudioPreview extends StatelessWidget {
     label: 'Nghe thử audio',
     secondary: true,
     load: (_) async {
-      final data = await api.get('/v1/admin/media/' + mediaId + '/preview');
+      final data = await api.get('/v1/admin/media/$mediaId/preview');
       return data['url'] as String;
     },
   );
@@ -87,7 +87,7 @@ class AdminExamFields extends StatelessWidget {
             decoration: InputDecoration(labelText: label),
             maxLength: limit,
             validator: (value) => value == null || value.trim().isEmpty
-                ? 'Cần nhập ' + label.toLowerCase() + '.'
+                ? 'Cần nhập ${label.toLowerCase()}.'
                 : null,
             onChanged: (text) => onChanged({...content, field: text}),
           ),
@@ -348,8 +348,9 @@ class _QuestionDialogState extends State<_QuestionDialog> {
                 valueListenable: audio,
                 builder: (context, value, _) {
                   final id = value.text.trim();
-                  if (!AdminAudioPreview.validId(id))
+                  if (!AdminAudioPreview.validId(id)) {
                     return const SizedBox.shrink();
+                  }
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: AdminAudioPreview(api: widget.api, mediaId: id),

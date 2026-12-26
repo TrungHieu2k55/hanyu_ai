@@ -1,6 +1,8 @@
 import asyncio
 import hashlib
 import os
+
+import httpx
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -203,18 +205,21 @@ async def main():
         print(f"Missing conversation worker configuration: {', '.join(missing)}")
         return 2
     dsn, url, storage, signing, key = config.values()
-    worker = ConversationWorker(
-        Database(dsn, signing.encode(), ""),
-        SupabaseImageStorage(url, storage),
-        GeminiConversation(key, fallback_from_env()),
-        speech_from_env(),
-    )
-    while True:
-        try:
-            if not await worker.run_once():
-                await asyncio.sleep(1)
-        except ApiError:
-            await asyncio.sleep(2)
+    db = Database(dsn, signing.encode(), "")
+    async with db.pooled(max_size=2), httpx.AsyncClient(timeout=20, follow_redirects=False) as client:
+        fallback = fallback_from_env(client=client)
+        worker = ConversationWorker(
+            db,
+            SupabaseImageStorage(url, storage, client=client),
+            GeminiConversation(key, fallback, client=client),
+            speech_from_env(client=client),
+        )
+        while True:
+            try:
+                if not await worker.run_once():
+                    await asyncio.sleep(1)
+            except ApiError:
+                await asyncio.sleep(2)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ import httpx
 
 from app.core.errors import ApiError, unavailable
 from app.features.roleplay.openrouter import OpenRouterReply
+from app.infrastructure.http_client import provider_client
 
 
 def transcription_hints(scenario_id: str) -> tuple[str, ...]:
@@ -27,9 +28,10 @@ class TransientConversationError(ApiError):
 
 
 class GeminiConversation:
-    def __init__(self, key: str, fallback: OpenRouterReply | None = None):
+    def __init__(self, key: str, fallback: OpenRouterReply | None = None, *, client: httpx.AsyncClient | None = None):
         self.key = key
         self.fallback = fallback
+        self.client = client
 
     async def _generate(self, model, parts, task, *, fast_reply=False):
         if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,100}", model or ""):
@@ -48,11 +50,12 @@ class GeminiConversation:
             "generationConfig": generation,
         }
         try:
-            async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:
+            async with provider_client(self.client, 20) as client:
                 response = await client.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                     headers={"x-goog-api-key": self.key},
                     json=packet,
+                    timeout=20,
                 )
                 if response.status_code == 429 and fast_reply and self.fallback:
                     return await self.fallback.generate(task, parts[0]["text"])
@@ -92,9 +95,7 @@ class GeminiConversation:
             if vocabulary:
                 hints["custom_vocabulary"] = list(vocabulary)
             try:
-                async with httpx.AsyncClient(
-                    timeout=12, follow_redirects=False
-                ) as client:
+                async with provider_client(self.client, 12) as client:
                     response = await client.post(
                         "https://generativelanguage.googleapis.com/v1beta/interactions",
                         headers={"x-goog-api-key": self.key},
@@ -104,6 +105,7 @@ class GeminiConversation:
                             "input": [{"type": "audio", **audio}],
                             "generation_config": {"transcription_config": hints},
                         },
+                        timeout=12,
                     )
                     response.raise_for_status()
                 text_blocks = [

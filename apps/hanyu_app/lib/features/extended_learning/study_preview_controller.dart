@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/local/local_providers.dart';
-import 'study_preview.dart';
+import 'domain/study_preview.dart';
 
 final studyPreviewProvider =
     AsyncNotifierProvider<StudyPreviewController, StudyPreview>(

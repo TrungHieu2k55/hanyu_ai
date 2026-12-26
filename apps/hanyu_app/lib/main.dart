@@ -24,6 +24,7 @@ Future<Widget> _loadApp() async {
       );
     }
 
+    final appearance = AppearanceController.restore();
     try {
       await Supabase.initialize(
         url: configuration.supabase.toString(),
@@ -44,7 +45,7 @@ Future<Widget> _loadApp() async {
     }
 
     return AppAppearance(
-      controller: await AppearanceController.restore(),
+      controller: await appearance,
       child: OnlineApp(
         configuration: configuration,
         auth: OnlineAuth(Supabase.instance.client.auth, configuration.redirect),

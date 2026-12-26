@@ -76,7 +76,8 @@ def word(row):
         "published_revision_id": uuid_str(row["published_revision_id"]),
         "published_revision": row["published_revision"],
         "latest": meta(row),
-        "content": {k: row[k] for k in _WORD_FIELDS} | {"illustration": row.get("illustration")},
+        "content": {k: row[k] for k in _WORD_FIELDS} | {"illustration": row.get("illustration")}
+                    | ({"study_details": row["study_details"]} if row.get("study_details") else {}),
     }
 
 
@@ -253,8 +254,49 @@ class AdminContent:
         }
         content["hsk_level"] = body.get("hsk_level")
         content["examples"] = [
-            {k: clean_text(v) for k, v in e.items()} for e in body.get("examples", [])
+            {**{k: clean_text(e[k]) for k in ("hanzi", "pinyin", "vietnamese")},
+             **({"provenance": e["provenance"]} if "provenance" in e else {}),
+             **({"tokens": e["tokens"]} if "tokens" in e else {})}
+            for e in body.get("examples", [])
         ]
+        for example in content["examples"]:
+            if "tokens" in example and "".join(example["tokens"]) != example["hanzi"]:
+                raise invalid_input()
+        details = body.get("study_details")
+        if details:
+            available = await one(
+                tx,
+                """SELECT 1 AS ready FROM information_schema.columns
+                WHERE table_schema='app' AND table_name='vocabulary_revisions'
+                  AND column_name='study_details'
+                  AND has_column_privilege(current_user, 'app.vocabulary_revisions', column_name, 'INSERT')""",
+            )
+            if not available:
+                raise ApiError(
+                    503, "CONTENT_UNAVAILABLE",
+                    "Máy chủ chưa có quyền lưu cấu tạo và từ liên quan. Bản nhập vẫn được giữ.",
+                    retryable=True,
+                )
+            relations = details.get("related", [])
+            keys = {(r["kind"], r["entry_id"].lower()) for r in relations}
+            ids = {r["entry_id"].lower() for r in relations}
+            if len(keys) != len(relations) or str(entry).lower() in ids:
+                raise invalid_input()
+            if ids:
+                count = await one(
+                    tx,
+                    """SELECT count(*) AS n FROM app.vocabulary v
+                    JOIN app.vocabulary_revisions r ON r.id=v.published_revision_id
+                    WHERE v.id=ANY(%s::uuid[]) AND r.status='published' AND v.archived_at IS NULL""",
+                    (list(ids),),
+                )
+                if count["n"] != len(ids):
+                    raise invalid_input()
+                details = {
+                    **details,
+                    "related": [{**rel, "entry_id": rel["entry_id"].lower()} for rel in relations],
+                }
+            content["study_details"] = details
         illustration = await edition_illustration(tx, body.get("illustration"))
         if illustration is not None:
             content["illustration"] = illustration.obj
@@ -263,10 +305,10 @@ class AdminContent:
         ).hexdigest()
         row = await one(
             tx,
-            """INSERT INTO app.vocabulary_revisions
+            f"""INSERT INTO app.vocabulary_revisions
           (author_id, entry_id, revision, pinyin_display, vietnamese, hsk_level, part_of_speech, examples,
-           source_name, source_external_id, source_version, license, content_hash, source_snapshot, illustration)
-          VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+           source_name, source_external_id, source_version, license, content_hash, source_snapshot, illustration{',study_details' if details else ''})
+          VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s{',%s' if details else ''})
           ON CONFLICT (entry_id,source_name,source_external_id,source_version)
           WHERE source_snapshot DO NOTHING RETURNING id""",
             (
@@ -280,6 +322,7 @@ class AdminContent:
                 digest,
                 source_snapshot,
                 illustration,
+                *((Jsonb(details),) if details else ()),
             ),
         )
         if row is None:
@@ -560,7 +603,7 @@ class AdminContent:
             k: clean_text(v) if isinstance(v, str) else v
             for k, v in body["content"].items() if k != "illustration"
         }
-        content["opening"] = {k: clean_text(v) for k, v in content["opening"].items()}
+        content["opening"] = {k: clean_text(v) if isinstance(v, str) else v for k, v in content["opening"].items()}
         if "reference_turns" in content:
             for reference in content["reference_turns"].values():
                 reference["prompt_vi"] = clean_text(reference["prompt_vi"])
@@ -748,6 +791,8 @@ class AdminContent:
                 content = (await self._test_dto(tx, row))["content"]
             elif kind == "vocabulary":
                 content = {field: row[field] for field in _WORD_FIELDS} | {"illustration": row.get("illustration")}
+                if row.get("study_details"):
+                    content["study_details"] = row["study_details"]
             else:
                 content = {**row["content"], "illustration": row.get("illustration")}
         return Result(200, {"revision": meta(row), "content": content})

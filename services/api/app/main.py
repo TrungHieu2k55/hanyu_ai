@@ -1,5 +1,6 @@
 import logging
 import os
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -15,7 +16,7 @@ from app.infrastructure.health import dev_checks, ready
 from app.core.contract import CONTRACT, parse_call, validator
 from app.features.accounts.deletions import receipt_token
 from app.core.errors import ApiError, error_response, invalid_input, request_id
-from app.core.ports import Backend, TokenVerifier
+from app.core.ports import Backend, Result, TokenVerifier
 
 logger = logging.getLogger(__name__)
 
@@ -28,8 +29,18 @@ def create_app(
     verifier = (
         verifier if verifier is not None else SupabaseJwtVerifier.from_environment()
     )
+    owns_backend = backend is None
     backend = backend if backend is not None else postgres_backend_from_env()
-    app = FastAPI(title=CONTRACT["info"]["title"], version="1.0.0", redoc_url=None)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        if owns_backend and isinstance(backend, PostgresBackend):
+            async with backend.db.pooled():
+                yield
+        else:
+            yield
+
+    app = FastAPI(title=CONTRACT["info"]["title"], version="1.0.0", redoc_url=None, lifespan=lifespan)
 
     origins = [
         origin.strip()
@@ -127,7 +138,7 @@ def create_app(
                 token = receipt_token(request.headers.getlist("authorization"))
                 result = await backend.deletion_status(token)
             else:
-                identity = await authorize(
+                identity, access = await authorize(
                     request,
                     verifier,
                     backend,
@@ -136,7 +147,12 @@ def create_app(
                 )
                 call = await parse_call(request, operation, identity)
                 key = call.idempotency_key
-                result = await backend.execute(call)
+                # GET /me needs exactly the profile already obtained while
+                # authorizing this request. Still validate its schema and owner below.
+                if name == "getMe" and access.profile is not None:
+                    result = Result(200, access.profile)
+                else:
+                    result = await backend.execute(call)
             if (
                 result.status == 204
                 and "204" in operation["responses"]

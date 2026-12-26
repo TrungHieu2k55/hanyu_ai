@@ -40,7 +40,7 @@ class OnlinePracticeHome extends StatelessWidget {
               ),
               'Viết chữ',
               'Luyện thứ tự nét hoặc viết tay để tra chữ',
-              OnlineWriting(api: api),
+              OnlineWriting(api: api, soundEnabled: soundEnabled),
             ),
             (
               FigmaIcon(
@@ -49,7 +49,7 @@ class OnlinePracticeHome extends StatelessWidget {
               ),
               onlinePhotoWritingTitle,
               'Tra chữ Hán từ ảnh',
-              OnlineOcr(api: api),
+              OnlineOcr(api: api, soundEnabled: soundEnabled),
             ),
           ],
         ),
