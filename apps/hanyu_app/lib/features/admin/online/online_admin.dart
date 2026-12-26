@@ -17,6 +17,7 @@ import '../../../shared/widgets/unsaved_changes_guard.dart';
 import '../../../shared/online/learning_illustration.dart';
 
 import 'admin_illustration_field.dart';
+import 'admin_list.dart';
 import 'online_admin_audio_upload.dart';
 import 'online_admin_content_fields.dart';
 import 'online_admin_exam_fields.dart';
@@ -147,14 +148,34 @@ class _OnlineAdminState extends State<OnlineAdmin> {
         _AdminPages(
           load: (query) => api.get('/v1/admin/questions', query: query),
           questionApi: api,
-          content: (data, _, _) => Column(
-            children: [
+          content: (data, _, _) => AdminList(
+            columns: const [('Cấp HSK', 72), ('Phần thi', 96)],
+            empty: 'Không tìm thấy câu hỏi phù hợp.',
+            rows: [
               for (final row in jsonRows(data))
-                OnlineLink(
-                  "${row['position']}. ${row['prompt']}",
-                  _AdminQuestionPage(
-                    api: api,
-                    questionId: row['question_id'] as String,
+                AdminListRow(
+                  icon: row['kind'] == 'listening'
+                      ? Icons.headphones_outlined
+                      : Icons.article_outlined,
+                  title: row['prompt'] as String,
+                  subtitle: [
+                    if (row['test_title'] case final String title) title,
+                    'Câu ${row['position']}',
+                  ].join(' · '),
+                  cells: [
+                    Text(switch (row['hsk_level']) {
+                      final int level => 'HSK $level',
+                      _ => '—',
+                    }),
+                    Text(row['kind'] == 'listening' ? 'Nghe' : 'Đọc'),
+                  ],
+                  onTap: () => openOnlinePage(
+                    context,
+                    "${row['position']}. ${row['prompt']}",
+                    _AdminQuestionPage(
+                      api: api,
+                      questionId: row['question_id'] as String,
+                    ),
                   ),
                 ),
             ],
@@ -257,7 +278,7 @@ class _OnlineAdminState extends State<OnlineAdmin> {
               SizedBox(
                 width: 226,
                 child: SingleChildScrollView(
-                  child: _AdminSurface(
+                  child: AdminSurface(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         vertical: 10,
@@ -510,7 +531,7 @@ class _Overview extends StatelessWidget {
                   ])
                     SizedBox(
                       width: width,
-                      child: _AdminSurface(
+                      child: AdminSurface(
                         child: InkWell(
                           onTap: () => _openCard(data, key),
                           child: Padding(
@@ -553,7 +574,7 @@ class _Overview extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          _AdminSurface(
+          AdminSurface(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -715,7 +736,7 @@ class _AdminPagesState extends State<_AdminPages> {
                             'withdrawn',
                             'archived',
                           ])
-                  DropdownMenuEntry(value: value, label: _adminStatus(value)),
+                  DropdownMenuEntry(value: value, label: adminStatus(value)),
               ],
             ),
           ],
@@ -807,40 +828,6 @@ class _AdminPagesState extends State<_AdminPages> {
     ],
   );
 }
-
-class _AdminSurface extends StatelessWidget {
-  const _AdminSurface({required this.child, this.padding = EdgeInsets.zero});
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: colors.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(padding: padding, child: child),
-    );
-  }
-}
-
-String _adminStatus(Object? value) => switch (value) {
-  'draft' => 'Bản nháp',
-  'in_review' => 'Chờ duyệt',
-  'published' => 'Đã công bố',
-  'withdrawn' => 'Đã thu hồi',
-  'archived' => 'Đã lưu trữ',
-  'open' => 'Đang mở',
-  'new' => 'Mới',
-  'reviewing' => 'Đang xem xét',
-  'resolved' => 'Đã xử lý',
-  'no_change' => 'Đã đóng, giữ nội dung',
-  _ => 'Chưa rõ trạng thái',
-};
 
 class _ContentList extends StatelessWidget {
   const _ContentList({
@@ -988,7 +975,7 @@ class _ContentList extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           if (rows.isEmpty)
-            const _AdminSurface(
+            const AdminSurface(
               child: Padding(
                 padding: EdgeInsets.all(20),
                 child: Text('Không tìm thấy học liệu phù hợp.'),
@@ -998,11 +985,12 @@ class _ContentList extends StatelessWidget {
             LayoutBuilder(
               builder: (context, constraints) {
                 final desktop = constraints.maxWidth >= 650;
-                return _AdminSurface(
+                return AdminSurface(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (desktop) const _CatalogTableHeader(),
+                      if (desktop)
+                        const AdminListHeader(columns: _catalogColumns),
                       for (final (index, row) in rows.indexed) ...[
                         if (desktop || index > 0) const Divider(height: 1),
                         _CatalogRow(
@@ -1063,44 +1051,14 @@ class _ContentList extends StatelessWidget {
   );
 }
 
-const _catalogPadding = EdgeInsets.symmetric(horizontal: 14, vertical: 11);
 const _catalogLevelWidth = 72.0;
 const _catalogStatusWidth = 208.0;
 const _catalogActionWidth = 154.0;
-
-class _CatalogTableHeader extends StatelessWidget {
-  const _CatalogTableHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ColoredBox(
-      color: theme.colorScheme.surfaceContainerHighest,
-      child: Padding(
-        padding: _catalogPadding,
-        child: DefaultTextStyle(
-          style: theme.textTheme.labelMedium!.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
-          child: const Row(
-            children: [
-              Expanded(child: Text('Nội dung')),
-              SizedBox(width: _catalogLevelWidth, child: Text('Cấp HSK')),
-              SizedBox(
-                width: _catalogStatusWidth,
-                child: Text('Trạng thái và phiên bản'),
-              ),
-              SizedBox(
-                width: _catalogActionWidth,
-                child: Text('Thao tác', textAlign: TextAlign.center),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+const _catalogColumns = [
+  ('Cấp HSK', _catalogLevelWidth),
+  ('Trạng thái và phiên bản', _catalogStatusWidth),
+  ('Thao tác', _catalogActionWidth),
+];
 
 class _CatalogRow extends StatelessWidget {
   const _CatalogRow({
@@ -1143,7 +1101,7 @@ class _CatalogRow extends StatelessWidget {
       onManage: onManage,
     );
     return Padding(
-      padding: _catalogPadding,
+      padding: adminListPadding,
       child: Row(
         children: [
           Container(
@@ -1393,83 +1351,22 @@ class _VersionLabels extends StatelessWidget {
       runSpacing: 5,
       children: [
         if (twoVersions)
-          _EditorialStatus(
+          AdminStatusChip(
             status: 'published',
             label: withVersion('Đang công bố', liveRevision),
           ),
-        _EditorialStatus(
+        AdminStatusChip(
           status: latestStatus,
           label: withVersion(
             editor && twoVersions
-                ? 'Đang biên tập: ${_adminStatus(latestStatus)}'
+                ? 'Đang biên tập: ${adminStatus(latestStatus)}'
                 : twoVersions && latestStatus == 'draft'
                 ? 'Bản nháp mới'
-                : _adminStatus(latestStatus),
+                : adminStatus(latestStatus),
             latestNumber,
           ),
         ),
       ],
-    );
-  }
-}
-
-class _EditorialStatus extends StatelessWidget {
-  const _EditorialStatus({required this.status, this.label});
-  final Object? status;
-  final String? label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final (background, foreground, icon) = switch (status) {
-      'published' => (
-        colors.primaryContainer,
-        colors.onPrimaryContainer,
-        Icons.check_rounded,
-      ),
-      'in_review' => (
-        colors.tertiaryContainer,
-        colors.onTertiaryContainer,
-        Icons.schedule_rounded,
-      ),
-      'archived' => (
-        colors.surfaceContainerHighest,
-        colors.onSurfaceVariant,
-        Icons.archive_outlined,
-      ),
-      'withdrawn' => (
-        colors.surfaceContainerHighest,
-        colors.onSurfaceVariant,
-        Icons.visibility_off_outlined,
-      ),
-      _ => (
-        colors.surfaceContainerHighest,
-        colors.onSurfaceVariant,
-        Icons.edit_outlined,
-      ),
-    };
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 13, color: foreground),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                label ?? _adminStatus(status),
-                style: theme.textTheme.labelSmall?.copyWith(color: foreground),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -2485,13 +2382,28 @@ class _ReportList extends StatelessWidget {
     load: (query) => api.get('/v1/admin/reports', query: query),
     reportFilters: true,
     initialStatus: initialStatus,
-    content: (data, reload, _) => Column(
-      children: [
-        if (jsonRows(data).isEmpty) const Text('Chưa có báo lỗi.'),
+    content: (data, reload, _) => AdminList(
+      columns: const [('Gửi lúc', 136), ('Trạng thái', 176)],
+      empty: 'Không có báo lỗi phù hợp.',
+      rows: [
         for (final report in jsonRows(data))
-          ListTile(
-            title: Text(report['message'] as String),
-            subtitle: Text(_adminStatus(report['status'])),
+          AdminListRow(
+            icon: Icons.flag_outlined,
+            title: report['message'] as String,
+            subtitle: switch ((report['context'] as Json?)?['target_kind']) {
+              'vocabulary' => 'Từ vựng',
+              'question' => 'Câu hỏi',
+              'scenario' => 'Kịch bản hội thoại',
+              'roleplay_turn' => 'Lượt hội thoại',
+              _ =>
+                report['kind'] == 'content'
+                    ? 'Nội dung học liệu'
+                    : 'Hỗ trợ chung',
+            },
+            cells: [
+              Text(adminListDate(report['created_at'])),
+              AdminStatusChip(status: report['status']),
+            ],
             onTap: () async {
               await openOnlinePage(
                 context,
@@ -2582,7 +2494,7 @@ class _RevisionHistoryState extends State<_RevisionHistory> {
                           [
                             if (row['id'] == widget.liveId) 'Đang công bố',
                             if (row['id'] == widget.latestId) 'Mới nhất',
-                            _adminStatus(row['status']),
+                            adminStatus(row['status']),
                           ].join(' · '),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
@@ -2624,7 +2536,7 @@ class _RevisionHistoryState extends State<_RevisionHistory> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Phiên bản ${version['revision']} · ${_adminStatus(version['status'])}',
+                        'Phiên bản ${version['revision']} · ${adminStatus(version['status'])}',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 14),
@@ -2972,7 +2884,7 @@ class _ResolutionState extends State<_Resolution> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(report['message'] as String),
-        Text(_adminStatus(report['status'])),
+        Text(adminStatus(report['status'])),
         if (report['resolution_note'] case final String value) Text(value),
         if (questionId != null)
           OnlineLink(

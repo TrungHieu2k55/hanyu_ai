@@ -74034,6 +74034,14 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "test_title": {
+            "type": "string"
+          },
+          "hsk_level": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          },
           "question_id": {
             "type": "string",
             "format": "uuid"

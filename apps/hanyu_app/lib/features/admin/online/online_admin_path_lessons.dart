@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
+import 'admin_list.dart';
 import 'lesson_example_drafts.dart';
 
 import '../../../core/network/learner_api.dart';
@@ -78,12 +79,16 @@ class _OnlineAdminPathLessonsState extends State<OnlineAdminPathLessons> {
                 data = _load();
               }),
             ),
-          FilledButton.icon(
-            onPressed: () => _open('lesson-${const Uuid().v4()}', create: true),
-            icon: const Icon(Icons.add),
-            label: const Text('Tạo bài học'),
-          ),
         ],
+      ),
+      const SizedBox(height: 16),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: FilledButton.icon(
+          onPressed: () => _open('lesson-${const Uuid().v4()}', create: true),
+          icon: const Icon(Icons.add),
+          label: const Text('Tạo bài học'),
+        ),
       ),
       const SizedBox(height: 16),
       OnlineData(
@@ -91,54 +96,69 @@ class _OnlineAdminPathLessonsState extends State<OnlineAdminPathLessons> {
         retry: _refresh,
         content: (result) {
           final rows = jsonRows(result);
-          return _LessonSurface(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (rows.isEmpty)
-                  const Text(
-                    'Chưa có bài học ở cấp này. Chọn Tạo bài học để bắt đầu.',
-                  ),
-                for (final row in rows) ...[
-                  ListTile(
-                    leading: const Icon(Icons.menu_book_outlined),
-                    title: Text(row['title'] as String),
-                    subtitle: Text(
-                      "HSK ${row['hsk_level']} · ${row['word_count']} từ · v${row['revision']} · ${_status(row['status'])}",
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _open(row['id'] as String),
-                  ),
-                  const Divider(height: 1),
+          final next = result['next_offset'] as int?;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AdminList(
+                columns: const [
+                  ('Cấp HSK', 72),
+                  ('Số từ', 72),
+                  ('Trạng thái và phiên bản', 208),
                 ],
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 10,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text('Trang ${offset ~/ 30 + 1}'),
-                    OutlinedButton(
-                      onPressed: offset > 0
-                          ? () => setState(() {
-                              offset -= 30;
-                              data = _load();
-                            })
-                          : null,
-                      child: const Text('Trước'),
+                empty:
+                    'Chưa có bài học ở cấp này. Chọn Tạo bài học để bắt đầu.',
+                rows: [
+                  for (final row in rows)
+                    AdminListRow(
+                      icon: Icons.menu_book_outlined,
+                      title: row['title'] as String,
+                      subtitle: 'Bài số ${row['position']}',
+                      cells: [
+                        Text('HSK ${row['hsk_level']}'),
+                        Text('${row['word_count']} từ'),
+                        AdminStatusChip(
+                          status: row['status'],
+                          label:
+                              "${adminStatus(row['status'])} · v${row['revision']}",
+                        ),
+                      ],
+                      onTap: () => _open(row['id'] as String),
                     ),
-                    OutlinedButton(
-                      onPressed: result['next_offset'] is int
-                          ? () => setState(() {
-                              offset = result['next_offset'] as int;
-                              data = _load();
-                            })
-                          : null,
-                      child: const Text('Sau'),
-                    ),
-                  ],
+                ],
+              ),
+              if (offset > 0 || next != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16, bottom: 8),
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 12,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('Trang ${offset ~/ 30 + 1}'),
+                      OutlinedButton(
+                        onPressed: offset == 0
+                            ? null
+                            : () => setState(() {
+                                offset -= 30;
+                                data = _load();
+                              }),
+                        child: const Text('Trang trước'),
+                      ),
+                      OutlinedButton(
+                        onPressed: next == null
+                            ? null
+                            : () => setState(() {
+                                offset = next;
+                                data = _load();
+                              }),
+                        child: const Text('Trang sau'),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
+            ],
           );
         },
       ),

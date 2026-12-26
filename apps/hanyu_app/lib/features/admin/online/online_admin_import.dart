@@ -388,7 +388,7 @@ class _ImportState extends State<OnlineAdminImport> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _AdminSurface(
+        AdminSurface(
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -451,7 +451,7 @@ class _ImportState extends State<OnlineAdminImport> {
           ),
         if (picked != null) Text(picked.name),
         if (csvRows.isNotEmpty && current?['status'] != 'completed') ...[
-          _AdminSurface(
+          AdminSurface(
             padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -586,7 +586,7 @@ class _ImportState extends State<OnlineAdminImport> {
             },
           ),
         if (current != null) ...[
-          _AdminSurface(
+          AdminSurface(
             padding: const EdgeInsets.all(20),
             child: ListTile(
               title: Text(_status(current)),

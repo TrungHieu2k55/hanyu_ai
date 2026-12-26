@@ -40,7 +40,8 @@ FROM app.tests t JOIN app.test_revisions r ON r.test_id = t.id
 """
 _QUESTION = """
 SELECT q.id AS question_id, r.test_id, q.test_revision_id, q.created_at, q.position,
-       q.kind, q.prompt, q.options, q.audio_media_id, q.illustration, q.illustration_required, k.correct_index, k.explanation
+       q.kind, q.prompt, q.options, q.audio_media_id, q.illustration, q.illustration_required, k.correct_index, k.explanation,
+       t.title AS test_title, t.hsk_level
 FROM app.questions q JOIN app.test_revisions r ON r.id = q.test_revision_id
 JOIN app_private.answer_keys k ON k.question_id = q.id
 JOIN app.tests t ON t.id = r.test_id
@@ -84,7 +85,7 @@ def word(row):
 def question_summary(row):
     return {
         **{k: str(row[k]) for k in ("question_id", "test_id", "test_revision_id")},
-        **{k: row[k] for k in ("position", "kind", "prompt")},
+        **{k: row[k] for k in ("position", "kind", "prompt", "test_title", "hsk_level")},
     }
 
 

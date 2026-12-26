@@ -379,6 +379,13 @@ class ExamTests(unittest.TestCase):
         )
         self.assertEqual(summary.status_code, 200, summary.text)
         self.assertNotIn("correct_index", summary.text)
+        self.assertEqual(
+            {k: summary.json()["items"][0][k] for k in ("test_title", "hsk_level")},
+            {
+                "test_title": original.json()["title"],
+                "hsk_level": original.json()["hsk_level"],
+            },
+        )
         question = self.client.get(
             f"/v1/admin/questions/{summary.json()['items'][0]['question_id']}",
             headers=h,
