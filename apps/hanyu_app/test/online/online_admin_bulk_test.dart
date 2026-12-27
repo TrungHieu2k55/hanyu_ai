@@ -100,9 +100,19 @@ void main() {
     tester,
   ) async {
     await open(tester, const Size(1366, 820));
-    expect(find.text('Đề thi (4)'), findsOneWidget);
-    expect(find.text('Bài học (1)'), findsOneWidget);
-    await tap(tester, find.widgetWithText(InkWell, 'Bản nháp'));
+    for (final (cell, count) in [
+      ('tests:draft', '4'),
+      ('lessons:draft', '1'),
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('queue:$cell')),
+          matching: find.text(count),
+        ),
+        findsOneWidget,
+      );
+    }
+    await tap(tester, find.byKey(const ValueKey('queue:all:draft')));
     expect(reads.last.path, '/v1/admin/tests');
     expect(reads.last.queryParameters['status'], 'draft');
   });
@@ -112,7 +122,7 @@ void main() {
       tester,
     ) async {
       await open(tester, Size(width, 820));
-      await tap(tester, find.widgetWithText(InkWell, 'Chờ duyệt'));
+      await tap(tester, find.byKey(const ValueKey('queue:all:in_review')));
       await tap(tester, find.text('Xử lý nhiều mục'));
       expect(reads.last.queryParameters, {
         'limit': '100',
@@ -136,7 +146,7 @@ void main() {
 
     testWidgets('keeps review actions on screen at $width', (tester) async {
       await open(tester, Size(width, 700));
-      await tap(tester, find.widgetWithText(InkWell, 'Chờ duyệt'));
+      await tap(tester, find.byKey(const ValueKey('queue:all:in_review')));
       await tap(tester, find.text('词0'));
       expect(
         find.widgetWithText(FilledButton, 'Công bố').hitTestable(),
@@ -166,7 +176,7 @@ void main() {
   ) async {
     rejectGroupWithRev3 = true;
     await open(tester, const Size(1366, 820));
-    await tap(tester, find.widgetWithText(InkWell, 'Chờ duyệt'));
+    await tap(tester, find.byKey(const ValueKey('queue:all:in_review')));
     await tap(tester, find.text('Xử lý nhiều mục'));
     await tap(tester, find.text('Chọn tất cả 12 mục đã tải'));
     await tap(tester, find.text('Áp dụng'));

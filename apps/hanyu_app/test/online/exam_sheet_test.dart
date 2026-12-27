@@ -253,7 +253,7 @@ void main() {
         expect(tester.takeException(), isNull);
       }
 
-      await tap(find.widgetWithText(TextButton, 'Đề thi').first);
+      await tap(find.byKey(const ValueKey('queue:tests:draft')));
       await tap(find.text('Nhập từ Excel'));
       await tap(find.text('Chọn file Excel'));
       expect(

@@ -9,53 +9,52 @@ import 'package:http/testing.dart';
 
 void main() {
   for (final width in [390.0, 768.0, 1366.0]) {
-    testWidgets(
-      'Admin opens real workspace sections at width $width',
-      (tester) async {
-        final requests = <Uri>[];
-        final client = MockClient((request) async {
-          requests.add(request.url);
-          final Json body = switch (request.url.path) {
-            '/v1/admin/overview' => {
-              'draft': 602,
-              'in_review': 0,
-              'open_reports': 0,
-            },
-            '/v1/admin/tests' => {'items': [], 'next_cursor': null},
-            _ => throw StateError('Unexpected request path'),
-          };
-          return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
-        });
-        addTearDown(client.close);
-        final api = LearnerApi(
-          origin: Uri.parse('https://api.example.test'),
-          client: client,
-          accessToken: () => 'fixture',
-          refreshToken: (_) async => null,
-        );
-        await tester.binding.setSurfaceSize(Size(width, 820));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-        await tester.pumpWidget(MaterialApp(home: OnlineAdminPage(api: api)));
-        await tester.pumpAndSettle();
-        expect(find.text('602'), findsOneWidget);
-        expect(tester.takeException(), isNull);
+    testWidgets('Admin opens real workspace sections at width $width', (
+      tester,
+    ) async {
+      final requests = <Uri>[];
+      final client = MockClient((request) async {
+        requests.add(request.url);
+        final Json body = switch (request.url.path) {
+          '/v1/admin/overview' => {
+            'draft': 602,
+            'in_review': 0,
+            'open_reports': 0,
+          },
+          '/v1/admin/tests' => {'items': [], 'next_cursor': null},
+          _ => throw StateError('Unexpected request path'),
+        };
+        return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+      });
+      addTearDown(client.close);
+      final api = LearnerApi(
+        origin: Uri.parse('https://api.example.test'),
+        client: client,
+        accessToken: () => 'fixture',
+        refreshToken: (_) async => null,
+      );
+      await tester.binding.setSurfaceSize(Size(width, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: OnlineAdminPage(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('602'), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
-        final examLink = find.widgetWithText(TextButton, 'Đề thi').first;
-        await tester.ensureVisible(examLink);
-        await tester.tap(examLink);
-        await tester.pumpAndSettle();
-        expect(requests.last.path, '/v1/admin/tests');
-        expect(requests.last.queryParameters['status'], 'draft');
-        expect(find.text('Thêm đề thi'), findsOneWidget);
-        expect(tester.takeException(), isNull);
+      final examLink = find.byKey(const ValueKey('queue:tests:draft'));
+      await tester.ensureVisible(examLink);
+      await tester.tap(examLink);
+      await tester.pumpAndSettle();
+      expect(requests.last.path, '/v1/admin/tests');
+      expect(requests.last.queryParameters['status'], 'draft');
+      expect(find.text('Thêm đề thi'), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
-        await tester.tap(find.text('Thêm đề thi'));
-        await tester.pumpAndSettle();
-        expect(find.text('Tên đề thi'), findsOneWidget);
-        expect(find.text('Nguồn đề'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      },
-    );
+      await tester.tap(find.text('Thêm đề thi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tên đề thi'), findsOneWidget);
+      expect(find.text('Nguồn đề'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   }
   for (final width in [390.0, 1366.0]) {
     testWidgets(
@@ -118,7 +117,7 @@ void main() {
           await tester.pumpAndSettle();
         }
 
-        await tap(find.widgetWithText(TextButton, 'Đề thi').first);
+        await tap(find.byKey(const ValueKey('queue:tests:draft')));
         final next = find.widgetWithText(OutlinedButton, 'Trang sau');
         expect(
           tester.getTopLeft(next).dy -
@@ -149,10 +148,9 @@ void main() {
     );
   }
 
-  for (final (kind, section, add, idKey, fields, editLabel) in [
+  for (final (kind, add, idKey, fields, editLabel) in [
     (
       'vocabulary',
-      'Từ vựng',
       'Thêm từ vựng',
       'entry_id',
       {
@@ -169,7 +167,6 @@ void main() {
     ),
     (
       'tests',
-      'Đề thi',
       'Thêm đề thi',
       'test_id',
       {
@@ -181,7 +178,6 @@ void main() {
     ),
     (
       'scenarios',
-      'Kịch bản',
       'Thêm kịch bản',
       'scenario_id',
       {
@@ -317,7 +313,7 @@ void main() {
         );
       }
 
-      await tap(find.widgetWithText(TextButton, section).first);
+      await tap(find.byKey(ValueKey('queue:$kind:draft')));
       await tap(find.text(add));
       for (final entry in fields.entries) {
         await fill(entry.key, entry.value);
@@ -479,7 +475,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tap(find.widgetWithText(TextButton, 'Đề thi').first);
+      await tap(find.byKey(const ValueKey('queue:tests:draft')));
       expect(find.text('Trạng thái và phiên bản'), findsOneWidget);
       expect(find.text('Đang công bố · v2'), findsOneWidget);
       expect(find.text('Bản nháp mới · v3'), findsOneWidget);

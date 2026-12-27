@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/utils/vietnam_time.dart';
 
-const adminListPadding = EdgeInsets.symmetric(horizontal: 14, vertical: 11);
+const adminListPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 11);
 
 /// Denser fields and buttons than the learner screens, with one corner radius.
 class AdminTheme extends StatelessWidget {
@@ -12,7 +12,17 @@ class AdminTheme extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final base = theme.colorScheme;
+    // Quiet edges and neutral chips; the generated greys lean brown in dark.
+    final colors = base.copyWith(
+      outline: dark ? base.outline.withValues(alpha: 0.55) : null,
+      outlineVariant: dark ? base.outlineVariant.withValues(alpha: 0.55) : null,
+      surfaceContainerHighest: Color.alphaBlend(
+        base.onSurface.withValues(alpha: 0.09),
+        base.surface,
+      ),
+    );
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(10),
     );
@@ -32,6 +42,7 @@ class AdminTheme extends StatelessWidget {
     );
     return Theme(
       data: theme.copyWith(
+        colorScheme: colors,
         inputDecorationTheme: input,
         dropdownMenuTheme: DropdownMenuThemeData(inputDecorationTheme: input),
         filledButtonTheme: FilledButtonThemeData(
@@ -220,12 +231,12 @@ class AdminListHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ColoredBox(
-      color: theme.colorScheme.surfaceContainerHighest,
+      color: theme.colorScheme.onSurface.withValues(alpha: 0.04),
       child: Padding(
         padding: adminListPadding,
         child: DefaultTextStyle(
           style: theme.textTheme.labelMedium!.copyWith(
-            fontWeight: FontWeight.w700,
+            color: theme.colorScheme.onSurfaceVariant,
           ),
           child: Row(
             children: [
