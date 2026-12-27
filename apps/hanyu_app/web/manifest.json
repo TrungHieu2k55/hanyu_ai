@@ -1,11 +1,11 @@
 {
-    "name": "doanchuyennganh2",
-    "short_name": "doanchuyennganh2",
+    "name": "Hanyu AI",
+    "short_name": "Hanyu AI",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Ứng dụng học tiếng Trung cho người Việt.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

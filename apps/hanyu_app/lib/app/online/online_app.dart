@@ -22,7 +22,7 @@ import '../../core/network/learner_api.dart';
 import '../../core/theme/app_appearance.dart';
 import '../../features/auth/online/online_auth.dart';
 import '../../features/auth/online/online_credentials_screen.dart';
-import '../../features/admin/online/online_admin.dart';
+import '../../features/admin/online/admin_entry.dart';
 import '../../features/exam/online/online_exams.dart';
 import '../../shared/online/online_navigation.dart';
 import '../../features/practice/online/online_practice_home.dart';
@@ -224,7 +224,7 @@ class _OnlineAccountState extends State<OnlineAccount> {
           data['terms_required'] != true) {
         if (kIsWeb && Uri.base.queryParameters['view'] == 'admin') {
           if (data['role'] == 'admin') {
-            return OnlineAdminPage(api: widget.api, signOut: widget.signOut);
+            return AdminEntry(api: widget.api, signOut: widget.signOut);
           }
           return Scaffold(
             appBar: AppBar(title: const Text('Quản trị học liệu')),
@@ -504,7 +504,7 @@ class _WorkspaceState extends State<_Workspace> {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
-                  builder: (_) => OnlineAdminPage(api: widget.api),
+                  builder: (_) => AdminEntry(api: widget.api),
                 ),
               ),
             ),
