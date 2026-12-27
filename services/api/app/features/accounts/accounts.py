@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from app.core.contract import validator
 from app.core.errors import ApiError, invalid_input, unavailable
-from app.core.ports import Access, Call, Identity, Result
+from app.core.ports import Access, Call, Identity, Result, record_access
 from app.infrastructure.operations import fingerprint, lock_owner, receipt, write_receipt
 from app.infrastructure.postgres import Database, many, one
 
@@ -305,6 +305,7 @@ class Accounts:
             raise ApiError(403, "FORBIDDEN", "Cần quyền quản trị.")
         if terms and access.terms_required:
             raise ApiError(403, "TERMS_REQUIRED", "Hãy xác nhận điều khoản hiện hành.")
+        record_access(who, access)
         return row
 
     async def _profile(self, tx, user: UUID) -> dict | None:

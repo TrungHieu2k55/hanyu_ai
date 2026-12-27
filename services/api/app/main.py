@@ -10,13 +10,13 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import ClientDisconnect
 
-from app.core.auth import SupabaseJwtVerifier, authorize
+from app.core.auth import SupabaseJwtVerifier, authenticate, authorize
 from app.backend import PostgresBackend, postgres_backend_from_env
 from app.infrastructure.health import dev_checks, ready
 from app.core.contract import CONTRACT, parse_call, validator
 from app.features.accounts.deletions import receipt_token
 from app.core.errors import ApiError, error_response, invalid_input, request_id
-from app.core.ports import Backend, Result, TokenVerifier
+from app.core.ports import Backend, Identity, Result, TokenVerifier, recorded_access
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +35,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         if owns_backend and isinstance(backend, PostgresBackend):
-            async with backend.db.pooled():
+            async with backend.db.pooled(min_size=4, max_size=8):
                 yield
         else:
             yield
@@ -61,6 +61,8 @@ def create_app(
                 "Idempotency-Replayed",
                 "Retry-After",
             ],
+            # Browsers otherwise repeat the preflight request every ten minutes.
+            max_age=7200,
         )
 
     @app.middleware("http")
@@ -101,7 +103,32 @@ def create_app(
 
     app.openapi = schema
 
-    def endpoint(operation: dict[str, Any]):
+    async def read(
+        request: Request, operation: dict[str, Any], identity: Identity
+    ) -> Result:
+        """Run a GET whose handler checks access in the transaction it reads in.
+
+        Checking before the handler as well doubled the database round trips. A
+        handler that did not pass the check for this scope gets it here, before
+        its result or its error leaves the server.
+        """
+        failure = result = None
+        with recorded_access() as passed:
+            try:
+                call = await parse_call(request, operation, identity)
+                result = await backend.execute(call)
+            except ApiError as error:
+                if error.status >= 500:
+                    raise
+                failure = error
+        scope = operation["x-access"]
+        if (identity, scope) not in passed:
+            await authorize(identity, backend, scope)
+        if failure is not None:
+            raise failure
+        return result
+
+    def endpoint(operation: dict[str, Any], method: str):
         scope = operation["x-access"]
         response_schemas = {
             int(status): validator(schema)
@@ -137,10 +164,17 @@ def create_app(
             if scope == "receipt":
                 token = receipt_token(request.headers.getlist("authorization"))
                 result = await backend.deletion_status(token)
+            elif (
+                method == "get"
+                and isinstance(backend, PostgresBackend)
+                and name not in {"getMe", "currentPolicies"}
+            ):
+                identity = await authenticate(request, verifier)
+                result = await read(request, operation, identity)
             else:
-                identity, access = await authorize(
-                    request,
-                    verifier,
+                identity = await authenticate(request, verifier)
+                access = await authorize(
+                    identity,
                     backend,
                     scope,
                     allow_unprovisioned=name in {"currentPolicies", "bootstrapMe"},
@@ -187,7 +221,7 @@ def create_app(
         for method, operation in operations.items():
             app.add_api_route(
                 path,
-                endpoint(operation),
+                endpoint(operation, method),
                 methods=[method.upper()],
                 name=operation["operationId"],
             )

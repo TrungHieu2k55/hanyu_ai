@@ -4,11 +4,30 @@ import random
 from datetime import date
 
 from app.core.ports import Call, Result
-from app.infrastructure.postgres import many, one
+from app.infrastructure.postgres import many, together
 
 # A learner with difficult words sees one every other day.
 _WITH_HARD_WORD = ("hard_word", "quiz", "hard_word", "word")
 _WITHOUT_HARD_WORD = ("quiz", "word")
+
+_HARD_WORDS = """
+SELECT i.id::text AS item_id, i.entry_id::text AS entry_id,
+       coalesce(v.hanzi, p.hanzi) AS hanzi,
+       coalesce(r.pinyin_display, p.pinyin) AS pinyin,
+       coalesce(r.vietnamese, p.vietnamese) AS vietnamese,
+       m.misses
+FROM app.learning_items i
+JOIN app.review_schedules s ON s.item_id=i.id AND s.owner_id=i.owner_id
+JOIN (SELECT item_id, count(*) AS misses FROM app.review_events
+      WHERE owner_id=%(owner)s AND quality=0 GROUP BY item_id) m ON m.item_id=i.id
+LEFT JOIN app.vocabulary v ON v.id=i.entry_id
+LEFT JOIN app.vocabulary_revisions r ON r.id=i.vocabulary_revision_id
+LEFT JOIN app.personal_entries p ON p.id=i.personal_entry_id AND p.owner_id=i.owner_id
+WHERE i.owner_id=%(owner)s AND i.status='active' AND s.archived_at IS NULL
+  AND (s.last_quality=0 OR (m.misses>=2 AND s.repetitions<3))
+  AND coalesce(r.vietnamese, p.vietnamese) IS NOT NULL
+ORDER BY m.misses DESC, i.id LIMIT 5
+"""
 
 
 def card_kind(day: date, has_hard_word: bool) -> str:
@@ -39,21 +58,25 @@ class StudyToday:
         owner = call.identity.user_id
         async with self.db.transaction(call.identity) as tx:
             await self.accounts.require_access(tx, call.identity)
-            state = await one(
+            # The words are read with the date they depend on, in one round trip.
+            (state,), hard_words = await together(
                 tx,
-                """
-                WITH day AS (SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today)
-                SELECT day.today, p.hsk_target AS level, EXISTS (
-                    SELECT 1 FROM app.vocabulary_path_progress g
-                    WHERE g.owner_id=p.id AND g.score IS NOT NULL AND g.draft IS NULL
-                      AND (g.updated_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date=day.today
-                ) AS lesson_done
-                FROM day JOIN app.profiles p ON p.id=%s
-                """,
-                (owner,),
+                (
+                    """
+                    WITH day AS (SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today)
+                    SELECT day.today, p.hsk_target AS level, EXISTS (
+                        SELECT 1 FROM app.vocabulary_path_progress g
+                        WHERE g.owner_id=p.id AND g.score IS NOT NULL AND g.draft IS NULL
+                          AND (g.updated_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date=day.today
+                    ) AS lesson_done
+                    FROM day JOIN app.profiles p ON p.id=%s
+                    """,
+                    (owner,),
+                ),
+                (_HARD_WORDS, {"owner": owner}),
             )
             day = state["today"]
-            hard = await self._hard_word(tx, owner, day)
+            hard = hard_words[day.toordinal() % len(hard_words)] if hard_words else None
             kind = card_kind(day, hard is not None)
             card = (
                 {"kind": kind, **hard}
@@ -68,31 +91,6 @@ class StudyToday:
                 "card": card,
             },
         )
-
-    async def _hard_word(self, tx, owner, day):
-        rows = await many(
-            tx,
-            """
-            SELECT i.id::text AS item_id, i.entry_id::text AS entry_id,
-                   coalesce(v.hanzi, p.hanzi) AS hanzi,
-                   coalesce(r.pinyin_display, p.pinyin) AS pinyin,
-                   coalesce(r.vietnamese, p.vietnamese) AS vietnamese,
-                   m.misses
-            FROM app.learning_items i
-            JOIN app.review_schedules s ON s.item_id=i.id AND s.owner_id=i.owner_id
-            JOIN (SELECT item_id, count(*) AS misses FROM app.review_events
-                  WHERE owner_id=%(owner)s AND quality=0 GROUP BY item_id) m ON m.item_id=i.id
-            LEFT JOIN app.vocabulary v ON v.id=i.entry_id
-            LEFT JOIN app.vocabulary_revisions r ON r.id=i.vocabulary_revision_id
-            LEFT JOIN app.personal_entries p ON p.id=i.personal_entry_id AND p.owner_id=i.owner_id
-            WHERE i.owner_id=%(owner)s AND i.status='active' AND s.archived_at IS NULL
-              AND (s.last_quality=0 OR (m.misses>=2 AND s.repetitions<3))
-              AND coalesce(r.vietnamese, p.vietnamese) IS NOT NULL
-            ORDER BY m.misses DESC, i.id LIMIT 5
-            """,
-            {"owner": owner},
-        )
-        return rows[day.toordinal() % len(rows)] if rows else None
 
     async def _new_word(self, tx, owner, day, level, kind):
         # The order depends only on the day, so saving the word does not swap it.

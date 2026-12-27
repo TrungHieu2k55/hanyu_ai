@@ -53,6 +53,7 @@ def placement_version(questions):
 class LearningPlan:
     def __init__(self, db, accounts):
         self.db, self.accounts = db, accounts
+        self._preferences_ready = False
 
     async def _questions(self, tx):
         rows = await many(
@@ -121,15 +122,19 @@ class LearningPlan:
         owner = call.identity.user_id
         async with self.db.transaction(call.identity) as tx:
             await self.accounts.require_access(tx, call.identity)
-            ready = await one(
-                tx,
-                "SELECT to_regclass('app.vocabulary_learning_preferences') IS NOT NULL AS ready",
-            )
+            # Once the optional table exists it stays, so only its absence is re-read.
+            if not self._preferences_ready:
+                row = await one(
+                    tx,
+                    "SELECT to_regclass('app.vocabulary_learning_preferences') IS NOT NULL AS ready",
+                )
+                self._preferences_ready = row["ready"]
+            ready = self._preferences_ready
             # Deployments without the optional preference table still return 10.
             # Use only static SQL fragments here. The owner remains a bound parameter.
             target = (
                 "(SELECT daily_new_target FROM app.vocabulary_learning_preferences WHERE owner_id=%(owner)s)"
-                if ready["ready"] else "NULL::integer"
+                if ready else "NULL::integer"
             )
             stats = await one(
                 tx,
@@ -161,7 +166,7 @@ class LearningPlan:
             200,
             {
                 **stats,
-                "target_editable": ready["ready"],
+                "target_editable": ready,
             },
         )
 

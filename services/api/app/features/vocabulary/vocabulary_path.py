@@ -9,7 +9,7 @@ from app.core.ports import Call, Result
 from app.features.media.learning_images import public_illustration
 from app.features.vocabulary.practice_sync import save_assessment_mistakes
 from app.infrastructure.operations import fingerprint, lock_owner
-from app.infrastructure.postgres import many, one
+from app.infrastructure.postgres import many, one, together
 
 COURSE_SQL = """
 SELECT l.id,l.revision,l.hsk_level,l.title,l.position,w.position AS slot,
@@ -165,8 +165,9 @@ class VocabularyPath:
         self.db, self.accounts = db, accounts
 
     @staticmethod
-    async def _catalog(tx, lesson_id=None):
-        rows = await many(tx, COURSE_SQL, (lesson_id, lesson_id))
+    async def _catalog(tx, lesson_id=None, rows=None):
+        if rows is None:
+            rows = await many(tx, COURSE_SQL, (lesson_id, lesson_id))
         related_ids = {
             item["entry_id"]
             for row in rows
@@ -273,17 +274,20 @@ class VocabularyPath:
         owner = call.identity.user_id
         async with self.db.transaction(call.identity) as tx:
             await self.accounts.require_access(tx, call.identity)
-            catalog = await self._catalog(tx)
-            rows = await many(
+            course, rows = await together(
                 tx,
-                """
-                SELECT p.lesson_id,p.revision,p.version,p.draft,p.score,l.title
-                FROM app.vocabulary_path_progress p
-                JOIN app.vocabulary_path_lessons l ON l.id=p.lesson_id AND l.revision=p.revision
-                WHERE p.owner_id=%s ORDER BY p.updated_at DESC, p.lesson_id, p.revision DESC
-            """,
-                (owner,),
+                (COURSE_SQL, (None, None)),
+                (
+                    """
+                    SELECT p.lesson_id,p.revision,p.version,p.draft,p.score,l.title
+                    FROM app.vocabulary_path_progress p
+                    JOIN app.vocabulary_path_lessons l ON l.id=p.lesson_id AND l.revision=p.revision
+                    WHERE p.owner_id=%s ORDER BY p.updated_at DESC, p.lesson_id, p.revision DESC
+                """,
+                    (owner,),
+                ),
             )
+            catalog = await self._catalog(tx, rows=course)
         progress = {(r["lesson_id"], r["revision"]): r for r in rows}
         resume = next(
             (
