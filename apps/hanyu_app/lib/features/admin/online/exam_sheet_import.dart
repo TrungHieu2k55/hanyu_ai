@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../core/files/local_file_handoff.dart';
 import '../../../core/files/local_file_transfer_platform.dart' show handoffFile;
 import '../../../core/network/learner_api.dart';
+import 'admin_sheet.dart';
 import 'exam_sheet.dart';
 
 typedef ExamSheetReady = void Function(List<Json> questions, String title);
@@ -36,7 +37,7 @@ class _ExamSheetPanelState extends State<ExamSheetPanel> {
       saved = await handoffFile(
         buildExamTemplate(),
         'hanyu-mau-de-thi.xlsx',
-        examSheetMime,
+        adminSheetMime,
       );
     } catch (_) {
       saved = FileHandoff.unavailable;
@@ -54,13 +55,13 @@ class _ExamSheetPanelState extends State<ExamSheetPanel> {
           XTypeGroup(
             label: 'Excel / CSV',
             extensions: ['xlsx', 'csv'],
-            mimeTypes: [examSheetMime, 'text/csv'],
+            mimeTypes: [adminSheetMime, 'text/csv'],
           ),
         ],
       );
       if (file == null) return;
-      if (await file.length() > examSheetMaxBytes) {
-        throw const ExamSheetException('Tệp lớn hơn 5 MB.');
+      if (await file.length() > adminSheetMaxBytes) {
+        throw const AdminSheetException('Tệp lớn hơn 5 MB.');
       }
       final parsed = parseExamSheet(await file.readAsBytes(), file.name);
       if (!mounted) return;
@@ -74,7 +75,7 @@ class _ExamSheetPanelState extends State<ExamSheetPanel> {
       setState(() {
         result = null;
         filename = null;
-        problem = error is ExamSheetException
+        problem = error is AdminSheetException
             ? error.message
             : 'Chưa mở được tệp. Thử lại.';
       });

@@ -1,38 +1,122 @@
 part of 'online_admin.dart';
 
-const importFields = [
-  'hanzi',
-  'reading_key',
-  'sense_id',
-  'pinyin_display',
-  'vietnamese',
-  'hsk_level',
-  'source_name',
-  'source_external_id',
-  'source_version',
-  'license',
-  'part_of_speech',
-  'example_hanzi',
-  'example_pinyin',
-  'example_vietnamese',
-  'topic',
-  'radical',
-  'structure',
-  'image_media_id',
-  'image_alt',
-  'image_source',
-];
-
 class OnlineAdminImport extends StatefulWidget {
-  const OnlineAdminImport({required this.api, super.key});
+  const OnlineAdminImport({required this.api, this.openDrafts, super.key});
   final LearnerApi api;
+  final VoidCallback? openDrafts;
   @override
   State<OnlineAdminImport> createState() => _ImportState();
 }
 
 class _ImportState extends State<OnlineAdminImport> {
-  XFile? file;
-  final issues = <int, String>{};
+  static const _pageSize = 10;
+  static const _ownSource = ('Hanyu AI biên soạn', 'Nội dung tự biên soạn');
+
+  final source = TextEditingController();
+  final license = TextEditingController();
+  bool ownContent = true;
+  bool onlyProblems = false;
+  bool picking = false;
+  bool working = false;
+
+  /// Changes with every edit, so a late answer never lands on newer rows.
+  int selection = 0;
+  int page = 0;
+  String? filename, problem;
+  WordSheet? sheet;
+  List<WordRow> words = [];
+  PreparedWords prepared = (records: [], problems: {});
+  Map<WordRow, String> serverProblems = {};
+  String? mediaId;
+  Json? batch;
+
+  @override
+  void dispose() {
+    source.dispose();
+    license.dispose();
+    super.dispose();
+  }
+
+  bool get needsSource => words.any(
+    (word) => word['source_name'].isEmpty || word['license'].isEmpty,
+  );
+
+  String? issue(WordRow word) =>
+      prepared.problems[word] ?? serverProblems[word];
+
+  /// Forgets what the server checked: the rows are different now.
+  void _changed() {
+    selection++;
+    mediaId = null;
+    batch = null;
+    problem = null;
+    serverProblems = {};
+    _prepare();
+  }
+
+  void _prepare() => prepared = prepareWords(
+    words,
+    source: ownContent ? _ownSource.$1 : source.text,
+    license: ownContent ? _ownSource.$2 : license.text,
+  );
+
+  void _useSheet(WordSheet value) {
+    sheet = value;
+    words = value.missing.isEmpty ? value.words : [];
+    page = 0;
+    _changed();
+    onlyProblems = prepared.problems.isNotEmpty;
+  }
+
+  Future<void> _template() async {
+    FileHandoff? saved;
+    try {
+      saved = await handoffFile(
+        buildWordTemplate(),
+        'hanyu-mau-tu-vung.xlsx',
+        adminSheetMime,
+      );
+    } catch (_) {
+      saved = FileHandoff.unavailable;
+    }
+    if (mounted && saved == FileHandoff.unavailable) {
+      setState(() => problem = 'Chưa tải được file mẫu. Thử lại.');
+    }
+  }
+
+  Future<void> _pick() async {
+    setState(() => picking = true);
+    try {
+      final file = await openFile(
+        acceptedTypeGroups: const [
+          XTypeGroup(
+            label: 'Excel / CSV',
+            extensions: ['xlsx', 'csv'],
+            mimeTypes: [adminSheetMime, 'text/csv'],
+          ),
+        ],
+      );
+      if (file == null) return;
+      if (await file.length() > adminSheetMaxBytes) {
+        throw const AdminSheetException('Tệp lớn hơn 5 MB.');
+      }
+      final parsed = parseWordSheet(await file.readAsBytes(), file.name);
+      if (!mounted) return;
+      setState(() {
+        filename = file.name;
+        _useSheet(parsed);
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(
+        () => problem = error is AdminSheetException
+            ? error.message
+            : 'Chưa mở được tệp. Thử lại.',
+      );
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
 
   Future<void> _history() async {
     Future<Json>? history;
@@ -54,7 +138,7 @@ class _ImportState extends State<OnlineAdminImport> {
               content: (page) {
                 final rows = jsonRows(page);
                 if (rows.isEmpty) {
-                  return const Text('Chưa có tệp còn hiệu lực.');
+                  return const Text('Chưa có đợt nhập nào.');
                 }
                 return ListView.separated(
                   shrinkWrap: true,
@@ -62,16 +146,19 @@ class _ImportState extends State<OnlineAdminImport> {
                   separatorBuilder: (_, _) => const Divider(height: 1),
                   itemBuilder: (context, index) {
                     final row = rows[index];
-                    final key = row['id'] as String;
+                    final total = row['total_rows'] as int;
                     return ListTile(
-                      title: Text(
-                        'Đợt ${key.substring(0, 8)} · ${row['total_rows']} dòng',
-                      ),
+                      title: Text(_batchStatus(row)),
                       subtitle: Text(
-                        '${_status(row)} · ${row['invalid_rows']} dòng lỗi',
+                        [
+                          total == 0 ? 'Chưa kiểm tra' : '$total từ',
+                          if (row['invalid_rows'] case final int count
+                              when count > 0)
+                            '$count dòng lỗi',
+                        ].join(' · '),
                       ),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.pop(dialog, key),
+                      onTap: () => Navigator.pop(dialog, row['id'] as String),
                     );
                   },
                 );
@@ -91,8 +178,7 @@ class _ImportState extends State<OnlineAdminImport> {
     final ticket = ++selection;
     try {
       final data = await widget.api.get('/v1/admin/imports/$id/source');
-      if (ticket != selection || !mounted) return;
-      _loadSource(data);
+      if (mounted && ticket == selection) setState(() => _resume(data));
     } catch (e) {
       if (mounted && ticket == selection) {
         setState(() => problem = onlineError(e));
@@ -100,174 +186,162 @@ class _ImportState extends State<OnlineAdminImport> {
     }
   }
 
-  void _loadSource(Json data) {
-    final info = data['batch'] as Json;
-    final columns = List<String>.from(data['columns'] as List);
-    final records = [
-      for (final row in data['rows'] as List) List<String>.from(row as List),
-    ];
-    final saved = Map<String, String>.from(data['mapping'] as Json);
-    final errors = {
+  static String _batchStatus(Json current) => switch (current['status']) {
+    'uploaded' || 'mapped' => 'Đang làm dở',
+    'validated' => 'Đã kiểm tra, chờ lưu bản nháp',
+    'invalid' => 'Có dòng cần sửa',
+    'completed' => 'Đã lưu bản nháp',
+    _ => 'Chưa rõ trạng thái',
+  };
+
+  void _resume(Json data) {
+    final saved = data['batch'] as Json;
+    filename = 'Đợt nhập trước';
+    _useSheet(
+      wordSheet(List<String>.from(data['columns'] as List), [
+        for (final (index, row) in (data['rows'] as List).indexed)
+          (line: index + 2, cells: List<String>.from(row as List)),
+      ], Map<String, String>.from(data['mapping'] as Json)),
+    );
+    batch = saved;
+    _markRows(data, byLine: true);
+    onlyProblems = words.any((word) => issue(word) != null);
+  }
+
+  /// The server counts lines in the file it was sent, which has no gaps; rows
+  /// of a resumed file already carry those numbers.
+  void _markRows(Json data, {bool byLine = false}) {
+    final messages = {
       for (final item in jsonRows(data, 'errors'))
-        (item['line_number'] as int) - 2: (item['messages'] as List).join(
-          ' · ',
-        ),
+        item['line_number'] as int: (item['messages'] as List).join(' · '),
     };
-    setState(() {
-      resetUpload();
-      batch = info;
-      file = XFile.fromData(
-        Uint8List(0),
-        name: "tu-vung-${info['id']}.csv",
-        mimeType: 'text/csv',
+    final lines = {for (final word in words) word.line: word};
+    serverProblems = {
+      for (final entry in messages.entries)
+        if (byLine ? lines[entry.key] : words.elementAtOrNull(entry.key - 2)
+            case final WordRow word)
+          word: entry.value,
+    };
+  }
+
+  Future<void> _check(String key) async {
+    final ticket = selection;
+    bool current() => mounted && ticket == selection;
+    // Every step keeps its own key, so trying again resumes where it stopped.
+    String step(String name) => const Uuid().v5(key, name);
+    final upload = wordUpload(prepared.records);
+    if (mediaId == null) {
+      final media = await widget.api.upload(
+        '/v1/admin/media',
+        step('upload'),
+        field: 'file',
+        bytes: upload.bytes,
+        mime: 'text/csv',
+        filename: 'tu-vung.csv',
+        fields: {'kind': 'import_file'},
       );
-      csvRows = records;
-      suggestMapping(columns);
-      if (saved.isNotEmpty) {
-        savedMapping = saved;
-        mapping
-          ..clear()
-          ..addEntries(saved.entries.where((e) => columns.contains(e.key)));
-      }
-      issues.addAll(errors);
-      previewPage = (issues.keys.firstOrNull ?? 0) ~/ 10;
+      if (!current()) return;
+      mediaId = media['media_id'] as String;
+      // A resumed file is checked again as a new one.
+      batch = null;
+    }
+    if (batch == null) {
+      final created = await widget.api.write(
+        '/v1/admin/imports',
+        step('create'),
+        {'file_media_id': mediaId},
+      );
+      if (!current()) return;
+      batch = created;
+    }
+    final path = '/v1/admin/imports/${batch!['id']}';
+    if (batch!['status'] == 'uploaded') {
+      final mapped = await widget.api.write('$path/mapping', step('mapping'), {
+        'expected_mapping_version': batch!['mapping_version'],
+        'columns': upload.mapping,
+      }, method: 'PATCH');
+      if (!current()) return;
+      batch = mapped;
+    }
+    final report = await widget.api.change(
+      'POST',
+      '$path/validate',
+      step('validate'),
+    );
+    if (!current()) return;
+    if (report['status'] == 'invalid') {
+      final details = await widget.api.get('$path/source');
+      if (!current()) return;
+      _markRows(details);
+    }
+    setState(() {
+      batch = report;
+      page = 0;
+      onlyProblems = serverProblems.isNotEmpty;
     });
   }
 
-  String _status(Json current) => switch (current['status']) {
-    'uploaded' => 'Ánh xạ cột',
-    'mapped' => 'Sẵn sàng kiểm tra',
-    'validated' => 'Sẵn sàng tạo bản nháp',
-    'invalid' => 'Cần sửa các dòng lỗi',
-    'completed' => 'Đã nhập học liệu nháp',
-    _ => 'Chưa xác định trạng thái',
-  };
-
-  int selection = 0;
-  String? mediaId;
-  Json? batch;
-  String? problem;
-  final mapping = <String, String>{};
-
-  Map<String, String>? savedMapping;
-  bool get mappingMatches =>
-      savedMapping != null &&
-      savedMapping!.length == mapping.length &&
-      savedMapping!.entries.every((entry) => mapping[entry.key] == entry.value);
-  List<String> header = [];
-  List<List<String>> csvRows = [];
-  int previewPage = 0;
-  bool get isExcel => file?.name.toLowerCase().endsWith('.xlsx') == true;
-
-  void resetUpload() {
-    selection++;
-    issues.clear();
-    mediaId = null;
-    batch = null;
-    savedMapping = null;
-    problem = null;
-  }
-
-  void suggestMapping(List<String> columns) {
-    header = columns;
-    mapping
-      ..clear()
-      ..addEntries(
-        columns
-            .where(importFields.contains)
-            .map((value) => MapEntry(value, value)),
-      );
-  }
-
-  Future<void> copyTemplate({bool download = false}) async {
-    final sample = [
-      importFields,
-      [
-        '安排',
-        'an1pai2',
-        '',
-        'ānpái',
-        'sắp xếp',
-        '4',
-        'Hanyu AI demo',
-        'demo-arrange',
-        '1',
-        'Nội dung tự biên soạn',
-        'động từ',
-        '我安排了会议。',
-        'Wǒ ānpái le huìyì.',
-        'Tôi đã sắp xếp cuộc họp.',
-        'Công việc',
-        '扌',
-        'Trái – phải',
-        '',
-        '',
-        '',
-      ],
-    ];
-    if (download) {
-      final csv = const ListToCsvConverter().convert(sample);
-      try {
-        final result = await handoffFile(
-          Uint8List.fromList(utf8.encode('\uFEFF$csv')),
-          'hanyu-tu-vung-hsk.csv',
-          'text/csv',
-        );
-        if (result == FileHandoff.unavailable) throw const FormatException();
-      } catch (_) {
-        if (mounted) {
-          setState(
-            () => problem = 'Không tải được mẫu. Bạn có thể sao chép mẫu CSV.',
-          );
-        }
-      }
+  Future<void> _confirm(String key) async {
+    final ticket = selection;
+    final current = batch!;
+    if (!await confirmOnline(
+      context,
+      'Lưu ${words.length} từ thành bản nháp?',
+      'Người học chưa thấy các từ này cho đến khi bạn duyệt và công bố. '
+          'Từ đã có trong kho sẽ được thêm một bản nháp mới theo file, '
+          'ảnh cũ cần gắn lại.',
+    )) {
       return;
     }
-    await Clipboard.setData(
-      ClipboardData(text: const ListToCsvConverter().convert(sample)),
+    if (!mounted || ticket != selection) return;
+    final completed = await widget.api.write(
+      '/v1/admin/imports/${current['id']}/confirm',
+      key,
+      {
+        'expected_mapping_version': current['mapping_version'],
+        'validated_hash': current['validated_hash'],
+      },
     );
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Đã sao chép mẫu CSV. Dán vào Excel hoặc trình soạn thảo.',
-          ),
-        ),
-      );
-    }
+    if (mounted && ticket == selection) setState(() => batch = completed);
   }
 
-  Future<void> editRow(int index) async {
-    final row = csvRows[index];
-    if (row.length > header.length &&
-        !await confirmOnline(
-          context,
-          'Dòng có cột thừa',
-          'Lưu chỉnh sửa sẽ bỏ ${row.length - header.length} ô không có tiêu đề. Tiếp tục?',
-        )) {
-      return;
-    }
-    if (!mounted) return;
-    final controls = [
-      for (var i = 0; i < header.length; i++)
-        TextEditingController(text: i < row.length ? row[i] : ''),
-    ];
-    final route = DialogRoute<List<String>>(
+  Future<void> _edit(WordRow word) async {
+    final keys = [for (final field in wordFields) field.key, 'reading_key'];
+    final controls = {
+      for (final key in keys) key: TextEditingController(text: word[key]),
+    };
+    final route = DialogRoute<WordRow?>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Sửa dòng ${index + 2}'),
+      builder: (dialog) => AlertDialog(
+        title: Text('Sửa dòng ${word.line}'),
         content: SizedBox(
-          width: 500,
+          width: 520,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (var i = 0; i < header.length; i++)
+                if (issue(word) case final String message)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Text(
+                      message,
+                      style: TextStyle(
+                        color: Theme.of(dialog).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                for (final key in keys)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 12),
                     child: TextField(
-                      controller: controls[i],
-                      decoration: InputDecoration(labelText: header[i]),
+                      controller: controls[key],
+                      decoration: key == 'reading_key'
+                          ? const InputDecoration(
+                              labelText: 'Cách đọc dạng số',
+                              helperText: 'Để trống, app tự tạo từ Pinyin.',
+                            )
+                          : InputDecoration(labelText: wordFieldTitle(key)),
                     ),
                   ),
               ],
@@ -276,14 +350,29 @@ class _ImportState extends State<OnlineAdminImport> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
+            // An empty row stands for "take it out".
+            onPressed: () =>
+                Navigator.pop(dialog, WordRow(word.line, const {})),
+            child: const Text('Bỏ dòng này'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
             child: const Text('Hủy'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(
-              dialogContext,
-              controls.map((c) => c.text).toList(),
-            ),
+            onPressed: () {
+              final edited = {
+                ...word.values,
+                for (final key in keys) key: controls[key]!.text.trim(),
+              };
+              final reading = edited['reading_key'] != word['reading_key'];
+              if (!reading &&
+                  (edited['pinyin_display'] != word['pinyin_display'] ||
+                      edited['hanzi'] != word['hanzi'])) {
+                edited['reading_key'] = '';
+              }
+              Navigator.pop(dialog, WordRow(word.line, edited));
+            },
             child: const Text('Lưu dòng'),
           ),
         ],
@@ -291,100 +380,34 @@ class _ImportState extends State<OnlineAdminImport> {
     );
     try {
       final result = await Navigator.of(context).push(route);
-      if (result != null && mounted) {
-        setState(() {
-          csvRows[index] = result;
-          final previousIssues = Map<int, String>.of(issues)..remove(index);
-          resetUpload();
-          issues.addAll(previousIssues);
-        });
-      }
+      if (result == null || !mounted) return;
+      setState(() {
+        // Problems found on other rows still stand until the next check.
+        final others = {...serverProblems}..remove(word);
+        words = [
+          for (final row in words)
+            if (!identical(row, word))
+              row
+            else if (result.values.isNotEmpty)
+              result,
+        ];
+        _changed();
+        serverProblems = others;
+        if (!words.any((row) => issue(row) != null)) onlyProblems = false;
+      });
     } finally {
       await route.completed;
-      for (final control in controls) {
+      for (final control in controls.values) {
         control.dispose();
       }
     }
   }
 
-  String get path => '/v1/admin/imports/${batch!['id']}';
-
-  Future<void> pick() async {
-    try {
-      final selected = await openFile(
-        acceptedTypeGroups: const [
-          XTypeGroup(
-            label: 'CSV / Excel',
-            extensions: ['csv', 'xlsx'],
-            mimeTypes: [
-              'text/csv',
-              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            ],
-          ),
-        ],
-      );
-      if (selected == null || !mounted) return;
-      if (await selected.length() > 5 * 1024 * 1024) {
-        throw const FormatException();
-      }
-      final excel = selected.name.toLowerCase().endsWith('.xlsx');
-      final rows = excel
-          ? <List<dynamic>>[]
-          : const CsvToListConverter(
-              eol: '\n',
-              shouldParseNumbers: false,
-              allowInvalid: false,
-            ).convert(
-              utf8
-                  .decode(await selected.readAsBytes())
-                  .replaceFirst('\uFEFF', '')
-                  .replaceAll('\r\n', '\n')
-                  .replaceAll('\r', '\n'),
-            );
-      final columns = excel
-          ? <String>[]
-          : rows.first.map((item) => item.toString().trim()).toList();
-      if ((!excel && (rows.length < 2 || rows.length > 1001)) ||
-          columns.length > 32 ||
-          columns.any((value) => value.isEmpty || value.length > 1000) ||
-          columns.toSet().length != columns.length) {
-        throw const FormatException();
-      }
-      if (mounted) {
-        setState(() {
-          resetUpload();
-          file = selected;
-          csvRows = excel
-              ? []
-              : rows
-                    .skip(1)
-                    .map((row) => row.map((value) => value.toString()).toList())
-                    .toList();
-          previewPage = 0;
-          suggestMapping(columns);
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => problem = 'Chọn CSV UTF-8 hoặc Excel .xlsx dưới 5 MiB, có hàng tiêu đề duy nhất.',
-        );
-      }
-    }
-  }
-
-  void show(Json data) {
-    if (!mounted) return;
-    setState(() {
-      batch = data;
-      issues.clear();
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
-    final picked = file;
-    final current = batch;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final completed = batch?['status'] == 'completed';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -393,338 +416,315 @@ class _ImportState extends State<OnlineAdminImport> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Nhập hàng loạt từ vựng',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 8),
               const Text(
-                'Dùng mẫu CSV hoặc Excel (một trang tính), tối đa 1.000 dòng. Thêm chủ đề, bộ thủ, cấu tạo và ví dụ. Để gắn ảnh, điền đủ mã ảnh đã tải, mô tả và nguồn vào 3 cột cuối.',
+                'Mỗi dòng trong file là một từ. Chỉ cần Hán tự, Pinyin và nghĩa; '
+                'các cột khác có thể để trống.',
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               Wrap(
-                spacing: 8,
+                spacing: 12,
                 runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
-                    onPressed: _history,
+                    onPressed: _template,
+                    icon: const Icon(Icons.download_outlined),
+                    label: const Text('Tải file mẫu'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: picking || working ? null : _pick,
+                    icon: const Icon(Icons.upload_file_outlined),
+                    label: Text(
+                      filename == null ? 'Chọn file Excel' : 'Chọn file khác',
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: working ? null : _history,
                     icon: const Icon(Icons.history),
                     label: const Text('Tiếp tục đợt nhập'),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: () => copyTemplate(download: true),
-                    icon: const Icon(Icons.download_outlined),
-                    label: const Text('Tải mẫu CSV'),
-                  ),
-                  FilledButton.icon(
-                    onPressed: pick,
-                    icon: const Icon(Icons.upload_file),
-                    label: const Text('Chọn CSV / Excel'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => copyTemplate(),
-                    icon: const Icon(Icons.copy_outlined),
-                    label: const Text('Sao chép mẫu CSV'),
-                  ),
                 ],
               ),
+              if (problem case final String message) ...[
+                const SizedBox(height: 16),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(message, style: TextStyle(color: colors.error)),
+                ),
+              ],
             ],
           ),
         ),
         const SizedBox(height: 16),
-        if (problem != null) Text(problem!),
-        if (current?['status'] == 'invalid' && issues.isEmpty)
-          TextButton.icon(
-            onPressed: () async {
-              final version = selection;
-              try {
-                final source = await widget.api.get('$path/source');
-                if (mounted && selection == version) _loadSource(source);
-              } catch (e) {
-                if (mounted && selection == version) {
-                  setState(() => problem = onlineError(e));
-                }
-              }
-            },
-            icon: const Icon(Icons.error_outline),
-            label: const Text('Xem và sửa các dòng lỗi'),
-          ),
-        if (picked != null) Text(picked.name),
-        if (csvRows.isNotEmpty && current?['status'] != 'completed') ...[
+        if (completed)
+          _done(theme)
+        else if (sheet case final WordSheet table)
           AdminSurface(
             padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Xem trước ${csvRows.length} dòng',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const Text(
-                  'Bấm Sửa để chỉnh dữ liệu trước khi xác nhận. Sửa dòng sẽ tạo đợt tải mới.',
-                ),
-                const SizedBox(height: 8),
-                for (
-                  var index = previewPage * 10;
-                  index < csvRows.length && index < (previewPage + 1) * 10;
-                  index++
-                )
-                  ListTile(
-                    title: Text('Dòng ${index + 2}'),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          csvRows[index].take(4).join(' · '),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (issues[index] case final String message)
-                          Text(
-                            message,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                          ),
-                      ],
-                    ),
-                    trailing: TextButton(
-                      onPressed: () => editRow(index),
-                      child: const Text('Sửa'),
-                    ),
-                  ),
-                Wrap(
-                  spacing: 12,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'Trang ${previewPage + 1} / ${(csvRows.length + 9) ~/ 10}',
-                    ),
-                    OutlinedButton(
-                      onPressed: previewPage == 0
-                          ? null
-                          : () => setState(() => previewPage--),
-                      child: const Text('Trước'),
-                    ),
-                    OutlinedButton(
-                      onPressed: (previewPage + 1) * 10 >= csvRows.length
-                          ? null
-                          : () => setState(() => previewPage++),
-                      child: const Text('Sau'),
-                    ),
-                    OutlinedButton(
-                      onPressed: (previewPage + 1) * 10 >= csvRows.length
-                          ? null
-                          : () => setState(
-                              () => previewPage = (csvRows.length - 1) ~/ 10,
-                            ),
-                      child: const Text('Cuối'),
-                    ),
-                    OutlinedButton(
-                      onPressed: previewPage == 0
-                          ? null
-                          : () => setState(() => previewPage = 0),
-                      child: const Text('Đầu'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-        if (picked != null && mediaId == null)
-          OnlineAction(
-            label: 'Tải tệp học liệu',
-            intent: 'csv:$selection',
-            submit: (key) async {
-              final currentSelection = selection;
-              final excel = isExcel;
-              final bytes = excel
-                  ? await picked.readAsBytes()
-                  : utf8.encode(
-                      const ListToCsvConverter().convert([header, ...csvRows]),
-                    );
-              final result = await widget.api.upload(
-                '/v1/admin/media',
-                key,
-                field: 'file',
-                bytes: bytes,
-                mime: excel
-                    ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-                    : 'text/csv',
-                filename: picked.name,
-                fields: {'kind': 'import_file'},
-              );
-              if (mounted && currentSelection == selection) {
-                setState(() {
-                  mediaId = result['media_id'] as String;
-                  if (excel) {
-                    suggestMapping(
-                      List<String>.from(result['columns'] as List),
-                    );
-                  }
-                });
-              }
-            },
-          ),
-        if (mediaId != null && current == null)
-          OnlineAction(
-            label: 'Tạo đợt import',
-            intent: 'batch:$mediaId',
-            submit: (key) async {
-              final version = selection;
-              final result = await widget.api.write('/v1/admin/imports', key, {
-                'file_media_id': mediaId,
-              });
-              if (!mounted || selection != version) return;
-              show(result);
-              if (isExcel) {
-                final source = await widget.api.get('$path/source');
-                if (mounted && selection == version) _loadSource(source);
-              }
-            },
-          ),
-        if (current != null) ...[
-          AdminSurface(
-            padding: const EdgeInsets.all(20),
-            child: ListTile(
-              title: Text(_status(current)),
-              subtitle: Text(
-                current['status'] == 'completed'
-                    ? "${current['inserted_rows']} mục tạo mới, ${current['updated_rows']} mục cập nhật."
-                    : "${current['valid_rows']} dòng hợp lệ, ${current['invalid_rows']} dòng lỗi.",
+            child: IgnorePointer(
+              ignoring: working,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: table.missing.isNotEmpty
+                    ? _chooseColumns(theme, table)
+                    : _review(theme, table),
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          if (!['confirmed', 'completed'].contains(current['status'])) ...[
-            for (final column in header)
-              DropdownButtonFormField<String>(
-                key: ValueKey('$selection:$column'),
-                initialValue: mapping[column] ?? '',
-                isExpanded: true,
-                decoration: InputDecoration(labelText: column),
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('Bỏ qua')),
-                  for (final target in importFields)
-                    DropdownMenuItem(value: target, child: Text(target)),
-                ],
-                onChanged: (value) => setState(() {
-                  if (value == null || value.isEmpty) {
-                    mapping.remove(column);
-                  } else {
-                    mapping[column] = value;
-                  }
+      ],
+    );
+  }
+
+  Widget _done(ThemeData theme) {
+    final added = batch!['inserted_rows'] as int;
+    final updated = batch!['updated_rows'] as int;
+    return AdminSurface(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              added + updated == 0
+                  ? 'Không có gì mới. Các từ trong file đã có sẵn trong kho.'
+                  : 'Đã lưu bản nháp: $added từ mới, $updated từ cập nhật.',
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text('Việc tiếp theo là xem lại, gửi duyệt rồi công bố.'),
+          if (widget.openDrafts case final open?) ...[
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: open,
+              child: const Text('Xem từ vựng bản nháp'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Only for files with their own headers; the template never gets here.
+  List<Widget> _chooseColumns(ThemeData theme, WordSheet table) => [
+    Text(filename!, style: theme.textTheme.titleMedium),
+    const SizedBox(height: 4),
+    const Text('Chưa nhận ra vài cột. Chọn cột tương ứng trong file của bạn.'),
+    const SizedBox(height: 16),
+    for (final key in table.missing)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: DropdownButtonFormField<int>(
+          key: ValueKey('$selection:$key'),
+          isExpanded: true,
+          decoration: InputDecoration(labelText: 'Cột ${wordFieldTitle(key)}'),
+          items: [
+            for (final index in table.unused)
+              DropdownMenuItem(value: index, child: Text(table.header[index])),
+          ],
+          onChanged: (index) => setState(() {
+            if (index != null) _useSheet(table.assign(key, index));
+          }),
+        ),
+      ),
+  ];
+
+  List<Widget> _review(ThemeData theme, WordSheet table) {
+    final colors = theme.colorScheme;
+    final broken = [
+      for (final word in words)
+        if (issue(word) != null) word,
+    ];
+    final shown = onlyProblems ? broken : words;
+    final pages = (shown.length + _pageSize - 1) ~/ _pageSize;
+    final current = pages == 0 ? 0 : page.clamp(0, pages - 1);
+    final ready = batch?['status'] == 'validated' && broken.isEmpty;
+    final sourceReady =
+        !needsSource ||
+        ownContent ||
+        source.text.trim().isNotEmpty && license.text.trim().isNotEmpty;
+    return [
+      Text(filename!, style: theme.textTheme.titleMedium),
+      const SizedBox(height: 4),
+      Semantics(
+        liveRegion: true,
+        child: Text(
+          broken.isEmpty
+              ? ready
+                    ? '${words.length} từ đã kiểm tra, không có lỗi.'
+                    : '${words.length} từ.'
+              : '${words.length} từ, ${broken.length} dòng cần sửa.',
+          style: broken.isEmpty ? null : TextStyle(color: colors.error),
+        ),
+      ),
+      if (table.unused.isNotEmpty) ...[
+        const SizedBox(height: 4),
+        Text(
+          'Không dùng cột: ${table.unused.map((index) => table.header[index]).join(', ')}.',
+          style: TextStyle(color: colors.onSurfaceVariant),
+        ),
+      ],
+      if (needsSource) ...[
+        const SizedBox(height: 20),
+        Text('Nội dung này từ đâu?', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (own, label) in const [
+              (true, 'Tự biên soạn'),
+              (false, 'Lấy từ nguồn khác'),
+            ])
+              ChoiceChip(
+                label: Text(label),
+                selected: ownContent == own,
+                onSelected: (_) => setState(() {
+                  ownContent = own;
+                  _changed();
                 }),
               ),
-            OnlineAction(
-              label: 'Lưu ánh xạ cột',
-              intent:
-                  'map:${current['id']}:${current['mapping_version']}:$mapping',
-              enabled:
-                  mapping.isNotEmpty &&
-                  mapping.values.toSet().length == mapping.length,
-              submit: (key) async {
-                final version = selection;
-                final submitted = Map<String, String>.of(mapping);
-                final data = await widget.api.write('$path/mapping', key, {
-                  'expected_mapping_version': current['mapping_version'],
-                  'columns': submitted,
-                }, method: 'PATCH');
-                if (mounted && version == selection) {
-                  setState(() {
-                    savedMapping = submitted;
-                    batch = data;
-                    issues.clear();
-                  });
-                }
-              },
-            ),
-            if (mappingMatches &&
-                ['mapped', 'invalid', 'validated'].contains(current['status']))
-              OnlineAction(
-                label: 'Kiểm tra dữ liệu',
-                intent:
-                    'validate:${current['id']}:${current['mapping_version']}',
-                submit: (key) async {
-                  final version = selection;
-                  final uri = path;
-                  final report = await widget.api.change(
-                    'POST',
-                    '$uri/validate',
-                    key,
-                  );
-                  if (!mounted || selection != version) return;
-                  show(report);
-                  if (report['status'] == 'invalid' || isExcel) {
-                    final details = await widget.api.get('$uri/source');
-                    if (mounted && selection == version) _loadSource(details);
-                  }
-                },
-              ),
-            if (mappingMatches && current['status'] == 'validated')
-              OnlineAction(
-                label: 'Xác nhận tạo bản nháp',
-                intent: 'confirm:${current['validated_hash']}',
-                submit: (key) async {
-                  final version = selection;
-                  final uri = path;
-                  if (!await confirmOnline(
-                    context,
-                    'Xác nhận import?',
-                    'Các dòng đã kiểm tra sẽ được lưu dưới dạng bản nháp.',
-                  )) {
-                    return;
-                  }
-                  if (!mounted || selection != version) return;
-                  final completed = await widget.api.write(
-                    '$uri/confirm',
-                    key,
-                    {
-                      'expected_mapping_version': current['mapping_version'],
-                      'validated_hash': current['validated_hash'],
-                    },
-                  );
-                  if (mounted && selection == version) show(completed);
-                },
-              ),
           ],
-          TextButton(
-            onPressed: () async {
-              try {
-                final version = selection;
-                final source = await widget.api.get('$path/source');
-                if (mounted && selection == version) _loadSource(source);
-              } catch (error) {
-                if (mounted) setState(() => problem = onlineError(error));
-              }
-            },
-            child: const Text('Cập nhật trạng thái'),
-          ),
-          OnlineLink(
-            'Xem từng dòng',
-            _AdminPages(
-              searchEnabled: false,
-              load: (query) => widget.api.get('$path/rows', query: query),
-              content: (data, _, _) => Column(
-                children: [
-                  for (final row in jsonRows(data))
-                    ListTile(
-                      title: Text("Dòng ${row['line_number']}"),
-                      subtitle: Text(
-                        jsonRows(
-                          row,
-                          'errors',
-                        ).map((error) => error['message']).join('\n'),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+        ),
+        if (!ownContent) ...[
+          const SizedBox(height: 16),
+          AdminFieldPairs(
+            children: [
+              for (final (control, label, hint) in [
+                (source, 'Tên nguồn', 'Ví dụ: Giáo trình HSK 2'),
+                (license, 'Quyền sử dụng', 'Ví dụ: Đã được tác giả cho phép'),
+              ])
+                TextField(
+                  controller: control,
+                  maxLength: 500,
+                  decoration: InputDecoration(
+                    labelText: label,
+                    helperText: hint,
+                    counterText: '',
+                  ),
+                  onChanged: (_) => setState(_changed),
+                ),
+            ],
           ),
         ],
       ],
+      const Divider(height: 40),
+      if (broken.isNotEmpty && broken.length < words.length) ...[
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilterChip(
+            label: Text('Chỉ xem dòng cần sửa (${broken.length})'),
+            selected: onlyProblems,
+            onSelected: (value) => setState(() {
+              onlyProblems = value;
+              page = 0;
+            }),
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+      for (final word in shown.skip(current * _pageSize).take(_pageSize))
+        _wordRow(theme, word),
+      if (pages > 1) ...[
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton(
+              onPressed: current == 0
+                  ? null
+                  : () => setState(() => page = current - 1),
+              child: const Text('Trước'),
+            ),
+            Text('Trang ${current + 1} / $pages'),
+            OutlinedButton(
+              onPressed: current + 1 >= pages
+                  ? null
+                  : () => setState(() => page = current + 1),
+              child: const Text('Sau'),
+            ),
+          ],
+        ),
+      ],
+      const SizedBox(height: 20),
+      if (words.isEmpty)
+        const Text('Không còn từ nào. Chọn lại file.')
+      else if (ready)
+        OnlineAction(
+          key: const ValueKey('confirm'),
+          label: 'Lưu ${words.length} từ thành bản nháp',
+          intent: 'confirm:${batch!['validated_hash']}',
+          submit: _confirm,
+        )
+      else ...[
+        if (prepared.problems.isNotEmpty) ...[
+          const Text('Sửa các dòng được đánh dấu rồi mới kiểm tra được.'),
+          const SizedBox(height: 8),
+        ],
+        if (!sourceReady) ...[
+          const Text('Điền tên nguồn và quyền sử dụng để tiếp tục.'),
+          const SizedBox(height: 8),
+        ],
+        AsyncCommitButton(
+          key: const ValueKey('check'),
+          label: 'Kiểm tra ${words.length} từ',
+          busyLabel: 'Đang kiểm tra…',
+          intentKey: 'check:$selection',
+          describeError: onlineError,
+          enabled: sourceReady && prepared.problems.isEmpty,
+          onBusyChanged: (busy) => setState(() => working = busy),
+          onCommit: _check,
+        ),
+      ],
+    ];
+  }
+
+  Widget _wordRow(ThemeData theme, WordRow word) {
+    final colors = theme.colorScheme;
+    final message = issue(word);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 76,
+            child: Text(
+              'Dòng ${word.line}',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [
+                    word['hanzi'],
+                    accentPinyin(word['pinyin_display']),
+                  ].where((text) => text.isNotEmpty).join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall,
+                ),
+                if (word['vietnamese'].isNotEmpty)
+                  Text(
+                    word['vietnamese'],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                if (message != null)
+                  Text(message, style: TextStyle(color: colors.error)),
+              ],
+            ),
+          ),
+          TextButton(onPressed: () => _edit(word), child: const Text('Sửa')),
+        ],
+      ),
     );
   }
 }

@@ -953,6 +953,45 @@ class ExamTests(unittest.TestCase):
             conflict_path + "/rows", headers=self.headers("b")
         ).json()["items"][0]["errors"]
         self.assertEqual(row_errors[0]["code"], "SOURCE_VERSION_CONFLICT")
+
+        # A sheet without source codes updates the word it names, whatever its
+        # source, instead of adding the same word a second time.
+        def import_word(meaning, version):
+            sheet = csv.replace(b",study,", f",{meaning},".encode())
+            for old, new in ((b"import-fixture", b"typed-by-admin"),
+                             (b",learn,", ",word:\u5b66:xue2,".encode()),
+                             (b",1,", f",{version},".encode())):
+                self.assertIn(old, sheet)
+                sheet = sheet.replace(old, new, 1)
+            media = self.client.post(
+                "/v1/admin/media", headers=self.headers("b"),
+                files={"file": ("typed.csv", sheet, "text/csv")},
+                data={"kind": "import_file"},
+            ).json()
+            batch = self.client.post(root, headers=self.headers("b"),
+                                     json={"file_media_id": media["media_id"]}).json()
+            here = f"{root}/{batch['id']}"
+            self.client.patch(here + "/mapping", headers=self.headers("b"),
+                              json={"expected_mapping_version": 1, "columns": fields})
+            checked = self.client.post(here + "/validate", headers=self.headers("b")).json()
+            if checked["status"] == "invalid":
+                return checked, self.client.get(
+                    here + "/rows", headers=self.headers("b")).json()["items"][0]
+            done = self.client.post(here + "/confirm", headers=self.headers("b"), json={
+                "expected_mapping_version": 2, "validated_hash": checked["validated_hash"],
+            })
+            self.assertEqual(done.status_code, 200, done.text)
+            return done.json(), self.client.get(
+                here + "/rows", headers=self.headers("b")).json()["items"][0]
+
+        typed, typed_row = import_word("to study", "auto-1")
+        self.assertEqual((typed["inserted_rows"], typed["updated_rows"]), (0, 1))
+        self.assertEqual(typed_row["entry_id"], row["entry_id"])
+        repeated, _ = import_word("to study", "auto-1")
+        self.assertEqual((repeated["inserted_rows"], repeated["updated_rows"]), (0, 0))
+        changed, changed_row = import_word("to learn", "auto-2")
+        self.assertEqual((changed["inserted_rows"], changed["updated_rows"]), (0, 1))
+        self.assertEqual(changed_row["entry_id"], row["entry_id"])
         self.conn.execute(
             "UPDATE app.admin_media_uploads SET expires_at=clock_timestamp()-interval '1 minute' WHERE id=%s",
             (upload.json()["media_id"],),

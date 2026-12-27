@@ -6,6 +6,7 @@ import '../../exam/data/local_exam_packages.dart';
 
 import 'admin_illustration_field.dart';
 import 'admin_list.dart';
+import 'exam_audio_batch.dart';
 import 'exam_sheet_import.dart';
 import 'online_admin_audio_upload.dart';
 import 'online_admin_content_fields.dart';
@@ -125,6 +126,26 @@ class AdminExamFields extends StatelessWidget {
                 if (imported != null && context.mounted) _replace(imported);
               },
             ),
+            if (listening.isNotEmpty)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.library_music_outlined),
+                label: const Text('Gắn nhiều audio'),
+                onPressed: () async {
+                  final audio = await showExamAudioBatch(
+                    context,
+                    api: api,
+                    listening: listening.toList(),
+                  );
+                  if (audio == null || !context.mounted) return;
+                  _replace([
+                    for (final question in questions)
+                      switch (audio[question['position']]) {
+                        final String id => {...question, 'audio_media_id': id},
+                        null => question,
+                      },
+                  ]);
+                },
+              ),
             if (available.isNotEmpty)
               OutlinedButton.icon(
                 icon: const Icon(Icons.add_rounded),

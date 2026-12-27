@@ -155,12 +155,9 @@ void main() {
       'entry_id',
       {
         'Hán tự': '测试',
-        'Cách đọc dùng để tra': 'ce4shi4',
-        'Pinyin có dấu': 'cèshì',
+        'Pinyin': 'ce4shi4',
         'Nghĩa tiếng Việt': 'Kiểm thử',
         'Tên nguồn': 'Hanyu QA',
-        'Mã mục từ tại nguồn': 'qa-vocabulary',
-        'Phiên bản nguồn': '1',
         'Quyền sử dụng': 'Nội bộ',
       },
       'Nghĩa tiếng Việt',
@@ -182,7 +179,6 @@ void main() {
       'scenario_id',
       {
         'Tên kịch bản': 'Kịch bản thử QA',
-        'Mã kịch bản': 'qa-scenario',
         'Vai người học': 'Khách',
         'Vai trợ giảng': 'Nhân viên',
         'Mục tiêu hội thoại': 'Chào hỏi',
@@ -216,6 +212,18 @@ void main() {
           writes.add(path);
           final body = jsonDecode(utf8.decode(request.bodyBytes)) as Json;
           if (path == listPath) {
+            final content = body['content'] as Json;
+            if (kind == 'vocabulary') {
+              expect(body['reading_key'], 'ce4shi4');
+              expect(content['pinyin_display'], 'cèshì');
+              expect(content['source_external_id'], 'word:测试:ce4shi4');
+              expect(content['source_version'], '1');
+            } else if (kind == 'scenarios') {
+              expect(
+                body['scenario_id'],
+                matches(RegExp(r'^kich-ban-thu-qa-[0-9a-f]{6}$')),
+              );
+            }
             item = {
               ...body,
               idKey: 'qa',

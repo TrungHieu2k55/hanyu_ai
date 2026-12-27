@@ -1,16 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:csv/csv.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_navigation.dart';
 import '../../../shared/online/online_widgets.dart';
+import '../../../shared/widgets/async_commit_button.dart';
 import '../../../shared/widgets/brand_mark.dart';
 import '../../../shared/widgets/unsaved_changes_guard.dart';
 
@@ -18,12 +17,14 @@ import '../../../shared/online/learning_illustration.dart';
 
 import 'admin_illustration_field.dart';
 import 'admin_list.dart';
+import 'admin_sheet.dart';
+import 'admin_word_links.dart';
 import 'exam_sheet_import.dart';
-import 'online_admin_audio_upload.dart';
 import 'online_admin_content_fields.dart';
 import 'online_admin_exam_fields.dart';
 import 'online_admin_path_lessons.dart';
-import 'online_admin_packages.dart';
+import 'pinyin_key.dart';
+import 'word_sheet.dart';
 import '../../../core/files/local_file_transfer_platform.dart' show handoffFile;
 import '../../../core/files/local_file_handoff.dart';
 
@@ -235,7 +236,10 @@ class _OnlineAdminState extends State<OnlineAdmin> {
         'Nhập từ vựng Excel',
         'Nhập tối đa 1.000 từ mỗi lần từ Excel hoặc CSV.',
         Icons.upload_file_outlined,
-        OnlineAdminImport(api: api),
+        OnlineAdminImport(
+          api: api,
+          openDrafts: () => select('vocabulary', 'draft'),
+        ),
       ),
       _AdminSection(
         'exam-import',
@@ -250,22 +254,6 @@ class _OnlineAdminState extends State<OnlineAdmin> {
             onReady: (questions, title) => _createExam(questions, title),
           ),
         ),
-      ),
-      _AdminSection(
-        'packages',
-        'Nhập dữ liệu',
-        'Nhập gói JSON',
-        'Nhập từ, đề thi và kịch bản theo gói, kiểm tra trước khi tạo bản nháp.',
-        Icons.inventory_2_outlined,
-        OnlineAdminPackages(api: api),
-      ),
-      _AdminSection(
-        'audio',
-        'Nhập dữ liệu',
-        'Tải audio học liệu',
-        'Đưa tệp nghe vào kho học liệu.',
-        Icons.headphones_outlined,
-        AdminAudioUpload(api: api),
       ),
       _AdminSection(
         'reports',
@@ -948,7 +936,6 @@ class _AdminPages extends StatefulWidget {
     this.questionApi,
     this.filterHsk = false,
     this.reportFilters = false,
-    this.searchEnabled = true,
     this.initialStatus = '',
     this.heading,
   });
@@ -961,7 +948,6 @@ class _AdminPages extends StatefulWidget {
   final LearnerApi? questionApi;
   final bool filterHsk;
   final bool reportFilters;
-  final bool searchEnabled;
   final String initialStatus;
 
   @override
@@ -1099,7 +1085,6 @@ class _AdminPagesState extends State<_AdminPages> {
         builder: (context, constraints) {
           final choices = _choices();
           final options = Wrap(spacing: 12, runSpacing: 12, children: choices);
-          if (!widget.searchEnabled) return options;
           final field = TextField(
             maxLength: 150,
             decoration: const InputDecoration(
@@ -2153,6 +2138,54 @@ class _RevisionFormState extends State<_RevisionForm> {
     notice = null;
   });
 
+  /// Fills in the codes the server needs and nobody should have to invent.
+  Json _complete(Json edited) {
+    if (widget.kind == 'scenarios') {
+      return create
+          ? {...edited, 'scenario_id': _scenarioCode(edited['title'] as String)}
+          : edited;
+    }
+    if (widget.kind != 'vocabulary') return edited;
+    final content = create ? edited['content'] as Json : edited;
+    final hanzi = ((create ? edited : data)['hanzi'] as String).trim();
+    final typed = create ? edited['reading_key'] as String : '';
+    final pinyin = content['pinyin_display'] as String;
+    final reading = create
+        ? typed.trim().isEmpty
+              ? readPinyin(pinyin, hanzi).key
+              : normalReading(typed)
+        : data['reading_key'] as String?;
+    String filled(String key, String fallback) =>
+        switch ((content[key] as String? ?? '').trim()) {
+          '' => fallback,
+          final String value => value,
+        };
+    final completed = {
+      ...content,
+      'pinyin_display': accentPinyin(pinyin),
+      'source_external_id': filled(
+        'source_external_id',
+        automaticWordId(hanzi, reading ?? ''),
+      ),
+      'source_version': filled('source_version', '1'),
+    };
+    return create
+        ? {...edited, 'reading_key': reading, 'content': completed}
+        : completed;
+  }
+
+  final _codeSuffix = const Uuid().v4().substring(0, 6);
+
+  /// A readable code from the title; the suffix keeps two alike titles apart.
+  String _scenarioCode(String title) {
+    final words = plainLatin(title.toLowerCase())
+        .replaceAll(RegExp('[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^[^a-z]+|-+$'), '');
+    final base = words.isEmpty ? 'kich-ban' : words;
+    final short = base.length > 50 ? base.substring(0, 50) : base;
+    return '$short-$_codeSuffix';
+  }
+
   Future<void> _reviewLatest() async {
     final latest = await widget.api.get(path);
     if (!mounted) return;
@@ -2172,11 +2205,23 @@ class _RevisionFormState extends State<_RevisionForm> {
               ),
               ExpansionTile(
                 title: const Text('Nội dung trên máy chủ'),
-                children: [SelectableText(encoder.convert(latest['content']))],
+                children: [
+                  _HistoryContent(
+                    api: widget.api,
+                    kind: widget.kind,
+                    content: latest['content'] as Json,
+                  ),
+                ],
               ),
               ExpansionTile(
                 title: const Text('Bản soạn của bạn'),
-                children: [SelectableText(editor.text)],
+                children: [
+                  _HistoryContent(
+                    api: widget.api,
+                    kind: widget.kind,
+                    content: jsonDecode(editor.text) as Json,
+                  ),
+                ],
               ),
             ],
           ),
@@ -2209,6 +2254,7 @@ class _RevisionFormState extends State<_RevisionForm> {
     final payload = jsonDecode(editor.text) as Json;
     final content = create ? payload['content'] as Json : payload;
     final exam = widget.kind == 'tests';
+    final titleKey = widget.kind == 'vocabulary' ? 'hanzi' : 'title';
     void updateContent(Json value) =>
         _edit(create ? {...payload, 'content': value} : value);
     final archived = data['archived'] == true;
@@ -2272,56 +2318,18 @@ class _RevisionFormState extends State<_RevisionForm> {
                     if (create) ...[
                       AdminFieldPairs(
                         children: [
-                          for (final (key, label) in switch (widget.kind) {
-                            'tests' => [('title', 'Tên đề thi')],
-                            'scenarios' => [
-                              ('title', 'Tên kịch bản'),
-                              ('scenario_id', 'Mã kịch bản'),
-                            ],
-                            _ => [
-                              ('hanzi', 'Hán tự'),
-                              ('reading_key', 'Cách đọc dùng để tra'),
-                            ],
-                          })
-                            AdminTextField(
-                              key: ValueKey(key),
-                              label: label,
-                              value: payload[key] as String,
-                              limit: key == 'scenario_id'
-                                  ? 60
-                                  : key == 'hanzi'
-                                  ? 100
-                                  : key == 'reading_key'
-                                  ? 300
-                                  : 200,
-                              helperText: switch (key) {
-                                'reading_key' =>
-                                  'Dùng số thanh điệu, ví dụ ni3hao3.',
-                                'scenario_id' =>
-                                  'Ví dụ hoi-gio. Mã giữ nguyên sau khi tạo.',
-                                _ => null,
-                              },
-                              validate: (value) {
-                                if (key == 'scenario_id' &&
-                                    !RegExp(r'^[a-z][a-z0-9-]{0,59}$')
-                                        .hasMatch(value)) {
-                                  return 'Dùng chữ thường Latin, số hoặc dấu gạch ngang.';
-                                }
-                                if (key == 'reading_key' &&
-                                    !RegExp(r'^(?:[a-z]+[1-5])+$').hasMatch(
-                                      value
-                                          .toLowerCase()
-                                          .replaceAll('ü', 'v')
-                                          .replaceAll('u:', 'v')
-                                          .replaceAll(RegExp(r'\s+'), ''),
-                                    )) {
-                                  return 'Nhập Pinyin kèm số thanh điệu 1–5.';
-                                }
-                                return null;
-                              },
-                              onChanged: (value) =>
-                                  _edit({...payload, key: value}),
-                            ),
+                          AdminTextField(
+                            key: ValueKey(titleKey),
+                            label: switch (widget.kind) {
+                              'tests' => 'Tên đề thi',
+                              'scenarios' => 'Tên kịch bản',
+                              _ => 'Hán tự',
+                            },
+                            value: payload[titleKey] as String,
+                            limit: titleKey == 'hanzi' ? 100 : 200,
+                            onChanged: (value) =>
+                                _edit({...payload, titleKey: value}),
+                          ),
                           if (exam)
                             AdminHskField(
                               level: payload['hsk_level'] as int,
@@ -2353,6 +2361,31 @@ class _RevisionFormState extends State<_RevisionForm> {
                         entryId: data['entry_id'] as String?,
                         content: content,
                         onChanged: updateContent,
+                        newWord:
+                            create &&
+                                widget.kind == 'vocabulary' &&
+                                (payload['reading_key'] as String)
+                                    .trim()
+                                    .isEmpty
+                            ? payload['hanzi'] as String
+                            : null,
+                        advanced: [
+                          if (create && widget.kind == 'vocabulary')
+                            AdminTextField(
+                              key: const ValueKey('reading_key'),
+                              label: 'Cách đọc dạng số',
+                              helperText: 'Chỉ cần khi app không đọc được Pinyin, ví dụ ni3hao3.',
+                              limit: 300,
+                              requiredValue: false,
+                              value: payload['reading_key'] as String,
+                              validate: (value) =>
+                                  value.isEmpty || normalReading(value) != null
+                                  ? null
+                                  : 'Nhập Pinyin kèm số thanh điệu 1–5.',
+                              onChanged: (value) =>
+                                  _edit({...payload, 'reading_key': value}),
+                            ),
+                        ],
                       ),
                       AdminIllustrationField(
                         key: ValueKey(('illustration', create, latest?['id'])),
@@ -2558,7 +2591,7 @@ class _RevisionFormState extends State<_RevisionForm> {
               );
             }
             final submitted = editor.text;
-            final edited = jsonDecode(submitted) as Json;
+            final edited = _complete(jsonDecode(submitted) as Json);
             setState(() => savingRevision = true);
             try {
               final value = await widget.api.write(
@@ -2954,11 +2987,7 @@ class _HistoryContent extends StatelessWidget {
         ('source', 'Nguồn'),
         ('license', 'Quyền sử dụng'),
       ],
-      _ => [
-        ('source', 'Nguồn đề'),
-        ('license', 'Quyền sử dụng'),
-        ('duration_seconds', 'Thời lượng (giây)'),
-      ],
+      _ => [('source', 'Nguồn đề'), ('license', 'Quyền sử dụng')],
     };
     final opening = content['opening'] as Json?;
     final examples = content['examples'] == null
@@ -2974,6 +3003,8 @@ class _HistoryContent extends StatelessWidget {
         for (final (key, label) in keys)
           if (content[key] case final Object value)
             _HistoryValue(label: label, value: value.toString()),
+        if (content['duration_seconds'] case final int seconds)
+          _HistoryValue(label: 'Thời lượng', value: '${seconds ~/ 60} phút'),
         if (content['illustration'] case final Json image) ...[
           LearningIllustration(api: api, image: image, admin: true),
           if (image['source'] case final String source)
@@ -2987,11 +3018,16 @@ class _HistoryContent extends StatelessWidget {
             label: 'Ví dụ ${index + 1}',
             value: _readSentence(example),
           ),
-        if (content['vocabulary_entry_ids'] case final List items)
-          _HistoryValue(
-            label: 'Mục từ liên kết',
-            value: items.isEmpty ? 'Chưa liên kết' : items.join(', '),
+        if (content['vocabulary_entry_ids'] case final List items) ...[
+          Text(
+            'Từ vựng trong hội thoại',
+            style: Theme.of(context).textTheme.labelMedium,
           ),
+          if (items.isEmpty) const Text('Chưa chọn từ nào'),
+          for (final id in items.cast<String>())
+            AdminWordName(key: ValueKey(id), api: api, entryId: id),
+          const SizedBox(height: 9),
+        ],
         if (refs != null)
           for (final entry in refs.entries)
             _HistoryValue(

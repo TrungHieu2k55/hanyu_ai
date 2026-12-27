@@ -52,6 +52,9 @@ _EXAMPLE_FIELDS = ("example_hanzi", "example_pinyin", "example_vietnamese")
 _IMAGE_FIELDS = ("image_media_id", "image_alt", "image_source")
 _DETAIL_FIELDS = ("topic", "radical", "structure")
 _MAX_IMPORT_ROWS = 1000
+# Codes the admin app makes from the word itself when the sheet has none. They
+# mean "this word", whichever source it first came from.
+_WORD_CODE = "word:"
 _MAX_IMPORT_COLUMNS = 32
 _MAX_EXPANDED_BYTES = 25 * 1024 * 1024
 _AUDIO_EXT = {
@@ -666,6 +669,19 @@ class AdminImport:
             ):
                 raise source_conflict("Nguồn đã gắn với mục từ khác.")
             return root, source, str(root["sense_id"])
+        if source[1].startswith(_WORD_CODE) and not row.get("sense_id"):
+            known = await many(
+                tx,
+                """SELECT id,sense_id FROM app.vocabulary
+                WHERE hanzi=%s AND reading_key=%s AND archived_at IS NULL LIMIT 2""",
+                (row["hanzi"], row["reading_key"]),
+            )
+            if len(known) > 1:
+                raise source_conflict(
+                    "Kho có nhiều mục cho từ này. Hãy sửa trong danh sách Từ vựng."
+                )
+            if known:
+                return known[0], source, str(known[0]["sense_id"])
         root = await one(
             tx,
             "SELECT id FROM app.vocabulary WHERE hanzi=%s AND reading_key=%s AND sense_id=%s",

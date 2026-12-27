@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/learner_api.dart';
-import '../../../shared/online/online_widgets.dart';
 import 'admin_list.dart';
+import 'admin_word_links.dart';
+import 'pinyin_key.dart';
 
 const _sentenceFields = [
   ('hanzi', 'Hán tự', 500),
@@ -98,7 +99,13 @@ class AdminContentFields extends StatelessWidget {
     required this.onChanged,
     this.api,
     this.entryId,
+    this.newWord,
+    this.advanced = const [],
   });
+
+  /// The characters of a word being created, to check its Pinyin against.
+  final String? newWord;
+  final List<Widget> advanced;
 
   final LearnerApi? api;
   final String? entryId;
@@ -140,8 +147,19 @@ class AdminContentFields extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (vocabulary) ...[
+          AdminTextField(
+            key: const ValueKey('pinyin_display'),
+            label: 'Pinyin',
+            limit: 300,
+            helperText: 'Gõ nǐ hǎo hoặc ni3 hao3 đều được.',
+            value: content['pinyin_display'] as String? ?? '',
+            validate: (value) => switch (newWord) {
+              final String hanzi => readPinyin(value, hanzi).problem,
+              null => null,
+            },
+            onChanged: (value) => _set('pinyin_display', value),
+          ),
           ..._fields(content, [
-            ('pinyin_display', 'Pinyin có dấu', 300),
             ('vietnamese', 'Nghĩa tiếng Việt', 1000),
           ], onChanged),
           AdminFieldPairs(
@@ -241,22 +259,13 @@ class AdminContentFields extends StatelessWidget {
             value: content['system_prompt'] as String,
             onChanged: (value) => _set('system_prompt', value),
           ),
-          AdminTextField(
-            label: 'Mã mục từ liên kết, mỗi mã một dòng',
-            requiredValue: false,
-            lines: 2,
-            limit: 4000,
-            value: (content['vocabulary_entry_ids'] as List).join(
-              String.fromCharCode(10),
+          AdminScenarioWords(
+            api: api,
+            level: content['hsk_level'] as int? ?? 1,
+            entryIds: List<String>.from(
+              content['vocabulary_entry_ids'] as List? ?? const [],
             ),
-            onChanged: (value) => _set(
-              'vocabulary_entry_ids',
-              value
-                  .split(String.fromCharCode(10))
-                  .map((id) => id.trim())
-                  .where((id) => id.isNotEmpty)
-                  .toList(),
-            ),
+            onChanged: (value) => _set('vocabulary_entry_ids', value),
           ),
           _ReferenceTurns(
             turns: (content['reference_turns'] as Json?) ?? const {},
@@ -276,8 +285,6 @@ class AdminContentFields extends StatelessWidget {
             vocabulary
                 ? [
                     ('source_name', 'Tên nguồn', 500),
-                    ('source_external_id', 'Mã mục từ tại nguồn', 200),
-                    ('source_version', 'Phiên bản nguồn', 100),
                     ('license', 'Quyền sử dụng', 2000),
                   ]
                 : [
@@ -287,6 +294,27 @@ class AdminContentFields extends StatelessWidget {
             onChanged,
           ),
         ),
+        if (vocabulary)
+          ExpansionTile(
+            title: const Text('Tùy chọn nâng cao'),
+            subtitle: const Text('Để trống, app tự điền.'),
+            childrenPadding: const EdgeInsets.only(top: 12),
+            children: [
+              ...advanced,
+              for (final (key, label, limit) in const [
+                ('source_external_id', 'Mã từ ở nguồn', 200),
+                ('source_version', 'Phiên bản nguồn', 100),
+              ])
+                AdminTextField(
+                  key: ValueKey(key),
+                  label: label,
+                  limit: limit,
+                  requiredValue: false,
+                  value: content[key] as String? ?? '',
+                  onChanged: (value) => _set(key, value),
+                ),
+            ],
+          ),
       ],
     );
   }
@@ -388,23 +416,8 @@ class _WordStudyDetails extends StatefulWidget {
 }
 
 class _WordStudyDetailsState extends State<_WordStudyDetails> {
-  final search = TextEditingController();
-  late int level = widget.level;
   String relation = 'confusable';
   final names = <String, String>{};
-  Future<Json>? results;
-  @override
-  void dispose() {
-    search.dispose();
-    super.dispose();
-  }
-
-  void _search() => setState(() {
-    results = widget.api!.get(
-      '/v1/admin/path-words',
-      query: {'hsk_level': '$level', 'q': search.text.trim(), 'limit': '30'},
-    );
-  });
   @override
   Widget build(BuildContext context) {
     final details = widget.details;
@@ -431,9 +444,14 @@ class _WordStudyDetailsState extends State<_WordStudyDetails> {
               'antonym' => 'Trái nghĩa',
               _ => 'Dễ nhầm',
             }),
-            subtitle: Text(
-              names[row['entry_id']] ?? row['entry_id'].toString(),
-            ),
+            subtitle: switch (names[row['entry_id']]) {
+              final String name => Text(name),
+              null => AdminWordName(
+                key: ValueKey(row['entry_id']),
+                api: widget.api,
+                entryId: row['entry_id'] as String,
+              ),
+            },
             trailing: IconButton(
               tooltip: 'Bỏ liên kết',
               icon: const Icon(Icons.close),
@@ -454,70 +472,27 @@ class _WordStudyDetailsState extends State<_WordStudyDetails> {
             ],
             onChanged: (value) => setState(() => relation = value!),
           ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<int>(
-            initialValue: level,
-            decoration: const InputDecoration(
-              labelText: 'Cấp HSK của từ liên quan',
-            ),
-            items: [
-              for (var i = 1; i <= 6; i++)
-                DropdownMenuItem(value: i, child: Text('HSK $i')),
-            ],
-            onChanged: (value) => setState(() {
-              level = value!;
-              results = null;
-            }),
-          ),
-          TextField(
-            controller: search,
-            decoration: const InputDecoration(labelText: 'Tìm từ đã công bố'),
-            onChanged: (_) {
-              if (results != null) setState(() => results = null);
-            },
-            onSubmitted: (_) => _search(),
-          ),
-          TextButton(onPressed: _search, child: const Text('Tìm từ liên quan')),
-          if (results != null)
-            OnlineData(
-              future: results!,
-              retry: _search,
-              content: (result) => Column(
-                children: [
-                  for (final word in jsonRows(result))
-                    ListTile(
-                      title: Text(word['hanzi'] as String),
-                      subtitle: Text(word['vietnamese'] as String),
-                      trailing: IconButton(
-                        tooltip: 'Thêm liên kết',
-                        icon: const Icon(Icons.add_circle_outline),
-                        onPressed:
-                            word['entry_id'] == widget.entryId ||
-                                related.any(
-                                  (item) =>
-                                      item['entry_id'] == word['entry_id'] &&
-                                      item['kind'] == relation,
-                                )
-                            ? null
-                            : () {
-                                names[word['entry_id'] as String] =
-                                    "${word['hanzi']} · ${word['vietnamese']}";
-                                widget.onChanged({
-                                  ...details,
-                                  'related': [
-                                    ...related,
-                                    {
-                                      'kind': relation,
-                                      'entry_id': word['entry_id'],
-                                    },
-                                  ],
-                                });
-                              },
-                      ),
-                    ),
+          const SizedBox(height: 12),
+          AdminWordSearch(
+            api: widget.api!,
+            level: widget.level,
+            canAdd: (id) =>
+                id != widget.entryId &&
+                !related.any(
+                  (item) => item['entry_id'] == id && item['kind'] == relation,
+                ),
+            onAdd: (word) {
+              names[word['entry_id'] as String] =
+                  "${word['hanzi']} · ${word['vietnamese']}";
+              widget.onChanged({
+                ...details,
+                'related': [
+                  ...related,
+                  {'kind': relation, 'entry_id': word['entry_id']},
                 ],
-              ),
-            ),
+              });
+            },
+          ),
         ],
       ],
     );

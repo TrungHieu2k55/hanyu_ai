@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:doanchuyennganh2/core/network/learner_api.dart';
 import 'package:doanchuyennganh2/core/theme/app_theme.dart';
+import 'package:doanchuyennganh2/features/admin/online/admin_sheet.dart';
 import 'package:doanchuyennganh2/features/admin/online/exam_sheet.dart';
 import 'package:doanchuyennganh2/features/admin/online/online_admin.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
@@ -24,7 +25,11 @@ String _exam() => [
 ].join('\r\n');
 
 Matcher _rejects(String text) => throwsA(
-  isA<ExamSheetException>().having((e) => e.message, 'message', contains(text)),
+  isA<AdminSheetException>().having(
+    (e) => e.message,
+    'message',
+    contains(text),
+  ),
 );
 
 /// A workbook laid out the way Excel saves it, with a shared string table.
