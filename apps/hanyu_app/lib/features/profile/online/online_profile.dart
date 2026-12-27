@@ -12,6 +12,7 @@ import '../../../shared/widgets/figma_icon.dart';
 import '../../../shared/widgets/learner_surface.dart';
 import '../../practice/domain/local_practice.dart';
 import '../../settings/presentation/appearance_settings.dart';
+import '../../vocabulary_path/presentation/learning_plan_screen.dart';
 
 class OnlineProfile extends StatelessWidget {
   const OnlineProfile({
@@ -117,6 +118,12 @@ class OnlineProfile extends StatelessWidget {
                 'Sửa hồ sơ và âm thanh',
                 'Đổi tên, mục tiêu HSK và âm thanh',
                 _ProfileForm(api: api, onUpdated: onUpdated),
+              ),
+              (
+                Icons.flag_outlined,
+                'Mục tiêu từ mới',
+                'Chọn số từ muốn lưu mỗi ngày',
+                DailyWordTarget(api: api),
               ),
               (
                 Icons.palette_outlined,

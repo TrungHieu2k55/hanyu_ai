@@ -338,6 +338,40 @@ class StudyApiTests(unittest.TestCase):
         self.assertEqual(len(self.call("GET", base).json()["items"]), 1)
         self.call("PUT", path, 400, json={"payload": resolved, "at": stamp.isoformat()})
 
+    def check_today(self):
+        """The caller has published ten HSK 6 words with different meanings."""
+        self.conn.execute(
+            "UPDATE app.profiles SET hsk_target=6 WHERE id=%s",
+            (self.users["a"].user_id,),
+        )
+        today = f"{BASE}/today"
+        with patch("app.features.vocabulary.today.card_kind", return_value="quiz"):
+            quiz = self.call("GET", today).json()
+        self.assertFalse(quiz["lesson_done"])
+        card = quiz["card"]
+        self.assertEqual(card["kind"], "quiz")
+        self.assertEqual(len(set(card["options"])), 4)
+        self.assertEqual(card["options"][card["correct"]], card["vietnamese"])
+        self.assertFalse(card["saved"])
+        # Saving the word must not swap the card for another one that day.
+        self.call(
+            "POST",
+            "/v1/learning-items",
+            201,
+            json={"source": {"kind": "canonical", "entry_id": card["entry_id"]}},
+        )
+        with patch("app.features.vocabulary.today.card_kind", return_value="word"):
+            word = self.call("GET", today).json()["card"]
+        self.assertEqual(
+            (word["kind"], word["entry_id"], word["saved"], word["hsk_level"]),
+            ("word", card["entry_id"], True, 6),
+        )
+        self.assertEqual(word["example"]["vietnamese"], "Ví dụ")
+        for table in ("review_schedules", "learning_items"):
+            self.conn.execute(
+                f"DELETE FROM app.{table} WHERE owner_id=%s", (self.users["a"].user_id,)
+            )
+
     def test_vocabulary_preferences_practice_sync_and_speech(self):
         goals = f"{BASE}/vocabulary-plan"
         self.assertEqual(self.call("GET", goals).json()["target"], 10)
@@ -535,6 +569,7 @@ class StudyApiTests(unittest.TestCase):
                 "INSERT INTO app.vocabulary_path_words VALUES (%s,1,%s,%s,%s)",
                 (lesson_id, slot, entry, revision),
             )
+        self.check_today()
         self.call("GET", path, 404)
         self.conn.execute(
             "UPDATE app.vocabulary_path_lessons SET reviewed_at=now(),published=true WHERE id=%s",
@@ -681,6 +716,10 @@ class StudyApiTests(unittest.TestCase):
             self.call("GET", path).json()["assessment"], result["assessment"]
         )
         self.assertNotIn("assessment", self.call("GET", path, actor="b").json())
+        self.assertTrue(self.call("GET", f"{BASE}/today").json()["lesson_done"])
+        self.assertFalse(
+            self.call("GET", f"{BASE}/today", actor="b").json()["lesson_done"]
+        )
         replay = self.call("POST", path + "/submit", key=key, json=payload)
         self.assertEqual(replay.headers["Idempotency-Replayed"], "true")
         self.assertEqual(replay.json(), result)

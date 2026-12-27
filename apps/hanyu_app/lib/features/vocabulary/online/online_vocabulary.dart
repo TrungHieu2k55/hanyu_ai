@@ -18,12 +18,16 @@ class OnlineVocabulary extends StatefulWidget {
     required this.soundEnabled,
     this.onReviewChanged,
     this.showHeading = true,
+    this.sideColumn = false,
   });
 
   final LearnerApi api;
   final bool soundEnabled;
   final VoidCallback? onReviewChanged;
   final bool showHeading;
+
+  /// Beside another page's content, so the heading is a section heading.
+  final bool sideColumn;
 
   @override
   State<OnlineVocabulary> createState() => _OnlineVocabularyState();
@@ -136,8 +140,13 @@ class _OnlineVocabularyState extends State<OnlineVocabulary> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (widget.showHeading) ...[
-        Text('Tra từ điển', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 16),
+        Text(
+          'Tra từ điển',
+          style: widget.sideColumn
+              ? Theme.of(context).textTheme.titleLarge
+              : Theme.of(context).textTheme.headlineMedium,
+        ),
+        SizedBox(height: widget.sideColumn ? 12 : 16),
       ],
       TextField(
         controller: search,

@@ -1,10 +1,12 @@
 import asyncio
 import time
 import unittest
+from datetime import date, timedelta
 
 from app.core.contract import validator
 from app.core.errors import ApiError
 from app.features.vocabulary.learning_plan import placement_questions, placement_version
+from app.features.vocabulary.today import card_kind, quiz_options
 from app.features.vocabulary.vocabulary_coach import VocabularyCoach
 from app.features.admin.admin_packages import validate_package
 
@@ -28,6 +30,21 @@ class ExpandedVocabularyTests(unittest.TestCase):
             placement_version(questions), placement_version(placement_questions(rows))
         )
         self.assertTrue(all(len(set(q["options"])) == 4 for q in questions))
+
+    def test_today_card_rotates_and_needs_four_meanings_for_a_quiz(self):
+        days = [date(2026, 12, 1) + timedelta(days=n) for n in range(4)]
+        self.assertEqual(
+            sorted(card_kind(day, True) for day in days),
+            ["hard_word", "hard_word", "quiz", "word"],
+        )
+        self.assertEqual({card_kind(day, False) for day in days}, {"quiz", "word"})
+        word = {"entry_id": "1", "vietnamese": "Bạn bè"}
+        others = [{"vietnamese": v} for v in ("bạn bè", "nhà", "nhà", "nước", "sách")]
+        options, correct = quiz_options(word, others, days[0])
+        self.assertEqual(sorted(options), ["Bạn bè", "nhà", "nước", "sách"])
+        self.assertEqual(options[correct], "Bạn bè")
+        self.assertEqual(quiz_options(word, others, days[0]), (options, correct))
+        self.assertIsNone(quiz_options(word, others[:4], days[0]))
 
     def test_coach_rejects_invalid_or_wrong_original(self):
         good = {

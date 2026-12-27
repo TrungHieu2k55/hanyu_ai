@@ -24,13 +24,14 @@ class GuidedGreetingEntry extends StatefulWidget {
     required this.soundEnabled,
     this.level = 1,
     this.onBrowse,
+    this.onStudied,
     super.key,
   });
 
   final GuidedGreetingConfig config;
   final bool soundEnabled;
   final int level;
-  final VoidCallback? onBrowse;
+  final VoidCallback? onBrowse, onStudied;
 
   @override
   State<GuidedGreetingEntry> createState() => _GuidedGreetingEntryState();
@@ -89,6 +90,7 @@ class _GuidedGreetingEntryState extends State<GuidedGreetingEntry> {
       if (mounted) {
         opening = false;
         _reload();
+        widget.onStudied?.call();
       }
     }
   }

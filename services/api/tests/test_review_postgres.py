@@ -2,6 +2,7 @@ import asyncio
 import unittest
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from unittest.mock import patch
 from uuid import uuid4
 
 import psycopg
@@ -180,6 +181,58 @@ class ReviewTests(unittest.TestCase):
         )
         queue = self.client.get("/v1/reviews/queue", headers=self.headers()).json()
         self.assertEqual(queue["due_count"], 1)
+
+    def test_today_shows_a_forgotten_word_only_to_its_owner(self):
+        saved = self.client.post(
+            "/v1/learning-items",
+            headers=self.headers(),
+            json={
+                "source": {
+                    "kind": "personal_new",
+                    "personal": {
+                        "hanzi": "朋友",
+                        "vietnamese": "bạn bè",
+                        "source": {"kind": "manual"},
+                    },
+                }
+            },
+        )
+        self.assertEqual(saved.status_code, 201, saved.text)
+        card = self.start().json()["cards"][0]
+        path = f"/v1/reviews/session-items/{card['session_item_id']}"
+        self.client.post(path + "/reveal", headers=self.headers())
+        rated = self.client.post(
+            path + "/ratings",
+            headers=self.headers(),
+            json={"expected_schedule_version": card["schedule_version"], "quality": 0},
+        )
+        self.assertEqual(rated.status_code, 201, rated.text)
+
+        def today(actor):
+            response = self.client.get("/v1/study/today", headers=self.headers(actor))
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()["card"]
+
+        kinds = []
+
+        def kind(day, has_hard_word):
+            kinds.append(has_hard_word)
+            return "hard_word" if has_hard_word else "word"
+
+        with patch("app.features.vocabulary.today.card_kind", kind):
+            mine, other = today("a"), today("b")
+        self.assertEqual(kinds, [True, False])
+        self.assertEqual(
+            {k: mine[k] for k in ("kind", "hanzi", "vietnamese", "entry_id", "misses")},
+            {
+                "kind": "hard_word",
+                "hanzi": "朋友",
+                "vietnamese": "bạn bè",
+                "entry_id": None,
+                "misses": 1,
+            },
+        )
+        self.assertNotEqual((other or {}).get("kind"), "hard_word")
 
     def test_pause_resume_skips_archived_item_and_can_abandon(self):
         item = self.save("朋友")

@@ -56,6 +56,7 @@ void main() {
       expect(find.text('30 phút'), findsOneWidget);
       for (final label in [
         'Sửa hồ sơ và âm thanh',
+        'Mục tiêu từ mới',
         'Giao diện',
         'Quyền riêng tư',
         'Trợ giúp và phản hồi',

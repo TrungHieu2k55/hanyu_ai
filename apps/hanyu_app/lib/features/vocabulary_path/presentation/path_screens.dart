@@ -48,12 +48,16 @@ class VocabularyPathEntry extends StatefulWidget {
     required this.targetLevel,
     required this.soundEnabled,
     this.guided,
+    this.onStudied,
     super.key,
   });
   final PathRepository repository;
   final int targetLevel;
   final bool soundEnabled;
   final GuidedGreetingConfig? guided;
+
+  /// Called when the learner comes back from a lesson.
+  final VoidCallback? onStudied;
 
   @override
   State<VocabularyPathEntry> createState() => _VocabularyPathEntryState();
@@ -87,6 +91,7 @@ class _VocabularyPathEntryState extends State<VocabularyPathEntry> {
           catalog = updated;
           guidedRefresh++;
         });
+        widget.onStudied?.call();
       }
     }
   }
@@ -142,6 +147,7 @@ class _VocabularyPathEntryState extends State<VocabularyPathEntry> {
         soundEnabled: widget.soundEnabled,
         level: level,
         onBrowse: () => launch(null),
+        onStudied: widget.onStudied,
       );
     },
   );

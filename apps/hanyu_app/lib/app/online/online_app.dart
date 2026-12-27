@@ -1,11 +1,7 @@
-import '../../features/home/presentation/learn_review_card.dart';
+import '../../features/home/online/online_home.dart';
 import '../../features/vocabulary_path/data/lesson_mistake_store.dart';
 import '../../features/vocabulary_path/presentation/lesson_mistake_scope.dart';
 import '../../features/vocabulary_path/data/path_repositories.dart';
-import '../../features/vocabulary_path/presentation/path_screens.dart';
-import '../../features/vocabulary_path/presentation/study_level_button.dart';
-import '../../features/vocabulary_path/presentation/learning_plan_screen.dart';
-import '../../features/guided_greeting/online/online_guided_greeting.dart';
 
 import 'dart:async';
 
@@ -22,7 +18,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/learner_navigation_bar.dart';
-import '../../shared/widgets/learner_surface.dart';
 import '../../core/network/learner_api.dart';
 import '../../core/theme/app_appearance.dart';
 import '../../features/auth/online/online_auth.dart';
@@ -37,9 +32,7 @@ import '../../features/extended_learning/online/online_study.dart';
 import '../../features/vocabulary/online/online_vocabulary.dart';
 import '../../features/review/online/online_review.dart';
 import '../../features/progress/online/online_progress.dart';
-import '../../features/content/online/online_library.dart';
 import '../../shared/online/online_widgets.dart';
-import '../../features/writing/online/online_writing.dart';
 
 class OnlineApp extends StatefulWidget {
   const OnlineApp({super.key, required this.configuration, required this.auth});
@@ -454,11 +447,15 @@ class _WorkspaceState extends State<_Workspace> {
 
     final soundEnabled = profile['sound_enabled'] == true;
 
-    OnlineVocabulary dictionary({bool showHeading = true}) => OnlineVocabulary(
+    OnlineVocabulary dictionary({
+      bool showHeading = true,
+      bool sideColumn = false,
+    }) => OnlineVocabulary(
       api: widget.api,
       soundEnabled: soundEnabled,
       onReviewChanged: _refreshReviewQueue,
       showHeading: showHeading,
+      sideColumn: sideColumn,
     );
 
     void openDictionary() {
@@ -554,134 +551,25 @@ class _WorkspaceState extends State<_Workspace> {
             excluding: page != 0 || shortcut != null,
             child: _PageBody(
               maxWidth: 1040,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Học hôm nay',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  StudyLevelButton(
-                    level: (profile['hsk_target'] as int?) ?? 1,
-                    save: (level, key) async {
-                      final data = await widget.api.write('/v1/me', key, {
-                        'expected_version': profile['version'],
-                        'hsk_target': level,
-                      }, method: 'PATCH');
-                      if (mounted) setState(() => profile = data);
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  Builder(
-                    builder: (context) {
-                      final homeActions = Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          FutureBuilder<Json>(
-                            future: reviewQueue,
-                            builder: (context, snapshot) {
-                              final queue = snapshot.data;
-                              final active = queue?['active_session'];
-                              final hasActive = active is Json;
-                              final review = LearnReviewCard(
-                                dueCount: queue?['due_count'] as int?,
-                                sessionProgress: hasActive
-                                    ? '${active['reviewed_count']}/${active['total']} thẻ đã ôn'
-                                    : null,
-                                onPressed: () => select(1),
-                              );
-                              final path = VocabularyPathEntry(
-                                repository: pathRepository,
-                                key: ValueKey(widget.userId),
-                                guided: switch (widget.userId) {
-                                  final account? => onlineGuidedGreeting(
-                                    widget.api,
-                                    account: account,
-                                    soundEnabled:
-                                        profile['sound_enabled'] == true,
-                                    onWordSaved: _refreshReviewQueue,
-                                  ),
-                                  null => null,
-                                },
-                                targetLevel:
-                                    (profile['hsk_target'] as int?) ?? 1,
-                                soundEnabled: profile['sound_enabled'] == true,
-                              );
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (hasActive) review else path,
-                                  const SizedBox(height: 12),
-                                  if (hasActive) path else review,
-                                  const SizedBox(height: 12),
-                                  DailyVocabularyPlan(api: widget.api),
-                                ],
-                              );
-                            },
-                          ),
-
-                          const SizedBox(height: 16),
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              'Luyện thêm',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          LearnerSurface(
-                            padding: EdgeInsets.zero,
-                            child: Column(
-                              children: [
-                                OnlineLink(
-                                  'Bài tập theo cấp HSK',
-                                  OnlineLessonCatalog(
-                                    api: widget.api,
-                                    soundEnabled:
-                                        profile['sound_enabled'] == true,
-                                  ),
-                                ),
-                                const Divider(
-                                  height: 1,
-                                  indent: 14,
-                                  endIndent: 14,
-                                ),
-                                OnlineLink(
-                                  'Luyện viết chữ',
-                                  OnlineWriting(
-                                    api: widget.api,
-                                    soundEnabled:
-                                        profile['sound_enabled'] == true,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          if (!wide) ...[
-                            const SizedBox(height: 12),
-                            OutlinedButton.icon(
-                              onPressed: openDictionary,
-                              icon: const Icon(Icons.search),
-                              label: const Text('Tra từ điển'),
-                            ),
-                          ],
-                          OnlineLibraryEntry(
-                            account: widget.userId,
-                            onReview: () => select(1),
-                            onSaved: _refreshReviewQueue,
-                            api: widget.api,
-                            soundEnabled: profile['sound_enabled'] == true,
-                          ),
-                        ],
-                      );
-                      return wide
-                          ? LearnerSplit(main: homeActions, aside: dictionary())
-                          : homeActions;
-                    },
-                  ),
-                ],
+              child: OnlineHome(
+                api: widget.api,
+                level: (profile['hsk_target'] as int?) ?? 1,
+                soundEnabled: soundEnabled,
+                account: widget.userId,
+                reviewQueue: reviewQueue,
+                pathRepository: pathRepository,
+                dictionary: wide ? dictionary(sideColumn: true) : null,
+                visible: page == 0 && shortcut == null,
+                saveLevel: (level, key) async {
+                  final data = await widget.api.write('/v1/me', key, {
+                    'expected_version': profile['version'],
+                    'hsk_target': level,
+                  }, method: 'PATCH');
+                  if (mounted) setState(() => profile = data);
+                },
+                onReview: () => select(1),
+                onLookup: openDictionary,
+                onSaved: _refreshReviewQueue,
               ),
             ),
           ),

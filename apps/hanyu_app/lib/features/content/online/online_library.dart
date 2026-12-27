@@ -165,6 +165,8 @@ class _LibraryLink extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              Icon(Icons.chevron_right, color: colors.muted),
             ],
           ),
         ),

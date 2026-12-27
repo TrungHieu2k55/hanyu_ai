@@ -12,11 +12,15 @@ class StudyLevelButton extends StatelessWidget {
   final SaveStudyLevel save;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: AlignmentDirectional.centerStart,
+  Widget build(BuildContext context) => Tooltip(
+    message: 'Đổi cấp học',
     child: OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+      ),
       icon: const Icon(Icons.tune_rounded, size: 18),
-      label: Text('Đổi cấp học · HSK $level'),
+      label: Text('HSK $level'),
       onPressed: () => showDialog<void>(
         context: context,
         barrierDismissible: false,

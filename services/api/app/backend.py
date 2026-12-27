@@ -29,6 +29,7 @@ from app.features.vocabulary.vocabulary_path import VocabularyPath
 from app.features.vocabulary.practice_sync import PracticeSync
 from app.features.vocabulary.vocabulary_coach import VocabularyCoach
 from app.features.vocabulary.learning_plan import LearningPlan
+from app.features.vocabulary.today import StudyToday
 from app.features.roleplay.openrouter import fallback_from_env
 from app.features.writing.cnn import HandwritingCnn, Model, model_from_env
 from app.features.writing.writing import Writing
@@ -59,6 +60,7 @@ class PostgresBackend(UnconfiguredBackend):
         self.vocabulary_path = VocabularyPath(db, self.accounts)
         self.practice_sync = PracticeSync(db, self.accounts)
         self.learning_plan = LearningPlan(db,self.accounts)
+        self.study_today = StudyToday(db, self.accounts)
         self.vocabulary_coach = VocabularyCoach(db,self.accounts,study_transcriber,(live_conversation_models or {}).get("turn"),coach_fallback)
         self.reviews = Reviews(db, self.accounts, self.vocabulary)
         self.progress = Progress(db, self.accounts)
@@ -125,6 +127,7 @@ class PostgresBackend(UnconfiguredBackend):
             "getVocabularyPlacement": self.learning_plan.placement,
             "gradeVocabularyPlacement": self.learning_plan.grade,
             "getVocabularyPlan": self.learning_plan.goals,
+            "getStudyToday": self.study_today.get,
             "setVocabularyPlan": self.learning_plan.set_goal,
             "adminCoachDraft": self.vocabulary_coach.run,
             "getVocabularyPathLesson": self.vocabulary_path.get_lesson,
