@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/network/learner_api.dart';
+import 'example_suggestions.dart';
 
 /// Generate one request per approved word so a failed response never overwrites
 /// another word's suggestion. Saving is a separate, explicit editorial action.
@@ -23,7 +24,7 @@ class LessonExampleDrafts extends StatefulWidget {
 
 class _LessonExampleDraftsState extends State<LessonExampleDrafts> {
   final chosen = <int>{};
-  final proposals = <int, Json>{};
+  final drafts = <int, _WordDraft>{};
   final messages = <int, String>{};
   final saved = <int>{};
   final requestKeys = <int, String>{};
@@ -45,7 +46,7 @@ class _LessonExampleDraftsState extends State<LessonExampleDrafts> {
     }
     final content = latest['content'] as Json;
     final existing = (content['examples'] as List? ?? const []).cast<Json>();
-    if (existing.length >= 5) {
+    if (existing.length >= maxWordExamples) {
       throw const LearnerApiError(
         'INVALID_INPUT',
         'Đã đủ 5 ví dụ. Chỉnh trong mục từ trước.',
@@ -53,73 +54,53 @@ class _LessonExampleDraftsState extends State<LessonExampleDrafts> {
     }
     if (!mounted) return;
     final key = requestKeys.putIfAbsent(index, () => const Uuid().v4());
-    final response = await widget.api.write('/v1/admin/vocabulary-coach', key, {
-      'mode': 'example',
-      'entry_ids': [id],
-      'hsk_level': widget.level,
-    });
-    final examples = jsonRows(response['output'] as Json, 'examples')
-        .where(
-          (e) =>
-              (e['hanzi'] as String).contains(word['hanzi'] as String) &&
-              !existing.any((row) => row['hanzi'] == e['hanzi']),
-        )
-        .toList();
-    if (examples.isEmpty) {
-      requestKeys.remove(index);
+    final shown = drafts[index]?.suggestions ?? [];
+    final received = await requestExamples(
+      widget.api,
+      entryId: id as String,
+      level: widget.level,
+      key: key,
+      avoid: [
+        for (final row in [...shown.reversed, ...existing])
+          row['hanzi'] as String,
+      ],
+    );
+    requestKeys.remove(index);
+    addNewExamples(shown, received);
+    final draft = drafts[index] = _WordDraft(
+      revision: revision['revision'] as int,
+      content: content,
+      existing: existing,
+      suggestions: shown,
+    );
+    if (!draft.hasNew) {
       throw const LearnerApiError(
         'INVALID_INPUT',
-        'Chưa có ví dụ mới chứa từ này.',
+        'Các câu AI gợi ý đều đã có. Bấm “Tạo ví dụ” để xin câu khác.',
       );
     }
-    final example = examples.first;
-    proposals[index] = {
-      'expected_latest_revision': revision['revision'],
-      'content': {
-        ...content,
-        'examples': [
-          ...existing,
-          {
-            ...example,
-            'provenance': {
-              'kind': 'ai',
-              'provider': response['provider'],
-              'model': response['model'],
-              'request_key': key,
-            },
-          },
-        ],
-      },
-    };
   }
+
+  bool _needsIdeas(int index) => drafts[index]?.hasNew != true;
+
+  bool _readyToSave(int index) =>
+      !saved.contains(index) && (drafts[index]?.picked.isNotEmpty ?? false);
 
   Future<void> _process({required bool save}) async {
     if (active != null) return;
     if (save) {
-      for (final i in chosen) {
-        if (saved.contains(i) || proposals[i] == null) continue;
-        final example = jsonRows(
-          proposals[i]!['content'] as Json,
-          'examples',
-        ).last;
-        if ([
-              'hanzi',
-              'pinyin',
-              'vietnamese',
-            ].any((key) => (example[key] as String).trim().isEmpty) ||
-            !(example['hanzi'] as String).contains(
-              widget.words[i]['hanzi'] as String,
-            )) {
-          setState(
-            () => messages[i] = 'Điền đủ 3 trường và giữ từ gốc trong câu.',
-          );
+      for (final i in chosen.where(_readyToSave)) {
+        final problem = drafts[i]!.problem(widget.words[i]['hanzi'] as String);
+        if (problem != null) {
+          setState(() => messages[i] = problem);
           return;
         }
       }
     }
     for (final index in chosen.toList()..sort()) {
       if (!mounted) return;
-      if (saved.contains(index) || proposals.containsKey(index) != save) {
+      if (saved.contains(index) ||
+          !(save ? _readyToSave(index) : _needsIdeas(index))) {
         continue;
       }
       setState(() {
@@ -128,11 +109,10 @@ class _LessonExampleDraftsState extends State<LessonExampleDrafts> {
       });
       try {
         if (save) {
-          final request = proposals[index]!;
           await widget.api.write(
             "/v1/admin/vocabulary/${widget.words[index]['entry_id']}/revisions",
             saveKeys.putIfAbsent(index, () => const Uuid().v4()),
-            request,
+            drafts[index]!.request,
           );
           saved.add(index);
         } else {
@@ -165,7 +145,7 @@ class _LessonExampleDraftsState extends State<LessonExampleDrafts> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'Chọn tối đa 5 từ. Mỗi từ dùng một lượt AI. Đọc lại ví dụ, bỏ chọn câu chưa phù hợp trước khi lưu. Bản nháp cần duyệt riêng.',
+              'Chọn tối đa 5 từ rồi bấm “Tạo ví dụ”, mỗi từ dùng một lượt AI. Tích từng câu muốn giữ, sửa lại nếu cần rồi lưu nháp. Bản nháp cần duyệt riêng.',
             ),
             for (final (index, word) in widget.words.indexed) ...[
               CheckboxListTile(
@@ -191,13 +171,35 @@ class _LessonExampleDraftsState extends State<LessonExampleDrafts> {
                     : null,
               ),
               if (active == index) const LinearProgressIndicator(),
-              if (proposals[index] case final Json body)
-                _DraftSentence(
-                  key: ValueKey(index),
-                  body: body,
-                  enabled: active == null && !saved.contains(index),
-                  onEdited: () => saveKeys.remove(index),
-                ),
+              if (drafts[index] case final draft? when !saved.contains(index))
+                for (final example in draft.suggestions) ...[
+                  ExampleSuggestionTile(
+                    example: example,
+                    word: word['hanzi'] as String,
+                    exists: draft.exists(example),
+                    selected: draft.picked.contains(example),
+                    onChanged:
+                        active != null ||
+                            (draft.full && !draft.picked.contains(example))
+                        ? null
+                        : (value) => setState(() {
+                            if (value) {
+                              draft.picked.add(example);
+                            } else {
+                              draft.picked.remove(example);
+                            }
+                            messages.remove(index);
+                            saveKeys.remove(index);
+                          }),
+                  ),
+                  if (draft.picked.contains(example))
+                    _DraftSentence(
+                      key: ObjectKey(example),
+                      example: example,
+                      enabled: active == null,
+                      onEdited: () => saveKeys.remove(index),
+                    ),
+                ],
               const Divider(),
             ],
           ],
@@ -210,17 +212,14 @@ class _LessonExampleDraftsState extends State<LessonExampleDrafts> {
         ),
         OutlinedButton(
           onPressed:
-              active == null && chosen.any((i) => !proposals.containsKey(i))
+              active == null &&
+                  chosen.any((i) => !saved.contains(i) && _needsIdeas(i))
               ? () => _process(save: false)
               : null,
           child: const Text('Tạo ví dụ'),
         ),
         FilledButton(
-          onPressed:
-              active == null &&
-                  chosen.any(
-                    (i) => proposals.containsKey(i) && !saved.contains(i),
-                  )
+          onPressed: active == null && chosen.any(_readyToSave)
               ? () => _process(save: true)
               : null,
           child: const Text('Lưu nháp đã chọn'),
@@ -230,19 +229,72 @@ class _LessonExampleDraftsState extends State<LessonExampleDrafts> {
   );
 }
 
+/// The suggestions for one word and the sentences picked from them.
+class _WordDraft {
+  _WordDraft({
+    required this.revision,
+    required this.content,
+    required this.existing,
+    required this.suggestions,
+  });
+
+  final int revision;
+  final Json content;
+  final List<Json> existing;
+  final List<Json> suggestions;
+  final picked = <Json>{};
+  late final known = {
+    for (final row in existing) exampleIdentity(row['hanzi']),
+  };
+
+  bool exists(Json example) =>
+      known.contains(exampleIdentity(example['hanzi']));
+  bool get hasNew => suggestions.any((row) => !exists(row));
+  bool get full => existing.length + picked.length >= maxWordExamples;
+
+  String? problem(String word) {
+    final seen = {...known};
+    for (final row in picked) {
+      if ([
+            'hanzi',
+            'pinyin',
+            'vietnamese',
+          ].any((key) => (row[key] as String).trim().isEmpty) ||
+          !(row['hanzi'] as String).contains(word)) {
+        return 'Điền đủ 3 trường và giữ từ gốc trong câu.';
+      }
+      if (!seen.add(exampleIdentity(row['hanzi']))) {
+        return 'Có câu trùng với ví dụ khác. Sửa hoặc bỏ chọn câu đó.';
+      }
+    }
+    return null;
+  }
+
+  Json get request => {
+    'expected_latest_revision': revision,
+    'content': {
+      ...content,
+      'examples': [
+        ...existing,
+        for (final row in suggestions)
+          if (picked.contains(row)) row,
+      ],
+    },
+  };
+}
+
 class _DraftSentence extends StatelessWidget {
   const _DraftSentence({
-    required this.body,
+    required this.example,
     required this.enabled,
     required this.onEdited,
     super.key,
   });
-  final Json body;
+  final Json example;
   final bool enabled;
   final VoidCallback onEdited;
   @override
   Widget build(BuildContext context) {
-    final example = (jsonRows(body['content'] as Json, 'examples')).last;
     final source = example['provenance'] as Json;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

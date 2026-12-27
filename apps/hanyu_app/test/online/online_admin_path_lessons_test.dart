@@ -97,6 +97,10 @@ void main() {
       }
       expect(writes, ['/v1/admin/vocabulary-coach']);
       expect(find.textContaining('Đã có thay đổi'), findsOneWidget);
+      final sentence = find.text('Tôi đọc sách.');
+      await tester.ensureVisible(sentence);
+      await tester.tap(sentence);
+      await tester.pumpAndSettle();
       final meaning = find.widgetWithText(TextFormField, 'Nghĩa Việt');
       await tester.ensureVisible(meaning);
       await tester.enterText(meaning, 'Tôi đang đọc sách.');

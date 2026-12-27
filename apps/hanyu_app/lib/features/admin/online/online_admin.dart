@@ -19,6 +19,7 @@ import 'admin_illustration_field.dart';
 import 'admin_list.dart';
 import 'admin_sheet.dart';
 import 'admin_word_links.dart';
+import 'example_suggestions.dart';
 import 'exam_sheet_import.dart';
 import 'learning_report.dart';
 import 'online_admin_content_fields.dart';
@@ -2119,6 +2120,12 @@ class _RevisionFormState extends State<_RevisionForm> {
   bool savingRevision = false;
   bool revisionConflict = false;
 
+  /// Text fields keep what they first showed. A new number rebuilds them after
+  /// the content was replaced from outside.
+  int contentRound = 0;
+  int examplesRound = 0;
+  final exampleSuggestions = <Json>[];
+
   @override
   void initState() {
     super.initState();
@@ -2169,6 +2176,34 @@ class _RevisionFormState extends State<_RevisionForm> {
     editor.text = encoder.convert(value);
     notice = null;
   });
+
+  Future<void> _suggestExamples() async {
+    List<Json> written() => jsonRows(
+      jsonDecode(editor.text) as Json,
+      'examples',
+    ).where((row) => !isBlankExample(row)).toList();
+    final chosen = await showDialog<List<Json>>(
+      context: context,
+      builder: (_) => ExampleSuggestionsDialog(
+        api: widget.api,
+        entryId: data['entry_id'] as String,
+        word: data['hanzi'] as String,
+        level: (jsonDecode(editor.text) as Json)['hsk_level'] as int? ?? 1,
+        existing: written(),
+        suggestions: exampleSuggestions,
+      ),
+    );
+    if (!mounted || chosen == null || chosen.isEmpty) return;
+    examplesRound++;
+    _edit({
+      ...jsonDecode(editor.text) as Json,
+      'examples': [...written(), ...chosen],
+    });
+    setState(
+      () => notice =
+          'Đã thêm ${chosen.length} câu. Bấm “Lưu phiên bản mới” để giữ thành bản nháp.',
+    );
+  }
 
   /// Fills in the codes the server needs and nobody should have to invent.
   Json _complete(Json edited) {
@@ -2331,6 +2366,7 @@ class _RevisionFormState extends State<_RevisionForm> {
                         return;
                       }
                       if (!mounted) return;
+                      contentRound++;
                       _edit(historical);
                     },
             ),
@@ -2376,6 +2412,7 @@ class _RevisionFormState extends State<_RevisionForm> {
                         key: ValueKey((
                           create,
                           latest?['id'],
+                          contentRound,
                           jsonRows(content, 'questions').isEmpty,
                         )),
                         api: widget.api,
@@ -2387,8 +2424,13 @@ class _RevisionFormState extends State<_RevisionForm> {
                       )
                     else ...[
                       AdminContentFields(
-                        key: ValueKey((create, latest?['id'])),
+                        key: ValueKey((create, latest?['id'], contentRound)),
                         kind: widget.kind,
+                        examplesRound: examplesRound,
+                        onSuggestExamples:
+                            publishedId == null || data['entry_id'] is! String
+                            ? null
+                            : _suggestExamples,
                         api: widget.api,
                         entryId: data['entry_id'] as String?,
                         content: content,
@@ -2436,84 +2478,6 @@ class _RevisionFormState extends State<_RevisionForm> {
             ),
           ),
         ),
-        if (!archived &&
-            !create &&
-            widget.kind == 'vocabulary' &&
-            data['published_revision_id'] != null &&
-            data['entry_id'] is String) ...[
-          const SizedBox(height: 12),
-          OnlineAction(
-            label: 'AI gợi ý câu ví dụ',
-            intent: 'admin-coach:${data['entry_id']}:${latest?['id']}',
-            secondary: true,
-            submit: (key) async {
-              final content = jsonDecode(editor.text) as Json;
-              final response = await widget.api.write(
-                '/v1/admin/vocabulary-coach',
-                key,
-                {
-                  'mode': 'example',
-                  'entry_ids': [data['entry_id']],
-                  'hsk_level': content['hsk_level'] ?? 1,
-                },
-              );
-              if (!context.mounted) return;
-              final suggestions = jsonRows(
-                response['output'] as Json,
-                'examples',
-              );
-              final accepted = await showDialog<bool>(
-                context: context,
-                builder: (dialog) => AlertDialog(
-                  scrollable: true,
-                  title: const Text('Ví dụ AI tạo · cần kiểm duyệt'),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final item in suggestions)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            "${item['hanzi']}\n${item['pinyin']}\n${item['vietnamese']}",
-                          ),
-                        ),
-                    ],
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialog, false),
-                      child: const Text('Bỏ qua'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(dialog, true),
-                      child: const Text('Thêm vào bản nháp'),
-                    ),
-                  ],
-                ),
-              );
-              if (!mounted || accepted != true) return;
-              final current = jsonDecode(editor.text) as Json;
-              _edit({
-                ...current,
-                'examples': [
-                  ...jsonRows(current, 'examples'),
-                  ...suggestions.map(
-                    (example) => {
-                      ...example,
-                      'provenance': {
-                        'kind': 'ai',
-                        'provider': response['provider'],
-                        'model': response['model'],
-                        'request_key': key,
-                      },
-                    },
-                  ),
-                ].take(5).toList(),
-              });
-            },
-          ),
-        ],
         if (!archived &&
             publishedId != null &&
             publishedId != latest?['id']) ...[

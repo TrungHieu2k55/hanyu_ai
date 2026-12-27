@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/network/learner_api.dart';
 import 'admin_list.dart';
 import 'admin_word_links.dart';
+import 'example_suggestions.dart';
 import 'pinyin_key.dart';
 
 const _sentenceFields = [
@@ -101,7 +102,15 @@ class AdminContentFields extends StatelessWidget {
     this.entryId,
     this.newWord,
     this.advanced = const [],
+    this.onSuggestExamples,
+    this.examplesRound = 0,
   });
+
+  /// Null while the word is unpublished: AI only works with published words.
+  final VoidCallback? onSuggestExamples;
+
+  /// Changes when examples were replaced from outside these fields.
+  final int examplesRound;
 
   /// The characters of a word being created, to check its Pinyin against.
   final String? newWord;
@@ -135,6 +144,7 @@ class AdminContentFields extends StatelessWidget {
   Widget build(BuildContext context) {
     final vocabulary = kind == 'vocabulary';
     final examples = vocabulary ? jsonRows(content, 'examples') : <Json>[];
+    final written = examples.where((row) => !isBlankExample(row)).length;
     final hskField = AdminHskField(
       level: content['hsk_level'] as int?,
       optional: vocabulary || content['hsk_level'] == null,
@@ -182,15 +192,37 @@ class AdminContentFields extends StatelessWidget {
             details: content['study_details'] as Json? ?? {},
             onChanged: (value) => _set('study_details', value),
           ),
+          _ExampleHeading(
+            count: written,
+            full: written >= maxWordExamples,
+            onSuggest: onSuggestExamples,
+          ),
           for (final (index, example) in examples.indexed)
             Card(
-              key: ValueKey('example:$index:${examples.length}'),
+              key: ValueKey('example:$index:${examples.length}:$examplesRound'),
+              margin: const EdgeInsets.only(bottom: 12),
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('Ví dụ ${index + 1}'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            example['provenance'] is Map
+                                ? 'Ví dụ ${index + 1} · AI tạo'
+                                : 'Ví dụ ${index + 1}',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              _set('examples', [...examples]..removeAt(index)),
+                          child: const Text('Bỏ ví dụ'),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 8),
                     ..._fields(example, _sentenceFields, (value) {
                       final updated = [...examples];
@@ -219,16 +251,11 @@ class AdminContentFields extends StatelessWidget {
                         _set('examples', updated);
                       },
                     ),
-                    TextButton(
-                      onPressed: () =>
-                          _set('examples', [...examples]..removeAt(index)),
-                      child: const Text('Bỏ ví dụ'),
-                    ),
                   ],
                 ),
               ),
             ),
-          if (examples.length < 5)
+          if (examples.length < maxWordExamples)
             OutlinedButton(
               onPressed: () =>
                   _set('examples', [...examples, emptyAdminSentence]),
@@ -316,6 +343,62 @@ class AdminContentFields extends StatelessWidget {
             ],
           ),
       ],
+    );
+  }
+}
+
+class _ExampleHeading extends StatelessWidget {
+  const _ExampleHeading({
+    required this.count,
+    required this.full,
+    required this.onSuggest,
+  });
+  final int count;
+  final bool full;
+  final VoidCallback? onSuggest;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hint = onSuggest == null
+        ? 'AI gợi ý dùng được sau khi từ này được công bố.'
+        : full
+        ? 'Đã đủ $maxWordExamples câu. Bỏ bớt một câu để thêm câu mới.'
+        : null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              Text(
+                'Câu ví dụ ($count/$maxWordExamples)',
+                style: theme.textTheme.titleMedium,
+              ),
+              OutlinedButton.icon(
+                onPressed: full ? null : onSuggest,
+                icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                label: const Text('AI gợi ý ví dụ'),
+              ),
+            ],
+          ),
+          if (hint != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                hint,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
