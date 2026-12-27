@@ -18,6 +18,7 @@ import '../../../shared/online/learning_illustration.dart';
 
 import 'admin_illustration_field.dart';
 import 'admin_list.dart';
+import 'exam_sheet_import.dart';
 import 'online_admin_audio_upload.dart';
 import 'online_admin_content_fields.dart';
 import 'online_admin_exam_fields.dart';
@@ -35,8 +36,12 @@ class OnlineAdminPage extends StatelessWidget {
   final Future<void> Function()? signOut;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      AdminTheme(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) => Scaffold(
     appBar: AppBar(
+      backgroundColor: Theme.of(context).colorScheme.surface,
       title: const Row(
         children: [
           BrandMark(),
@@ -65,15 +70,7 @@ class OnlineAdminPage extends StatelessWidget {
           ),
       ],
     ),
-    body: SafeArea(
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1320),
-          child: OnlineAdmin(api: api),
-        ),
-      ),
-    ),
+    body: SafeArea(child: OnlineAdmin(api: api)),
   );
 }
 
@@ -94,17 +91,64 @@ class _OnlineAdminState extends State<OnlineAdmin> {
     initialStatus = status;
   });
 
+  Future<void> _createExam(List<Json> questions, String title) async {
+    final empty = _emptyDraft('tests');
+    await _openEditorPage(
+      context,
+      'Thêm đề thi',
+      _RevisionForm(
+        api: widget.api,
+        path: '/v1/admin/tests',
+        kind: 'tests',
+        create: true,
+        standalone: true,
+        data: empty,
+        initialDraft: {
+          ...empty,
+          'title': title,
+          'content': {...empty['content'] as Json, 'questions': questions},
+        },
+      ),
+    );
+    if (mounted) select('tests');
+  }
+
   @override
   Widget build(BuildContext context) {
     final api = widget.api;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    Widget catalog(String kind, String idField) => _ContentList(
-      api: api,
-      collection: kind,
-      kind: kind,
-      idField: idField,
-      initialStatus: initialStatus,
+    _AdminSection catalog(
+      String kind,
+      String idField,
+      String title,
+      String description,
+      IconData icon,
+    ) => _AdminSection(
+      kind,
+      'Biên tập',
+      title,
+      description,
+      icon,
+      _ContentList(
+        api: api,
+        collection: kind,
+        kind: kind,
+        idField: idField,
+        initialStatus: initialStatus,
+        openImport: switch (kind) {
+          'vocabulary' => () => select('import'),
+          'tests' => () => select('exam-import'),
+          _ => null,
+        },
+        heading: (actions) => _WorkspaceHeading(
+          title: title,
+          description: description,
+          icon: icon,
+          actions: actions,
+        ),
+      ),
+      ownsHeading: true,
     );
     final sections = <_AdminSection>[
       _AdminSection(
@@ -123,21 +167,19 @@ class _OnlineAdminState extends State<OnlineAdmin> {
         Icons.menu_book_outlined,
         OnlineAdminPathLessons(api: api),
       ),
-      _AdminSection(
+      catalog(
         'vocabulary',
-        'Biên tập',
+        'entry_id',
         'Từ vựng',
         'Thêm mục từ, chỉnh nghĩa và duyệt phiên bản.',
         Icons.translate_rounded,
-        catalog('vocabulary', 'entry_id'),
       ),
-      _AdminSection(
+      catalog(
         'tests',
-        'Biên tập',
+        'test_id',
         'Đề thi',
         'Quản lý đề nghe và đọc theo cấp HSK.',
         Icons.assignment_outlined,
-        catalog('tests', 'test_id'),
       ),
       _AdminSection(
         'questions',
@@ -182,26 +224,39 @@ class _OnlineAdminState extends State<OnlineAdmin> {
           ),
         ),
       ),
-      _AdminSection(
+      catalog(
         'scenarios',
-        'Biên tập',
+        'scenario_id',
         'Kịch bản hội thoại',
         'Chỉnh ngữ cảnh, vai và lời thoại.',
         Icons.forum_outlined,
-        catalog('scenarios', 'scenario_id'),
       ),
       _AdminSection(
         'import',
         'Nhập dữ liệu',
-        'Nhập từ vựng CSV / Excel',
-        'Nhập nhiều mục từ trong một đợt.',
+        'Nhập từ vựng Excel',
+        'Nhập tối đa 1.000 từ mỗi lần từ Excel hoặc CSV.',
         Icons.upload_file_outlined,
         OnlineAdminImport(api: api),
       ),
       _AdminSection(
+        'exam-import',
+        'Nhập dữ liệu',
+        'Nhập đề thi Excel',
+        'Điền câu hỏi trong Excel, xem lại rồi lưu thành bản nháp.',
+        Icons.post_add_rounded,
+        AdminSurface(
+          padding: const EdgeInsets.all(20),
+          child: ExamSheetPanel(
+            useLabel: (count) => 'Tạo đề từ $count câu này',
+            onReady: (questions, title) => _createExam(questions, title),
+          ),
+        ),
+      ),
+      _AdminSection(
         'packages',
         'Nhập dữ liệu',
-        'Nhập gói học liệu',
+        'Nhập gói JSON',
         'Nhập từ, đề thi và kịch bản theo gói, kiểm tra trước khi tạo bản nháp.',
         Icons.inventory_2_outlined,
         OnlineAdminPackages(api: api),
@@ -230,11 +285,14 @@ class _OnlineAdminState extends State<OnlineAdmin> {
         final workArea = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _WorkspaceHeading(
-              section: current,
-              overview: selected == 'overview',
-            ),
-            const SizedBox(height: 20),
+            if (!current.ownsHeading) ...[
+              _WorkspaceHeading(
+                title: current.title,
+                description: current.description,
+                icon: current.icon,
+              ),
+              const SizedBox(height: 20),
+            ],
             KeyedSubtree(
               key: ValueKey((selected, initialStatus)),
               child: current.destination,
@@ -270,20 +328,17 @@ class _OnlineAdminState extends State<OnlineAdmin> {
             ),
           );
         }
-        return Padding(
-          padding: const EdgeInsets.all(20),
+        return SizedBox.expand(
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                width: 226,
-                child: SingleChildScrollView(
-                  child: AdminSurface(
+                width: 240,
+                child: Material(
+                  color: colors.surface,
+                  child: SingleChildScrollView(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 10,
-                        horizontal: 10,
-                      ),
+                      padding: const EdgeInsets.all(12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -334,11 +389,18 @@ class _OnlineAdminState extends State<OnlineAdmin> {
                   ),
                 ),
               ),
-              const SizedBox(width: 28),
+              VerticalDivider(width: 1, color: colors.outlineVariant),
               Expanded(
                 child: SingleChildScrollView(
                   key: ValueKey((selected, initialStatus)),
-                  child: workArea,
+                  padding: const EdgeInsets.all(28),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1160),
+                      child: workArea,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -356,8 +418,12 @@ class _AdminSection {
     this.title,
     this.description,
     this.icon,
-    this.destination,
-  );
+    this.destination, {
+    this.ownsHeading = false,
+  });
+
+  /// The destination draws the heading itself, with its actions beside it.
+  final bool ownsHeading;
   final String id, group;
   final String title;
   final String description;
@@ -366,118 +432,89 @@ class _AdminSection {
 }
 
 class _WorkspaceHeading extends StatelessWidget {
-  const _WorkspaceHeading({required this.section, required this.overview});
-  final _AdminSection section;
-  final bool overview;
+  const _WorkspaceHeading({
+    required this.title,
+    required this.description,
+    required this.icon,
+    this.actions = const [],
+  });
+  final String title, description;
+  final IconData icon;
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final leading = Container(
-      width: 42,
-      height: 42,
-      decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Icon(section.icon, color: colors.onPrimaryContainer, size: 22),
-    );
-    final heading = Text(
-      section.title,
-      style: theme.textTheme.headlineSmall?.copyWith(
-        fontWeight: FontWeight.w700,
-        color: overview ? Colors.white : colors.onSurface,
-      ),
-    );
-    final details = Text(
-      overview
-          ? 'Rà bản nháp, duyệt học liệu và xử lý báo lỗi từ người học.'
-          : section.description,
-      style: theme.textTheme.bodyMedium?.copyWith(
-        color: overview ? const Color(0xFFC6E4E4) : colors.onSurfaceVariant,
-      ),
-    );
-    if (!overview) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          leading,
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [heading, const SizedBox(height: 4), details],
-            ),
-          ),
-        ],
-      );
-    }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: ColoredBox(
-        color: const Color(0xFF12454B),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
-          child: LayoutBuilder(
-            builder: (context, constraints) => Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [heading, const SizedBox(height: 8), details],
-                  ),
-                ),
-                if (constraints.maxWidth >= 480) ...[
-                  const SizedBox(width: 20),
-                  const ExcludeSemantics(child: _WritingSeal()),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WritingSeal extends StatelessWidget {
-  const _WritingSeal();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 88,
-    height: 88,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      border: Border.all(color: const Color(0xFF548084)),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Stack(
-      alignment: Alignment.center,
+    final heading = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(
-          width: 64,
-          child: Divider(color: Color(0xFF548084), height: 1),
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: colors.primaryContainer,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: colors.onPrimaryContainer, size: 22),
         ),
-        const SizedBox(
-          height: 64,
-          child: VerticalDivider(color: Color(0xFF548084), width: 1),
-        ),
-        Text(
-          '文',
-          style: Theme.of(context).textTheme.displaySmall
-              ?.copyWith(color: const Color(0xFFCEF1EB)),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                description,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
       ],
-    ),
-  );
+    );
+    if (actions.isEmpty) return heading;
+    Widget buttons(Iterable<Widget> items) => Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: items.toList(),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.maxWidth >= 860
+          ? Row(
+              children: [
+                Expanded(child: heading),
+                const SizedBox(width: 20),
+                buttons(actions),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                heading,
+                const SizedBox(height: 16),
+                // The main action comes last on the right, first when stacked.
+                buttons(actions.reversed),
+              ],
+            ),
+    );
+  }
 }
 
 class _Overview extends StatelessWidget {
   const _Overview({required this.api, required this.open});
   final LearnerApi api;
-  final void Function(String section, String status) open;
+  final void Function(String section, [String status]) open;
 
   static const _kinds = [
     ('vocabulary', 'Từ vựng'),
@@ -514,7 +551,13 @@ class _Overview extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               const gap = 12.0;
-              final count = constraints.maxWidth >= 620 ? 3 : 1;
+              // Large text needs the full width to stay readable.
+              final count =
+                  constraints.maxWidth >= 620 ||
+                      constraints.maxWidth >= 300 &&
+                          MediaQuery.textScalerOf(context).scale(1) <= 1.2
+                  ? 3
+                  : 1;
               final width = (constraints.maxWidth - gap * (count - 1)) / count;
               return Wrap(
                 spacing: gap,
@@ -523,11 +566,7 @@ class _Overview extends StatelessWidget {
                   for (final (key, title, icon) in [
                     ('draft', 'Bản nháp', Icons.edit_note_rounded),
                     ('in_review', 'Chờ duyệt', Icons.fact_check_outlined),
-                    (
-                      'open_reports',
-                      'Báo lỗi đang mở',
-                      Icons.outlined_flag_rounded,
-                    ),
+                    ('open_reports', 'Báo lỗi mở', Icons.outlined_flag_rounded),
                   ])
                     SizedBox(
                       width: width,
@@ -566,7 +605,31 @@ class _Overview extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 24),
+          Text(
+            'Thêm nội dung',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              for (final (section, label, icon) in [
+                ('import', 'Nhập từ vựng Excel', Icons.upload_file_outlined),
+                ('exam-import', 'Nhập đề thi Excel', Icons.post_add_rounded),
+                ('lessons', 'Soạn bài học HSK', Icons.menu_book_outlined),
+              ])
+                OutlinedButton.icon(
+                  onPressed: () => open(section),
+                  icon: Icon(icon),
+                  label: Text(label),
+                ),
+            ],
+          ),
+          const SizedBox(height: 24),
           Text(
             'Hàng chờ xử lý',
             style: theme.textTheme.titleMedium?.copyWith(
@@ -632,7 +695,11 @@ class _AdminPages extends StatefulWidget {
     this.reportFilters = false,
     this.searchEnabled = true,
     this.initialStatus = '',
+    this.heading,
   });
+
+  /// Drawn above the search field; may reload the list and read its filters.
+  final Widget Function(VoidCallback, Map<String, String>)? heading;
   final Future<Json> Function(Map<String, String>) load;
   final Widget Function(Json, VoidCallback, Map<String, String>) content;
   final bool filterStatus;
@@ -647,6 +714,7 @@ class _AdminPages extends StatefulWidget {
 }
 
 class _AdminPagesState extends State<_AdminPages> {
+  int version = 0;
   final cursors = <String?>[null];
   late String status = widget.initialStatus;
   String term = '';
@@ -696,99 +764,123 @@ class _AdminPagesState extends State<_AdminPages> {
     });
   }
 
+  List<Widget> _choices() => [
+    if (widget.filterStatus || widget.reportFilters) ...[
+      DropdownMenu<String>(
+        label: const Text('Trạng thái'),
+        initialSelection: status,
+        onSelected: (value) {
+          if (value == null || value == status) return;
+          apply(() => status = value);
+        },
+        dropdownMenuEntries: [
+          const DropdownMenuEntry(value: '', label: 'Tất cả'),
+          for (final value
+              in widget.reportFilters
+                  ? ['open', 'new', 'reviewing', 'resolved', 'no_change']
+                  : [
+                      'draft',
+                      'in_review',
+                      'published',
+                      'withdrawn',
+                      'archived',
+                    ])
+            DropdownMenuEntry(value: value, label: adminStatus(value)),
+        ],
+      ),
+    ],
+    if (widget.filterHsk || widget.questionApi != null)
+      DropdownMenu<String>(
+        label: const Text('Cấp HSK'),
+        initialSelection: hsk,
+        onSelected: (value) => apply(() => hsk = value ?? ''),
+        dropdownMenuEntries: [
+          const DropdownMenuEntry(value: '', label: 'Tất cả'),
+          for (var level = 1; level <= 6; level++)
+            DropdownMenuEntry(value: level.toString(), label: 'HSK $level'),
+        ],
+      ),
+    if (widget.questionApi != null)
+      OnlineResource(
+        _testOptions,
+        (data, _) => DropdownMenu<String>(
+          label: const Text('Đề thi'),
+          width: 260,
+          initialSelection: testId,
+          enableFilter: true,
+          onSelected: (value) => apply(() => testId = value ?? ''),
+          dropdownMenuEntries: [
+            const DropdownMenuEntry(value: '', label: 'Tất cả đề'),
+            for (final test in jsonRows(data))
+              DropdownMenuEntry(
+                value: test['test_id'] as String,
+                label: _itemTitle(test),
+              ),
+          ],
+        ),
+      ),
+    if (widget.questionApi != null)
+      DropdownMenu<String>(
+        label: const Text('Phần thi'),
+        initialSelection: questionKind,
+        onSelected: (value) => apply(() => questionKind = value ?? ''),
+        dropdownMenuEntries: const [
+          DropdownMenuEntry(value: '', label: 'Tất cả'),
+          DropdownMenuEntry(value: 'listening', label: 'Nghe'),
+          DropdownMenuEntry(value: 'reading', label: 'Đọc'),
+        ],
+      ),
+  ];
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (widget.searchEnabled) ...[
-        TextField(
-          maxLength: 150,
-          decoration: const InputDecoration(
-            labelText: 'Tìm trong toàn bộ danh sách',
-            prefixIcon: Icon(Icons.search),
-            counterText: '',
-          ),
-          onChanged: search,
-        ),
-        const SizedBox(height: 12),
+      if (widget.heading case final heading?) ...[
+        heading(() => setState(() => version++), filters),
+        const SizedBox(height: 20),
       ],
-      Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        children: [
-          if (widget.filterStatus || widget.reportFilters) ...[
-            DropdownMenu<String>(
-              label: const Text('Trạng thái'),
-              initialSelection: status,
-              onSelected: (value) {
-                if (value == null || value == status) return;
-                apply(() => status = value);
-              },
-              dropdownMenuEntries: [
-                const DropdownMenuEntry(value: '', label: 'Tất cả'),
-                for (final value
-                    in widget.reportFilters
-                        ? ['open', 'new', 'reviewing', 'resolved', 'no_change']
-                        : [
-                            'draft',
-                            'in_review',
-                            'published',
-                            'withdrawn',
-                            'archived',
-                          ])
-                  DropdownMenuEntry(value: value, label: adminStatus(value)),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final choices = _choices();
+          final options = Wrap(spacing: 12, runSpacing: 12, children: choices);
+          if (!widget.searchEnabled) return options;
+          final field = TextField(
+            maxLength: 150,
+            decoration: const InputDecoration(
+              labelText: 'Tìm trong toàn bộ danh sách',
+              prefixIcon: Icon(Icons.search),
+              counterText: '',
+            ),
+            onChanged: search,
+          );
+          // Three or more filters do not fit beside a usable search field.
+          if (constraints.maxWidth >= 720 && choices.length < 3) {
+            return Row(
+              children: [
+                Expanded(child: field),
+                const SizedBox(width: 12),
+                options,
               ],
-            ),
-          ],
-          if (widget.filterHsk || widget.questionApi != null)
-            DropdownMenu<String>(
-              label: const Text('Cấp HSK'),
-              initialSelection: hsk,
-              onSelected: (value) => apply(() => hsk = value ?? ''),
-              dropdownMenuEntries: [
-                const DropdownMenuEntry(value: '', label: 'Tất cả'),
-                for (var level = 1; level <= 6; level++)
-                  DropdownMenuEntry(
-                    value: level.toString(),
-                    label: 'HSK $level',
-                  ),
-              ],
-            ),
-          if (widget.questionApi != null)
-            OnlineResource(
-              _testOptions,
-              (data, _) => DropdownMenu<String>(
-                label: const Text('Đề thi'),
-                width: 260,
-                initialSelection: testId,
-                enableFilter: true,
-                onSelected: (value) => apply(() => testId = value ?? ''),
-                dropdownMenuEntries: [
-                  const DropdownMenuEntry(value: '', label: 'Tất cả đề'),
-                  for (final test in jsonRows(data))
-                    DropdownMenuEntry(
-                      value: test['test_id'] as String,
-                      label: _itemTitle(test),
-                    ),
-                ],
-              ),
-            ),
-          if (widget.questionApi != null)
-            DropdownMenu<String>(
-              label: const Text('Phần thi'),
-              initialSelection: questionKind,
-              onSelected: (value) => apply(() => questionKind = value ?? ''),
-              dropdownMenuEntries: const [
-                DropdownMenuEntry(value: '', label: 'Tất cả'),
-                DropdownMenuEntry(value: 'listening', label: 'Nghe'),
-                DropdownMenuEntry(value: 'reading', label: 'Đọc'),
-              ],
-            ),
-        ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [field, const SizedBox(height: 12), options],
+          );
+        },
       ),
       const SizedBox(height: 16),
       OnlineResource(
-        key: ValueKey((status, term, hsk, questionKind, testId, cursors.last)),
+        key: ValueKey((
+          version,
+          status,
+          term,
+          hsk,
+          questionKind,
+          testId,
+          cursors.last,
+        )),
         () => widget.load({...filters, 'cursor': ?cursors.last}),
         (data, reload) {
           final next = data['next_cursor'] as String?;
@@ -829,14 +921,60 @@ class _AdminPagesState extends State<_AdminPages> {
   );
 }
 
+Json _emptyDraft(String kind) => switch (kind) {
+  'tests' => {
+    'title': '',
+    'hsk_level': 1,
+    'content': {
+      'source': '',
+      'license': '',
+      'duration_seconds': 1200,
+      'questions': [],
+    },
+  },
+  'scenarios' => {
+    'title': '',
+    'scenario_id': '',
+    'content': {
+      'learner_role': '',
+      'ai_role': '',
+      'goal': '',
+      'opening': emptyAdminSentence,
+      'system_prompt': '',
+      'source': '',
+      'license': '',
+      'vocabulary_entry_ids': [],
+      'hsk_level': 1,
+    },
+  },
+  _ => {
+    'hanzi': '',
+    'reading_key': '',
+    'content': {
+      'pinyin_display': '',
+      'vietnamese': '',
+      'hsk_level': 1,
+      'examples': [],
+      'source_name': '',
+      'source_external_id': '',
+      'source_version': '',
+      'license': '',
+    },
+  },
+};
+
 class _ContentList extends StatelessWidget {
   const _ContentList({
     required this.api,
     required this.collection,
     required this.kind,
     required this.idField,
+    required this.heading,
+    this.openImport,
     this.initialStatus = '',
   });
+  final Widget Function(List<Widget> actions) heading;
+  final VoidCallback? openImport;
   final LearnerApi api;
   final String collection;
   final String kind;
@@ -848,48 +986,6 @@ class _ContentList extends StatelessWidget {
     'tests' => 'Thêm đề thi',
     'scenarios' => 'Thêm kịch bản',
     _ => 'Thêm từ vựng',
-  };
-
-  Json get _emptyDraft => switch (kind) {
-    'tests' => {
-      'title': '',
-      'hsk_level': 1,
-      'content': {
-        'source': '',
-        'license': '',
-        'duration_seconds': 1200,
-        'questions': [],
-      },
-    },
-    'scenarios' => {
-      'title': '',
-      'scenario_id': '',
-      'content': {
-        'learner_role': '',
-        'ai_role': '',
-        'goal': '',
-        'opening': emptyAdminSentence,
-        'system_prompt': '',
-        'source': '',
-        'license': '',
-        'vocabulary_entry_ids': [],
-        'hsk_level': 1,
-      },
-    },
-    _ => {
-      'hanzi': '',
-      'reading_key': '',
-      'content': {
-        'pinyin_display': '',
-        'vietnamese': '',
-        'hsk_level': 1,
-        'examples': [],
-        'source_name': '',
-        'source_external_id': '',
-        'source_version': '',
-        'license': '',
-      },
-    },
   };
 
   Future<void> _openItem(
@@ -924,56 +1020,54 @@ class _ContentList extends StatelessWidget {
     filterStatus: true,
     filterHsk: true,
     initialStatus: initialStatus,
-    content: (data, reload, filters) {
+    heading: (reload, filters) => heading([
+      TextButton.icon(
+        icon: const Icon(Icons.checklist_rounded),
+        label: const Text('Xử lý nhiều mục'),
+        onPressed: () async {
+          await showDialog<void>(
+            context: context,
+            builder: (_) => _BatchDialog(
+              api: api,
+              kind: kind,
+              path: path,
+              filters: filters,
+            ),
+          );
+          if (context.mounted) reload();
+        },
+      ),
+      if (openImport != null)
+        OutlinedButton.icon(
+          icon: const Icon(Icons.upload_file_outlined),
+          label: const Text('Nhập từ Excel'),
+          onPressed: openImport,
+        ),
+      FilledButton.icon(
+        icon: const Icon(Icons.add_rounded),
+        label: Text(_createLabel),
+        onPressed: () async {
+          await _openEditorPage(
+            context,
+            _createLabel,
+            _RevisionForm(
+              api: api,
+              path: path,
+              kind: kind,
+              create: true,
+              standalone: true,
+              data: _emptyDraft(kind),
+            ),
+          );
+          if (context.mounted) reload();
+        },
+      ),
+    ]),
+    content: (data, reload, _) {
       final rows = jsonRows(data);
-      final canBatch = rows.any((row) => row['archived'] != true);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              FilledButton.icon(
-                icon: const Icon(Icons.add_rounded),
-                label: Text(_createLabel),
-                onPressed: () async {
-                  await _openEditorPage(
-                    context,
-                    _createLabel,
-                    _RevisionForm(
-                      api: api,
-                      path: path,
-                      kind: kind,
-                      create: true,
-                      standalone: true,
-                      data: _emptyDraft,
-                    ),
-                  );
-                  reload();
-                },
-              ),
-              if (canBatch)
-                TextButton.icon(
-                  icon: const Icon(Icons.checklist_rounded),
-                  label: const Text('Xử lý nhiều mục'),
-                  onPressed: () async {
-                    await showDialog<void>(
-                      context: context,
-                      builder: (_) => _BatchDialog(
-                        api: api,
-                        kind: kind,
-                        path: path,
-                        filters: filters,
-                      ),
-                    );
-                    reload();
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
           if (rows.isEmpty)
             const AdminSurface(
               child: Padding(
@@ -1398,9 +1492,11 @@ Future<void> _openEditorPage(
   Widget child,
 ) => Navigator.of(context).push<void>(
   MaterialPageRoute(
-    builder: (_) => Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: SafeArea(child: child),
+    builder: (_) => AdminTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(title)),
+        body: SafeArea(child: child),
+      ),
     ),
   ),
 );
@@ -1925,100 +2021,109 @@ class _RevisionFormState extends State<_RevisionForm> {
             excluding: (savingRevision && create) || archived,
             child: Form(
               key: formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (create) ...[
-                    for (final (key, label) in switch (widget.kind) {
-                      'tests' => [('title', 'Tên đề thi')],
-                      'scenarios' => [
-                        ('title', 'Tên kịch bản'),
-                        ('scenario_id', 'Mã kịch bản'),
-                      ],
-                      _ => [
-                        ('hanzi', 'Hán tự'),
-                        ('reading_key', 'Cách đọc dùng để tra'),
-                      ],
-                    })
-                      AdminTextField(
-                        key: ValueKey(key),
-                        label: label,
-                        value: payload[key] as String,
-                        limit: key == 'scenario_id'
-                            ? 60
-                            : key == 'hanzi'
-                            ? 100
-                            : key == 'reading_key'
-                            ? 300
-                            : 200,
-                        helperText: switch (key) {
-                          'reading_key' => 'Dùng số thanh điệu, ví dụ ni3hao3.',
-                          'scenario_id' =>
-                            'Ví dụ hoi-gio. Mã giữ nguyên sau khi tạo.',
-                          _ => null,
-                        },
-                        validate: (value) {
-                          if (key == 'scenario_id' &&
-                              !RegExp(r'^[a-z][a-z0-9-]{0,59}$')
-                                  .hasMatch(value)) {
-                            return 'Dùng chữ thường Latin, số hoặc dấu gạch ngang.';
-                          }
-                          if (key == 'reading_key' &&
-                              !RegExp(r'^(?:[a-z]+[1-5])+$').hasMatch(
-                                value
-                                    .toLowerCase()
-                                    .replaceAll('ü', 'v')
-                                    .replaceAll('u:', 'v')
-                                    .replaceAll(RegExp(r'\s+'), ''),
-                              )) {
-                            return 'Nhập Pinyin kèm số thanh điệu 1–5.';
-                          }
-                          return null;
-                        },
-                        onChanged: (value) => _edit({...payload, key: value}),
+              child: AdminSurface(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (create) ...[
+                      AdminFieldPairs(
+                        children: [
+                          for (final (key, label) in switch (widget.kind) {
+                            'tests' => [('title', 'Tên đề thi')],
+                            'scenarios' => [
+                              ('title', 'Tên kịch bản'),
+                              ('scenario_id', 'Mã kịch bản'),
+                            ],
+                            _ => [
+                              ('hanzi', 'Hán tự'),
+                              ('reading_key', 'Cách đọc dùng để tra'),
+                            ],
+                          })
+                            AdminTextField(
+                              key: ValueKey(key),
+                              label: label,
+                              value: payload[key] as String,
+                              limit: key == 'scenario_id'
+                                  ? 60
+                                  : key == 'hanzi'
+                                  ? 100
+                                  : key == 'reading_key'
+                                  ? 300
+                                  : 200,
+                              helperText: switch (key) {
+                                'reading_key' =>
+                                  'Dùng số thanh điệu, ví dụ ni3hao3.',
+                                'scenario_id' =>
+                                  'Ví dụ hoi-gio. Mã giữ nguyên sau khi tạo.',
+                                _ => null,
+                              },
+                              validate: (value) {
+                                if (key == 'scenario_id' &&
+                                    !RegExp(r'^[a-z][a-z0-9-]{0,59}$')
+                                        .hasMatch(value)) {
+                                  return 'Dùng chữ thường Latin, số hoặc dấu gạch ngang.';
+                                }
+                                if (key == 'reading_key' &&
+                                    !RegExp(r'^(?:[a-z]+[1-5])+$').hasMatch(
+                                      value
+                                          .toLowerCase()
+                                          .replaceAll('ü', 'v')
+                                          .replaceAll('u:', 'v')
+                                          .replaceAll(RegExp(r'\s+'), ''),
+                                    )) {
+                                  return 'Nhập Pinyin kèm số thanh điệu 1–5.';
+                                }
+                                return null;
+                              },
+                              onChanged: (value) =>
+                                  _edit({...payload, key: value}),
+                            ),
+                          if (exam)
+                            AdminHskField(
+                              level: payload['hsk_level'] as int,
+                              onChanged: (value) =>
+                                  _edit({...payload, 'hsk_level': value}),
+                            ),
+                        ],
                       ),
+                    ],
                     if (exam)
-                      AdminHskField(
-                        level: payload['hsk_level'] as int,
-                        onChanged: (value) =>
-                            _edit({...payload, 'hsk_level': value}),
+                      AdminExamFields(
+                        key: ValueKey((
+                          create,
+                          latest?['id'],
+                          jsonRows(content, 'questions').isEmpty,
+                        )),
+                        api: widget.api,
+                        level:
+                            (create ? payload['hsk_level'] : data['hsk_level'])
+                                as int,
+                        content: content,
+                        onChanged: updateContent,
+                      )
+                    else ...[
+                      AdminContentFields(
+                        key: ValueKey((create, latest?['id'])),
+                        kind: widget.kind,
+                        api: widget.api,
+                        entryId: data['entry_id'] as String?,
+                        content: content,
+                        onChanged: updateContent,
                       ),
+                      AdminIllustrationField(
+                        key: ValueKey(('illustration', create, latest?['id'])),
+                        api: widget.api,
+                        label: widget.kind == 'scenarios'
+                            ? 'Ảnh bìa kịch bản'
+                            : 'Ảnh minh họa mục từ',
+                        value: content['illustration'] as Json?,
+                        onChanged: (image) =>
+                            updateContent({...content, 'illustration': image}),
+                      ),
+                    ],
                   ],
-                  if (exam)
-                    AdminExamFields(
-                      key: ValueKey((
-                        create,
-                        latest?['id'],
-                        jsonRows(content, 'questions').isEmpty,
-                      )),
-                      api: widget.api,
-                      level:
-                          (create ? payload['hsk_level'] : data['hsk_level'])
-                              as int,
-                      content: content,
-                      onChanged: updateContent,
-                    )
-                  else ...[
-                    AdminContentFields(
-                      key: ValueKey((create, latest?['id'])),
-                      kind: widget.kind,
-                      api: widget.api,
-                      entryId: data['entry_id'] as String?,
-                      content: content,
-                      onChanged: updateContent,
-                    ),
-                    AdminIllustrationField(
-                      key: ValueKey(('illustration', create, latest?['id'])),
-                      api: widget.api,
-                      label: widget.kind == 'scenarios'
-                          ? 'Ảnh bìa kịch bản'
-                          : 'Ảnh minh họa mục từ',
-                      value: content['illustration'] as Json?,
-                      onChanged: (image) =>
-                          updateContent({...content, 'illustration': image}),
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
           ),
@@ -2328,7 +2433,7 @@ class _RevisionFormState extends State<_RevisionForm> {
     Widget centered(Widget child) => Center(
       heightFactor: 1,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
+        constraints: const BoxConstraints(maxWidth: 820),
         child: SizedBox(width: double.infinity, child: child),
       ),
     );

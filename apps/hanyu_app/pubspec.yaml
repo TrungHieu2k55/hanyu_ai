@@ -57,6 +57,7 @@ dependencies:
   shared_preferences: ^2.5.6
   flutter_local_notifications: 21.0.0
   timezone: ^0.11.2
+  xml: ^6.6.1
 
 dev_dependencies:
   flutter_test:
@@ -75,6 +76,7 @@ dev_dependencies:
 # following page: https://dart.dev/tools/pub/pubspec
 
 # The following section is specific to Flutter packages.
+  file_selector_platform_interface: any
   shared_preferences_platform_interface: any
 flutter:
 

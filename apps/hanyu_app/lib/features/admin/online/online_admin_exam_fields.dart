@@ -5,7 +5,10 @@ import '../../../shared/online/online_navigation.dart';
 import '../../exam/data/local_exam_packages.dart';
 
 import 'admin_illustration_field.dart';
+import 'admin_list.dart';
+import 'exam_sheet_import.dart';
 import 'online_admin_audio_upload.dart';
+import 'online_admin_content_fields.dart';
 
 class AdminAudioPreview extends StatelessWidget {
   const AdminAudioPreview({
@@ -78,28 +81,58 @@ class AdminExamFields extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (field, label, limit) in [
-          ('source', 'Nguồn đề', 500),
-          ('license', 'Quyền sử dụng', 2000),
-        ]) ...[
-          TextFormField(
-            initialValue: content[field] as String?,
-            decoration: InputDecoration(labelText: label),
-            maxLength: limit,
-            validator: (value) => value == null || value.trim().isEmpty
-                ? 'Cần nhập ${label.toLowerCase()}.'
-                : null,
-            onChanged: (text) => onChanged({...content, field: text}),
-          ),
-          const SizedBox(height: 8),
-        ],
+        AdminFieldPairs(
+          children: [
+            for (final (field, label, limit) in [
+              ('source', 'Nguồn đề', 500),
+              ('license', 'Quyền sử dụng', 2000),
+            ])
+              AdminTextField(
+                key: ValueKey(field),
+                label: label,
+                value: content[field] as String? ?? '',
+                limit: limit,
+                onChanged: (text) => onChanged({...content, field: text}),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Câu hỏi (${questions.length}/20)',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 4),
         Text(
           '${listening.length}/10 câu nghe · ${questions.length - listening.length}/10 câu đọc',
         ),
         if (missingAudio > 0) ...[
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text('$missingAudio câu nghe cần gắn audio trước khi công bố.'),
         ],
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              icon: const Icon(Icons.upload_file_outlined),
+              label: const Text('Nhập từ Excel'),
+              onPressed: () async {
+                final imported = await showExamSheetImport(
+                  context,
+                  current: questions,
+                );
+                if (imported != null && context.mounted) _replace(imported);
+              },
+            ),
+            if (available.isNotEmpty)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Thêm câu hỏi'),
+                onPressed: () => edit(),
+              ),
+          ],
+        ),
         if (questions.isEmpty && level >= 1 && level <= 3) ...[
           const SizedBox(height: 12),
           OutlinedButton(
@@ -156,13 +189,6 @@ class AdminExamFields extends StatelessWidget {
               },
             ),
           ),
-        if (available.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: () => edit(),
-            child: const Text('Thêm câu hỏi'),
-          ),
-        ],
       ],
     );
   }

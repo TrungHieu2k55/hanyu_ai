@@ -4,6 +4,87 @@ import '../../../core/utils/vietnam_time.dart';
 
 const adminListPadding = EdgeInsets.symmetric(horizontal: 14, vertical: 11);
 
+/// Denser fields and buttons than the learner screens, with one corner radius.
+class AdminTheme extends StatelessWidget {
+  const AdminTheme({required this.child, super.key});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+    );
+    OutlineInputBorder border(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: color, width: width),
+        );
+    final input = InputDecorationThemeData(
+      filled: true,
+      fillColor: colors.surface,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: border(colors.outline),
+      enabledBorder: border(colors.outline),
+      focusedBorder: border(colors.primary, 2),
+    );
+    return Theme(
+      data: theme.copyWith(
+        inputDecorationTheme: input,
+        dropdownMenuTheme: DropdownMenuThemeData(inputDecorationTheme: input),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            shape: shape,
+          ).merge(theme.filledButtonTheme.style),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            shape: shape,
+            side: BorderSide(color: colors.outlineVariant),
+          ),
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Puts short fields side by side when there is room for two.
+class AdminFieldPairs extends StatelessWidget {
+  const AdminFieldPairs({required this.children, super.key});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => constraints.maxWidth < 560
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          )
+        : Column(
+            children: [
+              for (var index = 0; index < children.length; index += 2)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: children[index]),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: index + 1 < children.length
+                          ? children[index + 1]
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+  );
+}
+
 class AdminSurface extends StatelessWidget {
   const AdminSurface({
     super.key,

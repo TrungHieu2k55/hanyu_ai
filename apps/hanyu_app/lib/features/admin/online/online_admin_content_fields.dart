@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_widgets.dart';
+import 'admin_list.dart';
 
 const _sentenceFields = [
   ('hanzi', 'Hán tự', 500),
@@ -35,7 +36,7 @@ class AdminTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.only(bottom: 16),
     child: TextFormField(
       initialValue: value,
       decoration: InputDecoration(labelText: label, helperText: helperText),
@@ -48,6 +49,12 @@ class AdminTextField extends StatelessWidget {
         return validate?.call(text);
       },
       maxLength: limit,
+      buildCounter: (
+        _, {
+        required currentLength,
+        required isFocused,
+        maxLength,
+      }) => currentLength < limit * 0.8 ? null : Text('$currentLength/$limit'),
       minLines: lines,
       maxLines: lines == 1 ? 1 : lines + 2,
       onChanged: onChanged,
@@ -137,15 +144,19 @@ class AdminContentFields extends StatelessWidget {
             ('pinyin_display', 'Pinyin có dấu', 300),
             ('vietnamese', 'Nghĩa tiếng Việt', 1000),
           ], onChanged),
-          AdminTextField(
-            label: 'Từ loại',
-            requiredValue: false,
-            value: content['part_of_speech'] as String? ?? '',
-            limit: 100,
-            onChanged: (value) =>
-                _set('part_of_speech', value.trim().isEmpty ? null : value),
+          AdminFieldPairs(
+            children: [
+              AdminTextField(
+                label: 'Từ loại',
+                requiredValue: false,
+                value: content['part_of_speech'] as String? ?? '',
+                limit: 100,
+                onChanged: (value) =>
+                    _set('part_of_speech', value.trim().isEmpty ? null : value),
+              ),
+              hskField,
+            ],
           ),
-          hskField,
           _WordStudyDetails(
             api: api,
             entryId: entryId,
@@ -207,9 +218,13 @@ class AdminContentFields extends StatelessWidget {
             ),
           const SizedBox(height: 16),
         ] else ...[
+          AdminFieldPairs(
+            children: _fields(content, [
+              ('learner_role', 'Vai người học', 500),
+              ('ai_role', 'Vai trợ giảng', 500),
+            ], onChanged),
+          ),
           ..._fields(content, [
-            ('learner_role', 'Vai người học', 500),
-            ('ai_role', 'Vai trợ giảng', 500),
             ('goal', 'Mục tiêu hội thoại', 1000),
           ], onChanged),
           Text('Câu mở đầu', style: Theme.of(context).textTheme.titleMedium),
@@ -255,20 +270,22 @@ class AdminContentFields extends StatelessWidget {
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 12),
-        ..._fields(
-          content,
-          vocabulary
-              ? [
-                  ('source_name', 'Tên nguồn', 500),
-                  ('source_external_id', 'Mã mục từ tại nguồn', 200),
-                  ('source_version', 'Phiên bản nguồn', 100),
-                  ('license', 'Quyền sử dụng', 2000),
-                ]
-              : [
-                  ('source', 'Nguồn nội dung', 500),
-                  ('license', 'Quyền sử dụng', 2000),
-                ],
-          onChanged,
+        AdminFieldPairs(
+          children: _fields(
+            content,
+            vocabulary
+                ? [
+                    ('source_name', 'Tên nguồn', 500),
+                    ('source_external_id', 'Mã mục từ tại nguồn', 200),
+                    ('source_version', 'Phiên bản nguồn', 100),
+                    ('license', 'Quyền sử dụng', 2000),
+                  ]
+                : [
+                    ('source', 'Nguồn nội dung', 500),
+                    ('license', 'Quyền sử dụng', 2000),
+                  ],
+            onChanged,
+          ),
         ),
       ],
     );

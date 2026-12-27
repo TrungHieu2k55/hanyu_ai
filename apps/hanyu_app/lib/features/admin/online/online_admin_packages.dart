@@ -178,52 +178,56 @@ class _OnlineAdminPackagesState extends State<OnlineAdminPackages> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Chỉnh nội dung trong gói'),
-        content: SingleChildScrollView(
-          child: Form(
-            key: form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                input(external, 'Mã nội dung'),
-                input(title, word ? 'Hán tự' : 'Tiêu đề'),
-                if (word) ...[
-                  input(reading, 'Pinyin số (ni3hao3)'),
-                  input(pinyin, 'Pinyin hiển thị'),
-                  input(meaning, 'Nghĩa Việt'),
-                ],
-                if (exam)
-                  StatefulBuilder(
-                    builder: (context, refresh) => AdminExamFields(
-                      api: widget.api,
-                      level: int.tryParse(extra['hsk_level']!.text) ?? 1,
-                      content: nested,
-                      onChanged: (value) => refresh(() => nested.addAll(value)),
+        content: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(
+            child: Form(
+              key: form,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  input(external, 'Mã nội dung'),
+                  input(title, word ? 'Hán tự' : 'Tiêu đề'),
+                  if (word) ...[
+                    input(reading, 'Pinyin số (ni3hao3)'),
+                    input(pinyin, 'Pinyin hiển thị'),
+                    input(meaning, 'Nghĩa Việt'),
+                  ],
+                  if (exam)
+                    StatefulBuilder(
+                      builder: (context, refresh) => AdminExamFields(
+                        api: widget.api,
+                        level: int.tryParse(extra['hsk_level']!.text) ?? 1,
+                        content: nested,
+                        onChanged: (value) =>
+                            refresh(() => nested.addAll(value)),
+                      ),
                     ),
-                  ),
-                if (word || scenario)
-                  AdminIllustrationField(
-                    api: widget.api,
-                    value: nested['illustration'] as Json?,
-                    onChanged: (image) {
-                      if (image == null) {
-                        nested.remove('illustration');
-                      } else {
-                        nested['illustration'] = image;
-                      }
-                    },
-                  ),
-                for (final entry in extra.entries)
-                  TextFormField(
-                    controller: entry.value,
-                    decoration: InputDecoration(labelText: labels[entry.key]),
-                    maxLines: switch (entry.key) {
-                      'entry_ids' => 6,
-                      'system_prompt' => 4,
-                      _ => 1,
-                    },
-                    validator: (value) => validateExtra(entry.key, value),
-                  ),
-              ],
+                  if (word || scenario)
+                    AdminIllustrationField(
+                      api: widget.api,
+                      value: nested['illustration'] as Json?,
+                      onChanged: (image) {
+                        if (image == null) {
+                          nested.remove('illustration');
+                        } else {
+                          nested['illustration'] = image;
+                        }
+                      },
+                    ),
+                  for (final entry in extra.entries)
+                    TextFormField(
+                      controller: entry.value,
+                      decoration: InputDecoration(labelText: labels[entry.key]),
+                      maxLines: switch (entry.key) {
+                        'entry_ids' => 6,
+                        'system_prompt' => 4,
+                        _ => 1,
+                      },
+                      validator: (value) => validateExtra(entry.key, value),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
