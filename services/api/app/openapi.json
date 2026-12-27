@@ -53108,6 +53108,790 @@
         }
       }
     },
+    "/v1/admin/learning-report": {
+      "get": {
+        "operationId": "adminLearningReport",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Learning results across all learners, without personal data",
+        "security": [
+          {
+            "SupabaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                7,
+                30,
+                90
+              ],
+              "default": 30
+            },
+            "description": ""
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "200",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Server-generated request correlation"
+              },
+              "X-Schema-Version": {
+                "schema": {
+                  "const": "1"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "ready": {
+                      "type": "boolean"
+                    },
+                    "report": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "from": {
+                              "type": "string",
+                              "format": "date"
+                            },
+                            "to": {
+                              "type": "string",
+                              "format": "date"
+                            },
+                            "learners": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "new": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "active": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "total",
+                                "new",
+                                "active"
+                              ]
+                            },
+                            "daily": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "day": {
+                                    "type": "string",
+                                    "format": "date"
+                                  },
+                                  "active": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                },
+                                "required": [
+                                  "day",
+                                  "active"
+                                ]
+                              },
+                              "minItems": 7,
+                              "maxItems": 90
+                            },
+                            "returning": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "week": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "eligible": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "percent": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ],
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    }
+                                  },
+                                  "required": [
+                                    "eligible",
+                                    "percent"
+                                  ]
+                                },
+                                "month": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "eligible": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "percent": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ],
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    }
+                                  },
+                                  "required": [
+                                    "eligible",
+                                    "percent"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "week",
+                                "month"
+                              ]
+                            },
+                            "recall": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "reviews": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "percent": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "previous_percent": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "steps": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "label": {
+                                        "type": "string",
+                                        "enum": [
+                                          "1",
+                                          "2",
+                                          "3",
+                                          "4-5",
+                                          "6+"
+                                        ]
+                                      },
+                                      "reviews": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      },
+                                      "percent": {
+                                        "type": [
+                                          "integer",
+                                          "null"
+                                        ],
+                                        "minimum": 0,
+                                        "maximum": 100
+                                      }
+                                    },
+                                    "required": [
+                                      "label",
+                                      "reviews",
+                                      "percent"
+                                    ]
+                                  },
+                                  "minItems": 5,
+                                  "maxItems": 5
+                                }
+                              },
+                              "required": [
+                                "reviews",
+                                "percent",
+                                "previous_percent",
+                                "steps"
+                              ]
+                            },
+                            "exams": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "takers": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "compared": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "improved": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 0
+                                },
+                                "first_average": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ],
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "latest_average": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ],
+                                  "minimum": 0,
+                                  "maximum": 100
+                                }
+                              },
+                              "required": [
+                                "takers",
+                                "compared",
+                                "improved",
+                                "first_average",
+                                "latest_average"
+                              ]
+                            },
+                            "words": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "entry_id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "hanzi": {
+                                    "type": "string"
+                                  },
+                                  "pinyin": {
+                                    "type": "string"
+                                  },
+                                  "vietnamese": {
+                                    "type": "string"
+                                  },
+                                  "learners": {
+                                    "type": "integer",
+                                    "minimum": 3
+                                  },
+                                  "total": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "wrong": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "percent": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 100
+                                  }
+                                },
+                                "required": [
+                                  "entry_id",
+                                  "hanzi",
+                                  "pinyin",
+                                  "vietnamese",
+                                  "learners",
+                                  "total",
+                                  "wrong",
+                                  "percent"
+                                ]
+                              },
+                              "maxItems": 8
+                            },
+                            "questions": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "question_id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "prompt": {
+                                    "type": "string"
+                                  },
+                                  "position": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "listening",
+                                      "reading"
+                                    ]
+                                  },
+                                  "test_title": {
+                                    "type": "string"
+                                  },
+                                  "hsk_level": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  },
+                                  "learners": {
+                                    "type": "integer",
+                                    "minimum": 3
+                                  },
+                                  "total": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "wrong": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "percent": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 100
+                                  }
+                                },
+                                "required": [
+                                  "question_id",
+                                  "prompt",
+                                  "position",
+                                  "kind",
+                                  "test_title",
+                                  "hsk_level",
+                                  "learners",
+                                  "total",
+                                  "wrong",
+                                  "percent"
+                                ]
+                              },
+                              "maxItems": 8
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "to",
+                            "learners",
+                            "daily",
+                            "returning",
+                            "recall",
+                            "exams",
+                            "words",
+                            "questions"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ready",
+                    "report"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "500",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Server-generated request correlation"
+              },
+              "X-Schema-Version": {
+                "schema": {
+                  "const": "1"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "400",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Server-generated request correlation"
+              },
+              "X-Schema-Version": {
+                "schema": {
+                  "const": "1"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Server-generated request correlation"
+              },
+              "X-Schema-Version": {
+                "schema": {
+                  "const": "1"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "401",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Server-generated request correlation"
+              },
+              "X-Schema-Version": {
+                "schema": {
+                  "const": "1"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "403",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Server-generated request correlation"
+              },
+              "X-Schema-Version": {
+                "schema": {
+                  "const": "1"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "404",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Server-generated request correlation"
+              },
+              "X-Schema-Version": {
+                "schema": {
+                  "const": "1"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Server-generated request correlation"
+              },
+              "X-Schema-Version": {
+                "schema": {
+                  "const": "1"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "410",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Server-generated request correlation"
+              },
+              "X-Schema-Version": {
+                "schema": {
+                  "const": "1"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "429",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Server-generated request correlation"
+              },
+              "X-Schema-Version": {
+                "schema": {
+                  "const": "1"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "503",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Server-generated request correlation"
+              },
+              "X-Schema-Version": {
+                "schema": {
+                  "const": "1"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "504",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Server-generated request correlation"
+              },
+              "X-Schema-Version": {
+                "schema": {
+                  "const": "1"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-access": "admin"
+      }
+    },
     "/v1/admin/overview": {
       "get": {
         "operationId": "adminOverview",

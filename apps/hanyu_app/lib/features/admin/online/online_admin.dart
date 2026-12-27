@@ -20,6 +20,7 @@ import 'admin_list.dart';
 import 'admin_sheet.dart';
 import 'admin_word_links.dart';
 import 'exam_sheet_import.dart';
+import 'learning_report.dart';
 import 'online_admin_content_fields.dart';
 import 'online_admin_exam_fields.dart';
 import 'online_admin_path_lessons.dart';
@@ -152,11 +153,42 @@ class _OnlineAdminState extends State<OnlineAdmin> {
     final sections = <_AdminSection>[
       _AdminSection(
         'overview',
-        'Biên tập',
+        'Theo dõi',
         'Tổng quan',
         'Theo dõi việc cần xử lý và mở danh sách làm việc.',
         Icons.dashboard_outlined,
         _Overview(api: api, open: select),
+      ),
+      _AdminSection(
+        'learning-report',
+        'Theo dõi',
+        'Hiệu quả học tập',
+        'Người học có quay lại, nhớ từ và thi tốt hơn không. '
+            'Chỉ có số tổng, không có dữ liệu của từng người.',
+        Icons.insights_outlined,
+        AdminLearningReport(
+          api: api,
+          openWord: (id, hanzi) => _openEditorPage(
+            context,
+            hanzi,
+            OnlineResource(
+              statusPadding: const EdgeInsets.all(20),
+              () => api.get('/v1/admin/vocabulary/$id'),
+              (data, _) => _RevisionForm(
+                api: api,
+                path: '/v1/admin/vocabulary/$id',
+                kind: 'vocabulary',
+                data: data,
+                standalone: true,
+              ),
+            ),
+          ),
+          openQuestion: (id, title) => openOnlinePage(
+            context,
+            title,
+            _AdminQuestionPage(api: api, questionId: id),
+          ),
+        ),
       ),
       _AdminSection(
         'lessons',
