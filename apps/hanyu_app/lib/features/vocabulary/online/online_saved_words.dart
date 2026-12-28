@@ -8,7 +8,7 @@ import '../../../shared/online/online_widgets.dart';
 import '../../../shared/ui_tokens.dart';
 import '../../../shared/widgets/learner_surface.dart';
 import '../../../shared/widgets/pronunciation_button.dart';
-import '../../profile/online/online_profile.dart';
+import '../../profile/online/online_feedback.dart';
 
 class OnlineWordDetail extends StatelessWidget {
   const OnlineWordDetail({

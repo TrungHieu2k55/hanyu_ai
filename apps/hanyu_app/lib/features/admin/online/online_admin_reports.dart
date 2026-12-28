@@ -241,7 +241,11 @@ class _ResolutionState extends State<_Resolution> {
           TextField(
             controller: note,
             maxLength: 4000,
-            decoration: const InputDecoration(labelText: 'Ghi chú xử lý'),
+            decoration: const InputDecoration(
+              labelText: 'Ghi chú xử lý',
+              helperText: 'Người gửi phản hồi sẽ đọc được ghi chú này.',
+              helperMaxLines: 2,
+            ),
             onChanged: (_) => setState(() {}),
           ),
           Wrap(

@@ -5,7 +5,6 @@ import '../../../core/local/local_models.dart';
 import '../../../core/media/practice_media.dart';
 import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_navigation.dart';
-import '../../../shared/online/online_widgets.dart';
 import '../../../shared/ui_tokens.dart';
 import '../../../shared/widgets/async_commit_button.dart';
 import '../../../shared/widgets/figma_icon.dart';
@@ -15,6 +14,7 @@ import '../../../shared/widgets/unsaved_changes_guard.dart';
 import '../../practice/domain/local_practice.dart';
 import '../../settings/presentation/appearance_settings.dart';
 import '../../vocabulary_path/presentation/daily_word_target.dart';
+import 'online_feedback.dart';
 import 'online_privacy.dart';
 
 class OnlineProfile extends StatelessWidget {
@@ -132,7 +132,7 @@ class OnlineProfile extends StatelessWidget {
               (
                 const ToneIcon(Icons.help_rounded, tone: HanyuTone.amber),
                 'Trợ giúp và phản hồi',
-                'Gửi góp ý và xem phản hồi trước đây',
+                'Câu hỏi hay gặp, gửi góp ý và xem trả lời',
                 OnlineFeedback(api: api),
               ),
             ],
@@ -623,82 +623,4 @@ class _ProfileFieldsState extends State<_ProfileFields> {
       ),
     );
   }
-}
-
-class OnlineFeedback extends StatefulWidget {
-  const OnlineFeedback({
-    super.key,
-    required this.api,
-    this.targetKind,
-    this.targetId,
-  });
-  final LearnerApi api;
-  final String? targetKind;
-  final String? targetId;
-  @override
-  State<OnlineFeedback> createState() => _OnlineFeedbackState();
-}
-
-class _OnlineFeedbackState extends State<OnlineFeedback> {
-  final message = TextEditingController();
-  late Future<Json> reports = widget.api.get('/v1/feedback');
-  @override
-  void dispose() {
-    message.dispose();
-    super.dispose();
-  }
-
-  void reload() => setState(() {
-    reports = widget.api.get('/v1/feedback');
-  });
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      TextField(
-        controller: message,
-        maxLines: 4,
-        maxLength: 4000,
-        decoration: const InputDecoration(labelText: 'Nội dung phản hồi'),
-        onChanged: (_) => setState(() {}),
-      ),
-      OnlineAction(
-        label: 'Gửi phản hồi',
-        intent: 'feedback:${message.text}',
-        enabled: message.text.trim().isNotEmpty,
-        submit: (key) async {
-          await widget.api.write('/v1/feedback', key, {
-            'kind': widget.targetId == null ? 'support' : 'content',
-            if (widget.targetId != null) ...{
-              'target_kind': widget.targetKind,
-              'target_id': widget.targetId,
-            },
-            'message': message.text.trim(),
-          });
-          if (mounted) {
-            message.clear();
-            reload();
-          }
-        },
-      ),
-      const SizedBox(height: 16),
-      OnlineData(
-        future: reports,
-        retry: reload,
-        content: (data) => Column(
-          children: [
-            if (jsonRows(data).isEmpty) const Text('Chưa có phản hồi đã gửi.'),
-            for (final row in jsonRows(data))
-              ListTile(
-                title: Text(row['message'] as String),
-                subtitle: Text(
-                  "${row['status']} · ${row['resolution_note'] ?? 'Đang chờ cập nhật'}",
-                ),
-              ),
-          ],
-        ),
-      ),
-    ],
-  );
 }
