@@ -417,9 +417,12 @@ class _AttemptState extends State<_Attempt> {
               children: [
                 Semantics(
                   header: true,
-                  child: Text(
-                    question['prompt'] as String,
-                    style: theme.textTheme.titleLarge,
+                  child: Text.rich(
+                    _examText(
+                      context,
+                      question['prompt'] as String,
+                      theme.textTheme.titleLarge,
+                    ),
                   ),
                 ),
                 if (question['illustration'] case final Json image) ...[
@@ -762,6 +765,35 @@ class _ExamProgress extends StatelessWidget {
   }
 }
 
+final _hanzi = RegExp(r'[\u4e00-\u9fff]');
+
+/// Longer lines are passages to read, so they are not set as headings.
+const _passageLength = 40;
+
+/// HSK 1 and 2 questions carry pinyin on the line below the characters.
+TextSpan _examText(BuildContext context, String text, TextStyle? style) {
+  final theme = Theme.of(context).textTheme;
+  final lines = text.split('\n');
+  return TextSpan(
+    children: [
+      for (final (index, line) in lines.indexed)
+        TextSpan(
+          text: index == lines.length - 1 ? line : '$line\n',
+          style:
+              index > 0 &&
+                  !line.contains(_hanzi) &&
+                  lines[index - 1].contains(_hanzi)
+              ? theme.bodyMedium?.copyWith(color: context.hanyu.muted)
+              : lines.length > 1 && line.length > _passageLength
+              ? theme.bodyLarge?.copyWith(height: 1.7)
+              : style,
+        ),
+    ],
+  );
+}
+
+String _oneLine(Object? option) => '$option'.replaceAll('\n', ' · ');
+
 class _ExamChoice extends StatelessWidget {
   const _ExamChoice({
     required this.label,
@@ -799,11 +831,14 @@ class _ExamChoice extends StatelessWidget {
             size: 20,
           ),
         ),
-        title: Text(
-          label,
-          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-            color: palette.ink,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+        title: Text.rich(
+          _examText(
+            context,
+            label,
+            Theme.of(context).textTheme.bodyLarge?.copyWith(
+              color: palette.ink,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
           ),
         ),
       ),
@@ -1059,7 +1094,7 @@ class _ExamAnswerReview extends StatelessWidget {
           ),
           children: [
             if (answer['prompt'] case final String prompt) ...[
-              Text(prompt, style: theme.textTheme.bodyLarge),
+              Text.rich(_examText(context, prompt, theme.textTheme.bodyLarge)),
               const SizedBox(height: 8),
             ],
             if (answer['illustration'] case final Json image) ...[
@@ -1067,8 +1102,10 @@ class _ExamAnswerReview extends StatelessWidget {
               const SizedBox(height: 8),
             ],
             if (options != null) ...[
-              if (chosen != null) Text('Bạn chọn: ${options[chosen]}'),
-              if (expected != null) Text('Đáp án đúng: ${options[expected]}'),
+              if (chosen != null)
+                Text('Bạn chọn: ${_oneLine(options[chosen])}'),
+              if (expected != null)
+                Text('Đáp án đúng: ${_oneLine(options[expected])}'),
             ],
             if (answer['explanation'] case final String explanation)
               Padding(

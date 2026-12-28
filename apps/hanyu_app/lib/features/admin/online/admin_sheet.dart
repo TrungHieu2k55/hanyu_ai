@@ -108,7 +108,10 @@ List<SheetRow> _xlsxRows(Uint8List bytes, int maxRows) {
 
   final sheet = part('xl/workbook.xml')!
       .findAllElements('sheet', namespace: '*')
-      .firstWhere((element) => element.getAttribute('state') == null);
+      .firstWhere(
+        (element) =>
+            const {null, 'visible'}.contains(element.getAttribute('state')),
+      );
   final id = sheet.attributes
       .firstWhere((attribute) => attribute.name.local == 'id')
       .value;
