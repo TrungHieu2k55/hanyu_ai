@@ -133,7 +133,7 @@ class _AdminQuestionPage extends StatelessWidget {
               children: [
                 Text(
                   data['archived'] == true
-                      ? 'Đề đang lưu trữ. Khôi phục đề trước khi biên tập.'
+                      ? 'Đề đang nằm trong Đã xóa. Khôi phục đề trước khi biên tập.'
                       : 'Câu đã thay đổi hoặc không còn ở vị trí cũ. Hãy đối chiếu và chọn câu trong bản mới nhất.',
                 ),
                 const SizedBox(height: 12),

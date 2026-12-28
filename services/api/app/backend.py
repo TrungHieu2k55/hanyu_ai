@@ -7,6 +7,7 @@ from app.features.accounts.avatar import AvatarService
 from app.features.accounts.deletions import Deletions
 from app.features.accounts.feedback import Feedback
 from app.features.admin.admin_content import AdminContent
+from app.features.admin.admin_delete import AdminDelete
 from app.features.admin.admin_import import AdminImport
 from app.features.admin.admin_path_lessons import AdminPathLessons
 from app.features.admin.admin_study_lessons import AdminStudyLessons
@@ -75,6 +76,7 @@ class PostgresBackend(UnconfiguredBackend):
         self.admin_import = AdminImport(db, self.accounts, learning_storage)
         self.admin_path_lessons = AdminPathLessons(db, self.accounts)
         self.admin_study_lessons = AdminStudyLessons(db, self.accounts)
+        self.admin_delete = AdminDelete(db, self.accounts)
         self.admin_packages = AdminPackages(db,self.accounts)
         self.cnn = HandwritingCnn(db, self.accounts, cnn_model)
         self.writing = Writing(db, self.accounts, learning_storage, self.cnn)
@@ -203,6 +205,7 @@ class PostgresBackend(UnconfiguredBackend):
             "uploadLearningMedia": self.admin_import.upload,
             "startImport": self.admin_import.start,
             "adminListPathLessons": self.admin_path_lessons.list,
+            "adminDeleteContent": self.admin_delete.delete,
             "adminListStudyLessons": self.admin_study_lessons.list,
             "adminCreateStudyLessons": self.admin_study_lessons.create_many,
             "adminGetStudyLesson": self.admin_study_lessons.get,

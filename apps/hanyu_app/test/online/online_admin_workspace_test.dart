@@ -58,7 +58,7 @@ void main() {
   }
   for (final width in [390.0, 1366.0]) {
     testWidgets(
-      'Admin edits, archives and restores with spaced pagination at $width',
+      'Admin edits, deletes and restores with spaced pagination at $width',
       (tester) async {
         var archived = false;
         final writes = <bool>[];
@@ -81,6 +81,11 @@ void main() {
             archived = (jsonDecode(request.body) as Json)['archived'] as bool;
             writes.add(archived);
           }
+          if (path == '/v1/admin/catalog/tests/exam') {
+            expect(request.method, 'DELETE');
+            archived = true;
+            writes.add(archived);
+          }
           final Json body = switch (path) {
             '/v1/admin/overview' => {
               'draft': 1,
@@ -95,6 +100,7 @@ void main() {
             },
             '/v1/admin/tests/exam' => exam(),
             '/v1/admin/catalog/tests/exam/archive' => {'archived': archived},
+            '/v1/admin/catalog/tests/exam' => {'result': 'archived'},
             _ => throw StateError('Unexpected request $path'),
           };
           return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
@@ -132,11 +138,18 @@ void main() {
         await tester.pumpAndSettle();
 
         final menu = find.byTooltip('Quản lý Đề luyện thử');
-        await tap(menu);
-        await tap(find.text('Lưu trữ'));
-        expect(find.text('Lưu trữ học liệu?'), findsOneWidget);
-        await tap(find.widgetWithText(FilledButton, 'Lưu trữ'));
+        final trash = find.byTooltip('Xóa Đề luyện thử');
+        await tap(trash);
+        expect(find.text('Xóa “Đề luyện thử”?'), findsOneWidget);
+        await tap(find.widgetWithText(TextButton, 'Hủy'));
+        expect(writes, isEmpty);
+        await tap(trash);
+        await tap(find.widgetWithText(FilledButton, 'Xóa'));
         expect(writes, [true]);
+        expect(
+          find.text('Đã chuyển “Đề luyện thử” vào Đã xóa.'),
+          findsOneWidget,
+        );
         expect(find.widgetWithText(TextButton, 'Xem'), findsOneWidget);
         await tap(menu);
         await tap(find.text('Khôi phục'));
@@ -192,12 +205,13 @@ void main() {
       'Mục tiêu hội thoại',
     ),
   ]) {
-    testWidgets('Admin creates, edits, archives and restores $kind', (
+    testWidgets('Admin creates, edits, deletes and restores $kind', (
       tester,
     ) async {
       final listPath = '/v1/admin/$kind';
       final detailPath = '$listPath/qa';
-      final archivePath = '/v1/admin/catalog/$kind/qa/archive';
+      final deletePath = '/v1/admin/catalog/$kind/qa';
+      final archivePath = '$deletePath/archive';
       final title = fields['Hán tự'] ?? '';
       final itemTitle = kind == 'vocabulary'
           ? title
@@ -208,7 +222,12 @@ void main() {
       final client = MockClient((request) async {
         final path = request.url.path;
         Json response;
-        if (request.method == 'POST') {
+        if (request.method == 'DELETE') {
+          expect(path, deletePath);
+          writes.add(path);
+          item = {...item!, 'archived': true};
+          response = {'result': 'archived'};
+        } else if (request.method == 'POST') {
           writes.add(path);
           final body = jsonDecode(utf8.decode(request.bodyBytes)) as Json;
           if (path == listPath) {
@@ -337,11 +356,11 @@ void main() {
       await back();
 
       final menu = find.byTooltip('Quản lý $itemTitle');
-      await tap(menu);
-      await tap(find.text('Lưu trữ'));
-      await tap(find.widgetWithText(FilledButton, 'Lưu trữ'));
+      await tap(find.widgetWithText(TextButton, 'Sửa'));
+      await tap(find.widgetWithText(OutlinedButton, 'Xóa'));
+      await tap(find.widgetWithText(FilledButton, 'Xóa'));
       expect(menu, findsNothing);
-      await filter('Đã lưu trữ');
+      await filter('Đã xóa');
       await tap(find.widgetWithText(TextButton, 'Xem'));
       expect(find.text('Lưu phiên bản mới'), findsNothing);
       await back();
@@ -356,7 +375,7 @@ void main() {
       expect(writes, [
         listPath,
         '$detailPath/revisions',
-        archivePath,
+        deletePath,
         archivePath,
       ]);
       expect(tester.takeException(), isNull);

@@ -377,12 +377,21 @@ class _ContentList extends StatelessWidget {
                                 content: Text(
                                   row['archived'] == true
                                       ? 'Đã khôi phục học liệu.'
-                                      : row['published_revision_id'] != null
-                                      ? 'Đã thu hồi bản đang công bố.'
-                                      : 'Đã lưu trữ học liệu.',
+                                      : 'Đã thu hồi bản đang công bố.',
                                 ),
                               ),
                             );
+                          },
+                          onDelete: () async {
+                            final gone = await showAdminDelete(
+                              context,
+                              api: api,
+                              kind: kind,
+                              id: row[idField] as String,
+                              title: _itemTitle(row),
+                              alreadyHidden: row['archived'] == true,
+                            );
+                            if (gone && context.mounted) reload();
                           },
                           onHistory: () async {
                             final draft = await _showHistory(
@@ -417,7 +426,7 @@ class _ContentList extends StatelessWidget {
 
 const _catalogLevelWidth = 72.0;
 const _catalogStatusWidth = 208.0;
-const _catalogActionWidth = 154.0;
+const _catalogActionWidth = 212.0;
 const _catalogColumns = [
   ('Cấp HSK', _catalogLevelWidth),
   ('Trạng thái và phiên bản', _catalogStatusWidth),
@@ -432,6 +441,7 @@ class _CatalogRow extends StatelessWidget {
     required this.onOpen,
     required this.onHistory,
     required this.onManage,
+    required this.onDelete,
   });
   final Json row;
   final String collection;
@@ -439,6 +449,7 @@ class _CatalogRow extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onHistory;
   final VoidCallback onManage;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -463,6 +474,7 @@ class _CatalogRow extends StatelessWidget {
       onOpen: onOpen,
       onHistory: onHistory,
       onManage: onManage,
+      onDelete: onDelete,
     );
     return Padding(
       padding: adminListPadding,
@@ -538,10 +550,11 @@ class _CatalogRowActions extends StatelessWidget {
     required this.onOpen,
     required this.onHistory,
     required this.onManage,
+    required this.onDelete,
   });
 
   final Json row;
-  final VoidCallback onOpen, onHistory, onManage;
+  final VoidCallback onOpen, onHistory, onManage, onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -582,32 +595,32 @@ class _CatalogRowActions extends StatelessWidget {
               value: _CatalogAction.history,
               child: Text('Lịch sử phiên bản'),
             ),
-            PopupMenuItem(
-              value: _CatalogAction.manage,
-              child: Text(
-                archived
-                    ? 'Khôi phục'
-                    : published
-                    ? 'Thu hồi bản đang công bố'
-                    : 'Lưu trữ',
+            if (archived || published)
+              PopupMenuItem(
+                value: _CatalogAction.manage,
+                child: Text(
+                  archived ? 'Khôi phục' : 'Thu hồi bản đang công bố',
+                ),
               ),
-            ),
           ],
+        ),
+        IconButton(
+          tooltip: 'Xóa $title',
+          icon: const Icon(Icons.delete_outline_rounded, size: 20),
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          onPressed: onDelete,
         ),
       ],
     );
   }
 }
 
-Future<Json> _setCatalogArchived(
+Future<Json> _restoreCatalogItem(
   LearnerApi api,
   String kind,
   String id,
-  bool archived,
   String key,
-) => api.write('/v1/admin/catalog/$kind/$id/archive', key, {
-  'archived': archived,
-});
+) => api.write('/v1/admin/catalog/$kind/$id/archive', key, {'archived': false});
 
 Future<Json> _withdrawCatalogRevision(
   LearnerApi api,
@@ -619,6 +632,7 @@ Future<Json> _withdrawCatalogRevision(
   'target_status': 'withdrawn',
 });
 
+/// Restores a deleted item, or takes the published version back.
 Future<bool> _showCatalogManagement(
   BuildContext context, {
   required LearnerApi api,
@@ -628,17 +642,11 @@ Future<bool> _showCatalogManagement(
 }) async {
   final archived = row['archived'] == true;
   final live = row['published_revision_id'] as String?;
-  final label = archived
-      ? 'Khôi phục'
-      : live == null
-      ? 'Lưu trữ'
-      : 'Thu hồi';
+  final label = archived ? 'Khôi phục' : 'Thu hồi';
   final item = _itemTitle(row);
   final version = row['published_revision'];
   final explanation = archived
       ? 'Mục này sẽ quay lại danh sách quản lý. Bạn có thể mở để sửa và gửi duyệt.'
-      : live == null
-      ? 'Mục này sẽ được chuyển vào bộ lọc Đã lưu trữ. Bạn có thể khôi phục khi cần. Lịch sử vẫn được giữ.'
       : 'Người học sẽ không còn thấy ${version == null ? 'bản đang công bố' : 'bản v$version'}. Các bản nháp vẫn được giữ.';
   return await showDialog<bool>(
         context: context,
@@ -659,10 +667,10 @@ Future<bool> _showCatalogManagement(
                   label: label,
                   intent: '$kind:$id:$label:$live',
                   submit: (key) async {
-                    if (archived || live == null) {
-                      await _setCatalogArchived(api, kind, id, !archived, key);
+                    if (archived) {
+                      await _restoreCatalogItem(api, kind, id, key);
                     } else {
-                      await _withdrawCatalogRevision(api, kind, live, key);
+                      await _withdrawCatalogRevision(api, kind, live!, key);
                     }
                     if (dialog.mounted) Navigator.pop(dialog, true);
                   },

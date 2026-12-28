@@ -141,9 +141,10 @@ class AdminPathLessons:
                 FROM app.vocabulary_path_lessons l
                 WHERE l.hsk_level=%s AND NOT EXISTS (SELECT 1 FROM app.vocabulary_path_lessons newer
                   WHERE newer.id=l.id AND newer.revision>l.revision)
+                AND (l.editorial_status='archived')=%s
                 ORDER BY l.position,l.id OFFSET %s LIMIT %s
             """,
-                (level, offset, limit + 1),
+                (level, call.query.get("status") == "archived", offset, limit + 1),
             )
             return Result(
                 200,

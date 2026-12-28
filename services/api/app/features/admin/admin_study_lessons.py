@@ -189,7 +189,8 @@ class AdminStudyLessons:
                   FROM app.study_lessons ORDER BY id,revision DESC) latest
                 WHERE (%s::smallint IS NULL OR hsk_level=%s)
                 AND (%s::text IS NULL OR kind=%s)
-                AND (%s::text IS NULL OR editorial_status=%s)
+                AND CASE WHEN %s::text IS NULL THEN editorial_status<>'archived'
+                  ELSE editorial_status=%s END
                 AND strpos(lower(title),lower(%s))>0
                 ORDER BY hsk_level,title,id OFFSET %s LIMIT %s""",
                 (

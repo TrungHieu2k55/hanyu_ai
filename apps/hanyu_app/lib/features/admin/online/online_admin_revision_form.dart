@@ -435,39 +435,44 @@ class _RevisionFormState extends State<_RevisionForm> {
             },
           ),
         ],
-        if (!create &&
-            (archived || (publishedId == null && status != 'published'))) ...[
+        if (!create && archived) ...[
           const SizedBox(height: 12),
           OnlineAction(
-            label: archived ? 'Khôi phục học liệu' : 'Lưu trữ học liệu',
+            label: 'Khôi phục học liệu',
             secondary: true,
-            intent: path + archived.toString(),
-            enabled: !savingRevision && editor.text == original,
+            intent: '$path:restore',
             submit: (key) async {
               if (!await confirmOnline(
                 context,
-                archived ? 'Khôi phục học liệu?' : 'Lưu trữ học liệu?',
-                'Lịch sử học và các phiên bản vẫn được giữ.',
+                'Khôi phục học liệu?',
+                'Mục này quay lại danh sách quản lý. Người học chỉ thấy lại sau khi bạn công bố.',
               )) {
                 return;
               }
               if (!mounted) return;
-              final result = await _setCatalogArchived(
+              final result = await _restoreCatalogItem(
                 widget.api,
                 widget.kind,
                 data[_idField] as String,
-                !archived,
                 key,
               );
               if (mounted) {
                 setState(() {
                   data = {...data, 'archived': result['archived']};
-                  notice = archived
-                      ? 'Đã khôi phục học liệu.'
-                      : 'Đã lưu trữ học liệu.';
+                  notice = 'Đã khôi phục học liệu.';
                 });
               }
             },
+          ),
+        ],
+        if (!create && !archived && widget.standalone) ...[
+          const SizedBox(height: 12),
+          AdminDeleteButton(
+            api: widget.api,
+            kind: widget.kind,
+            id: data[_idField] as String,
+            title: _itemTitle(data),
+            enabled: !savingRevision && editor.text == original,
           ),
         ],
         if (!archived && targets.isNotEmpty) ...[

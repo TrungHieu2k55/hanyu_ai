@@ -15,6 +15,7 @@ import '../../../shared/widgets/unsaved_changes_guard.dart';
 
 import '../../../shared/online/learning_illustration.dart';
 
+import 'admin_delete.dart';
 import 'admin_illustration_field.dart';
 import 'admin_list.dart';
 import 'admin_sheet.dart';

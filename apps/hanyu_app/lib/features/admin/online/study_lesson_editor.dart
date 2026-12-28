@@ -8,6 +8,7 @@ import '../../../shared/online/online_widgets.dart';
 import '../../../shared/widgets/pronunciation_button.dart';
 import '../../../shared/widgets/unsaved_changes_guard.dart';
 import '../../extended_learning/domain/lesson_types.dart';
+import 'admin_delete.dart';
 import 'admin_list.dart';
 import 'study_lesson_sheet.dart';
 
@@ -395,13 +396,12 @@ class _AdminStudyLessonEditorState extends State<AdminStudyLessonEditor> {
             Text('Công bố', style: theme.textTheme.titleMedium),
             if (dirty) Text('Lưu bản nháp trước đã.', style: muted),
             for (final (target, label) in switch (status) {
-              'draft' => [('in_review', 'Gửi duyệt'), ('archived', 'Lưu trữ')],
+              'draft' => [('in_review', 'Gửi duyệt')],
               'in_review' => [
                 ('published', 'Công bố cho người học'),
                 ('draft', 'Trả về nháp'),
               ],
               'published' => [('withdrawn', 'Thu hồi')],
-              'withdrawn' => [('archived', 'Lưu trữ')],
               'archived' => [('draft', 'Khôi phục bản nháp')],
               _ => <(String, String)>[],
             })
@@ -440,6 +440,16 @@ class _AdminStudyLessonEditorState extends State<AdminStudyLessonEditor> {
                     },
                   ),
                 ),
+            if (status != 'archived' && isLatest) ...[
+              const SizedBox(height: 8),
+              AdminDeleteButton(
+                api: widget.api,
+                kind: 'study-lessons',
+                id: widget.id,
+                title: row['title'] as String,
+                enabled: !dirty,
+              ),
+            ],
             if (history.length > 1) ...[
               const SizedBox(height: 24),
               Text('Lịch sử phiên bản', style: theme.textTheme.titleMedium),

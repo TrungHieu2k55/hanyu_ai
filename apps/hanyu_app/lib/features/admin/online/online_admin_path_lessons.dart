@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
+import 'admin_delete.dart';
 import 'admin_list.dart';
 import 'lesson_example_drafts.dart';
 
@@ -11,14 +12,8 @@ import '../../../shared/widgets/pronunciation_button.dart';
 import '../../../shared/online/online_widgets.dart';
 import '../../../shared/widgets/learner_surface.dart';
 
-String _status(Object? value) => switch (value) {
-  'draft' => 'Bản nháp',
-  'in_review' => 'Chờ duyệt',
-  'published' => 'Đang công bố',
-  'withdrawn' => 'Đã thu hồi',
-  'archived' => 'Đã lưu trữ',
-  _ => 'Chưa xác định',
-};
+String _status(Object? value) =>
+    value == 'published' ? 'Đang công bố' : adminStatus(value);
 
 class _LessonSurface extends StatelessWidget {
   const _LessonSurface({required this.child});
@@ -40,16 +35,34 @@ class OnlineAdminPathLessons extends StatefulWidget {
 class _OnlineAdminPathLessonsState extends State<OnlineAdminPathLessons> {
   int level = 1;
   int offset = 0;
+  bool deleted = false;
   late Future<Json> data = _load();
 
   Future<Json> _load() => widget.api.get(
     '/v1/admin/path-lessons',
-    query: {'hsk_level': '$level', 'offset': '$offset', 'limit': '30'},
+    query: {
+      'hsk_level': '$level',
+      'offset': '$offset',
+      'limit': '30',
+      if (deleted) 'status': 'archived',
+    },
   );
 
   void _refresh() => setState(() {
     data = _load();
   });
+
+  Future<void> _delete(Json row) async {
+    final gone = await showAdminDelete(
+      context,
+      api: widget.api,
+      kind: 'lessons',
+      id: row['id'] as String,
+      title: row['title'] as String,
+      alreadyHidden: row['status'] == 'archived',
+    );
+    if (gone && mounted) _refresh();
+  }
 
   Future<void> _open(String id, {bool create = false}) async {
     await openOnlinePage(
@@ -79,6 +92,19 @@ class _OnlineAdminPathLessonsState extends State<OnlineAdminPathLessons> {
                 data = _load();
               }),
             ),
+          const SizedBox(width: 8),
+          FilterChip(
+            avatar: deleted
+                ? null
+                : const Icon(Icons.delete_outline_rounded, size: 18),
+            label: const Text('Đã xóa'),
+            selected: deleted,
+            onSelected: (value) => setState(() {
+              deleted = value;
+              offset = 0;
+              data = _load();
+            }),
+          ),
         ],
       ),
       const SizedBox(height: 16),
@@ -106,8 +132,9 @@ class _OnlineAdminPathLessonsState extends State<OnlineAdminPathLessons> {
                   ('Số từ', 72),
                   ('Trạng thái và phiên bản', 208),
                 ],
-                empty:
-                    'Chưa có bài học ở cấp này. Chọn Tạo bài học để bắt đầu.',
+                empty: deleted
+                    ? 'Không có bài nào đã xóa ở cấp này.'
+                    : 'Chưa có bài học ở cấp này. Chọn Tạo bài học để bắt đầu.',
                 rows: [
                   for (final row in rows)
                     AdminListRow(
@@ -123,6 +150,7 @@ class _OnlineAdminPathLessonsState extends State<OnlineAdminPathLessons> {
                               "${adminStatus(row['status'])} · v${row['revision']}",
                         ),
                       ],
+                      onDelete: () => _delete(row),
                       onTap: () => _open(row['id'] as String),
                     ),
                 ],
@@ -579,13 +607,12 @@ class _LessonEditorState extends State<_LessonEditor> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             for (final (target, label) in switch (status) {
-              'draft' => [('in_review', 'Gửi duyệt'), ('archived', 'Lưu trữ')],
+              'draft' => [('in_review', 'Gửi duyệt')],
               'in_review' => [
                 ('draft', 'Trả về nháp'),
                 ('published', 'Công bố'),
               ],
               'published' => [('withdrawn', 'Thu hồi')],
-              'withdrawn' => [('archived', 'Lưu trữ')],
               'archived' => [('draft', 'Khôi phục bản nháp')],
               _ => <(String, String)>[],
             })
@@ -613,6 +640,16 @@ class _LessonEditorState extends State<_LessonEditor> {
                   },
                 ),
               ),
+            if (status != 'archived' && isLatest) ...[
+              const SizedBox(height: 8),
+              AdminDeleteButton(
+                api: widget.api,
+                kind: 'lessons',
+                id: widget.id,
+                title: row['title'] as String,
+                enabled: !dirty,
+              ),
+            ],
             const SizedBox(height: 16),
             Text(
               'Lịch sử phiên bản',

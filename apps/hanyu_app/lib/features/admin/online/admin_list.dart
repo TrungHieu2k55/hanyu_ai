@@ -125,7 +125,7 @@ String adminStatus(Object? value) => switch (value) {
   'in_review' => 'Chờ duyệt',
   'published' => 'Đã công bố',
   'withdrawn' => 'Đã thu hồi',
-  'archived' => 'Đã lưu trữ',
+  'archived' => 'Đã xóa',
   'open' => 'Đang mở',
   'new' => 'Mới',
   'reviewing' => 'Đang xem xét',
@@ -177,7 +177,7 @@ class AdminStatusChip extends StatelessWidget {
       'archived' => (
         colors.surfaceContainerHighest,
         colors.onSurfaceVariant,
-        Icons.archive_outlined,
+        Icons.delete_outline_rounded,
       ),
       'withdrawn' => (
         colors.surfaceContainerHighest,
@@ -258,6 +258,7 @@ class AdminListRow {
     required this.subtitle,
     required this.cells,
     required this.onTap,
+    this.onDelete,
   });
   final IconData icon;
   final String title, subtitle;
@@ -265,6 +266,7 @@ class AdminListRow {
   /// One widget per column. Narrow screens show them under the title.
   final List<Widget> cells;
   final VoidCallback onTap;
+  final VoidCallback? onDelete;
 }
 
 /// A table on wide screens and a stacked list on narrow ones.
@@ -279,7 +281,7 @@ class AdminList extends StatelessWidget {
   final List<AdminListRow> rows;
   final String empty;
 
-  static const _chevronWidth = 28.0;
+  static const _chevronWidth = 28.0, _deleteWidth = 48.0;
 
   @override
   Widget build(BuildContext context) {
@@ -297,7 +299,14 @@ class AdminList extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (desktop)
-                AdminListHeader(columns: [...columns, ('', _chevronWidth)]),
+                AdminListHeader(
+                  columns: [
+                    ...columns,
+                    if (rows.any((row) => row.onDelete != null))
+                      ('', _deleteWidth),
+                    ('', _chevronWidth),
+                  ],
+                ),
               for (final (index, row) in rows.indexed) ...[
                 if (desktop || index > 0) const Divider(height: 1),
                 _row(context, row, desktop),
@@ -377,6 +386,16 @@ class AdminList extends StatelessWidget {
                       child: cell,
                     ),
                   ),
+              if (row.onDelete case final onDelete?)
+                SizedBox(
+                  width: _deleteWidth,
+                  child: IconButton(
+                    tooltip: 'Xóa ${row.title}',
+                    icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                    color: colors.onSurfaceVariant,
+                    onPressed: onDelete,
+                  ),
+                ),
               SizedBox(
                 width: _chevronWidth,
                 child: Icon(

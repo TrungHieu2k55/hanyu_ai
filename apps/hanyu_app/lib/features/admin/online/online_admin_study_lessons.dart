@@ -7,6 +7,7 @@ import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_navigation.dart';
 import '../../../shared/online/online_widgets.dart';
 import '../../extended_learning/domain/lesson_types.dart';
+import 'admin_delete.dart';
 import 'admin_list.dart';
 import 'study_lesson_editor.dart';
 import 'study_lesson_import.dart';
@@ -96,6 +97,18 @@ class _OnlineAdminStudyLessonsState extends State<OnlineAdminStudyLessons> {
       ),
     );
     if (mounted) _refresh();
+  }
+
+  Future<void> _delete(Json row) async {
+    final gone = await showAdminDelete(
+      context,
+      api: widget.api,
+      kind: 'study-lessons',
+      id: row['id'] as String,
+      title: row['title'] as String,
+      alreadyHidden: row['status'] == 'archived',
+    );
+    if (gone && mounted) _refresh();
   }
 
   Widget _choice(
@@ -219,6 +232,7 @@ class _OnlineAdminStudyLessonsState extends State<OnlineAdminStudyLessons> {
                               "${adminStatus(row['status'])} · v${row['revision']}",
                         ),
                       ],
+                      onDelete: () => _delete(row),
                       onTap: () => _open(
                         'Sửa bài luyện',
                         OnlineResource(
