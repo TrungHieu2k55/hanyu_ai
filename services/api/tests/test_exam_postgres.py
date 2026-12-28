@@ -744,6 +744,15 @@ class ExamTests(unittest.TestCase):
         self.assertEqual(session["completed_turns"], 1)
         turn = session["turns"][0]
         self.assertEqual(turn["reply_vietnamese"], "Rất vui được gặp bạn.")
+        self.assertIsNone(turn["audio_media_id"], "Text must not wait for the voice")
+        voice = self.client.post(
+            f"{session_url}/turns/{turn['id']}/audio-jobs",
+            headers=self.headers(),
+            json={"text_version": turn["text_version"]},
+        )
+        self.assertEqual(voice.status_code, 202, voice.text)
+        self.assertTrue(run_async(worker.run_once()))
+        turn = self.client.get(session_url, headers=self.headers()).json()["turns"][0]
         self.assertIsNotNone(turn["audio_media_id"])
         media_url = f"/v1/media/{turn['audio_media_id']}/url"
         self.assertEqual(self.client.get(media_url, headers=self.headers()).status_code, 200)

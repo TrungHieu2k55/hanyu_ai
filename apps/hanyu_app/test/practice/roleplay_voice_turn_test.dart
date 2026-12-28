@@ -73,6 +73,7 @@ void main() {
 
   for (final example in [
     'automatically sends once',
+    'shows the text before the voice',
     'edits the recognized text',
     'pauses sending when the app is hidden',
     'warns when replies are not configured',
@@ -80,6 +81,7 @@ void main() {
   ]) {
     final editBeforeSend = example == 'edits the recognized text';
     final hideBeforeSend = example == 'pauses sending when the app is hidden';
+    final sound = example.startsWith('shows');
     final repliesConfigured = !example.startsWith('warns');
     final transcriptionConfigured = !example.startsWith('offers');
     testWidgets('voice turn $example', (tester) async {
@@ -95,7 +97,7 @@ void main() {
         'vietnamese': 'Xin chào',
       };
       var hasDraft = false, hasTurn = false;
-      var uploads = 0, sends = 0;
+      var uploads = 0, sends = 0, voiceRequests = 0, canceled = 0;
       String? confirmedText;
       final client = MockClient((request) async {
         final path = request.url.path;
@@ -185,6 +187,19 @@ void main() {
               'target': {'turn_id': 'turn'},
             };
           }(),
+          ('POST', '$root/turns/turn/audio-jobs') => () {
+            voiceRequests++;
+            return {'job_id': 'voice', 'status': 'queued'};
+          }(),
+          ('GET', '/v1/jobs/voice') => {
+            'job_id': 'voice',
+            'kind': 'turn_audio',
+            'status': 'processing',
+          },
+          ('POST', '/v1/jobs/voice/cancel') => () {
+            canceled++;
+            return {'job_id': 'voice', 'status': 'canceled'};
+          }(),
           _ => fail('Unexpected request: $method $path'),
         };
         return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
@@ -204,7 +219,7 @@ void main() {
           child: MaterialApp(
             home: Scaffold(
               body: SingleChildScrollView(
-                child: OnlineRoleplay(api: api, level: 1, soundEnabled: false),
+                child: OnlineRoleplay(api: api, level: 1, soundEnabled: sound),
               ),
             ),
           ),
@@ -271,6 +286,23 @@ void main() {
         await tester.pump(const Duration(milliseconds: 1200));
       }
       await tester.pumpAndSettle();
+      expect(voiceRequests, sound ? 1 : 0);
+      expect(
+        find.text('Đang tạo giọng đọc…'),
+        sound ? findsOneWidget : findsNothing,
+      );
+      if (sound) {
+        expect(find.text('Đi thẳng.').hitTestable(), findsOneWidget);
+        await tap('Bấm mic để nói');
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+        expect(uploads, 2, reason: 'A pending voice does not block speaking');
+        expect(canceled, 1);
+        expect(find.text('Đang tạo giọng đọc…'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 2));
+        return;
+      }
       expect(confirmedText, editBeforeSend ? '请问，学校怎么走？' : '学校怎么走？');
       expect(sends, 1);
       expect(find.text('Đi thẳng.').hitTestable(), findsOneWidget);

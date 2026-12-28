@@ -153,21 +153,8 @@ class ConversationWorker:
             raise unavailable(
                 "PROVIDER_UNAVAILABLE", "Hội thoại trả dữ liệu không hợp lệ."
             )
-        audio = None
-        try:
-            left = (job["processing_deadline"] - datetime.now(UTC)).total_seconds()
-            if left > 2:
-                audio = await self._audio(
-                    args,
-                    owner_hash,
-                    job["provider_config"].get("tts_model"),
-                    job["provider_config"].get("tts_voice"),
-                    result["reply_hanzi"],
-                    min(15, left - 1),
-                )
-        except (ApiError, TimeoutError):
-            pass  # The text result can be committed, with a missing-audio warning.
-        return result, audio
+        # The learner reads this now. The app asks for the voice as its own job.
+        return result, None
 
     async def _audio(self, args, owner_hash, model, voice, text, timeout):
         if self.speech is None or (self.speech.model, self.speech.voice) != (
