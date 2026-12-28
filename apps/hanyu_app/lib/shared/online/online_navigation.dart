@@ -203,10 +203,11 @@ class OnlineAudio extends StatefulWidget {
     required this.load,
     this.label = 'Nghe audio',
     this.secondary = false,
+    this.compact = false,
   });
   final Future<String> Function(String) load;
   final String label;
-  final bool secondary;
+  final bool secondary, compact;
   @override
   State<OnlineAudio> createState() => _OnlineAudioState();
 }
@@ -226,6 +227,7 @@ class _OnlineAudioState extends State<OnlineAudio> {
     label: widget.label,
     intent: widget.label,
     secondary: widget.secondary,
+    compact: widget.compact,
     busyLabel: playing ? 'Đang phát…' : 'Đang tải âm thanh…',
     submit: (key) async {
       final url = Uri.parse(await widget.load(key));

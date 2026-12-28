@@ -5,6 +5,7 @@ import '../../../shared/online/online_navigation.dart';
 import '../../../shared/online/online_widgets.dart';
 import '../../../shared/ui_tokens.dart';
 import '../../../shared/widgets/learner_surface.dart';
+import '../../extended_learning/online/online_lesson.dart';
 import '../../extended_learning/online/online_study.dart';
 import '../../extended_learning/online/online_study_word.dart';
 
