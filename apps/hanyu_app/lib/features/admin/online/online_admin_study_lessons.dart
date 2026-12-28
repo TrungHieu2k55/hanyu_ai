@@ -9,8 +9,10 @@ import '../../../shared/online/online_widgets.dart';
 import '../../extended_learning/domain/lesson_types.dart';
 import 'admin_delete.dart';
 import 'admin_list.dart';
+import 'admin_review.dart';
 import 'study_lesson_editor.dart';
 import 'study_lesson_import.dart';
+import 'study_lesson_sheet.dart';
 
 const _path = '/v1/admin/study-lessons';
 
@@ -111,6 +113,36 @@ class _OnlineAdminStudyLessonsState extends State<OnlineAdminStudyLessons> {
     if (gone && mounted) _refresh();
   }
 
+  Widget _preview(Json data) {
+    final content = data['content'] as Json;
+    final kind = content['kind'] as String;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AdminValue(
+          label: 'Dạng bài',
+          value: '${studyLessonTypes[kind]} · HSK ${content['hsk_level']}',
+        ),
+        for (final (key, label) in [
+          ('explanation', 'Giải thích'),
+          ('text', lessonTextField(kind)?.label ?? 'Nội dung'),
+          ('pinyin', 'Pinyin'),
+          ('prompt', 'Câu hỏi'),
+        ])
+          if (content[key] case final String value when value.isNotEmpty)
+            AdminValue(label: label, value: value),
+        for (final (index, option) in (content['options'] as List).indexed)
+          AdminValue(
+            label: index == content['correct_index']
+                ? 'Đáp án ${String.fromCharCode(65 + index)} · Đúng'
+                : 'Đáp án ${String.fromCharCode(65 + index)}',
+            value: option as String,
+          ),
+        AdminValue(label: 'Nhận xét', value: content['feedback'] as String),
+      ],
+    );
+  }
+
   Widget _choice(
     String label,
     String value,
@@ -167,7 +199,9 @@ class _OnlineAdminStudyLessonsState extends State<OnlineAdminStudyLessons> {
           ),
         ],
       ),
-      const SizedBox(height: 20),
+      const SizedBox(height: 12),
+      const AdminReviewGuide(),
+      const SizedBox(height: 16),
       TextField(
         maxLength: 150,
         decoration: const InputDecoration(
@@ -232,6 +266,33 @@ class _OnlineAdminStudyLessonsState extends State<OnlineAdminStudyLessons> {
                               "${adminStatus(row['status'])} · v${row['revision']}",
                         ),
                       ],
+                      action: AdminNextStep.has(row['status'])
+                          ? AdminNextStep(
+                              key: ValueKey((
+                                row['id'],
+                                row['revision'],
+                                row['status'],
+                              )),
+                              status: row['status'],
+                              title: row['title'] as String,
+                              load: () => widget.api.get(
+                                '$_path/${row['id']}',
+                                query: {'revision': '${row['revision']}'},
+                              ),
+                              preview: _preview,
+                              move: (from, to, key) => widget.api.write(
+                                '$_path/${row['id']}/status',
+                                key,
+                                {
+                                  'revision': row['revision'],
+                                  'expected_status': from,
+                                  'status': to,
+                                },
+                                method: 'PUT',
+                              ),
+                              onMoved: _refresh,
+                            )
+                          : null,
                       onDelete: () => _delete(row),
                       onTap: () => _open(
                         'Sửa bài luyện',

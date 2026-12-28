@@ -284,55 +284,89 @@ class _ContentList extends StatelessWidget {
     reload();
   }
 
+  Widget? _nextStep(Json row, VoidCallback reload) {
+    final latest = row['latest'] as Json;
+    if (row['archived'] == true || !AdminNextStep.has(latest['status'])) {
+      return null;
+    }
+    final revision = latest['id'] as String;
+    return AdminNextStep(
+      key: ValueKey((revision, latest['status'])),
+      status: latest['status'],
+      title: _itemTitle(row),
+      load: () => api.get(
+        '/v1/admin/catalog/$kind/${row[idField]}/revisions/$revision',
+      ),
+      preview: (data) => _HistoryContent(
+        api: api,
+        kind: kind,
+        content: data['content'] as Json,
+      ),
+      move: (from, to, key) => api.write(
+        '/v1/admin/content/$kind/revisions/$revision/transitions',
+        key,
+        {'expected_status': from, 'target_status': to},
+      ),
+      onMoved: reload,
+    );
+  }
+
   @override
   Widget build(BuildContext context) => _AdminPages(
     load: (query) => api.get(path, query: query),
     filterStatus: true,
     filterHsk: true,
     initialStatus: initialStatus,
-    heading: (reload, filters) => heading([
-      TextButton.icon(
-        icon: const Icon(Icons.checklist_rounded),
-        label: const Text('Xử lý nhiều mục'),
-        onPressed: () async {
-          await showDialog<void>(
-            context: context,
-            builder: (_) => _BatchDialog(
-              api: api,
-              kind: kind,
-              path: path,
-              filters: filters,
+    heading: (reload, filters) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        heading([
+          TextButton.icon(
+            icon: const Icon(Icons.checklist_rounded),
+            label: const Text('Xử lý nhiều mục'),
+            onPressed: () async {
+              await showDialog<void>(
+                context: context,
+                builder: (_) => _BatchDialog(
+                  api: api,
+                  kind: kind,
+                  path: path,
+                  filters: filters,
+                ),
+              );
+              if (context.mounted) reload();
+            },
+          ),
+          if (openImport != null)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.upload_file_outlined),
+              label: const Text('Nhập từ Excel'),
+              onPressed: openImport,
             ),
-          );
-          if (context.mounted) reload();
-        },
-      ),
-      if (openImport != null)
-        OutlinedButton.icon(
-          icon: const Icon(Icons.upload_file_outlined),
-          label: const Text('Nhập từ Excel'),
-          onPressed: openImport,
-        ),
-      FilledButton.icon(
-        icon: const Icon(Icons.add_rounded),
-        label: Text(_createLabel),
-        onPressed: () async {
-          await _openEditorPage(
-            context,
-            _createLabel,
-            _RevisionForm(
-              api: api,
-              path: path,
-              kind: kind,
-              create: true,
-              standalone: true,
-              data: _emptyDraft(kind),
-            ),
-          );
-          if (context.mounted) reload();
-        },
-      ),
-    ]),
+          FilledButton.icon(
+            icon: const Icon(Icons.add_rounded),
+            label: Text(_createLabel),
+            onPressed: () async {
+              await _openEditorPage(
+                context,
+                _createLabel,
+                _RevisionForm(
+                  api: api,
+                  path: path,
+                  kind: kind,
+                  create: true,
+                  standalone: true,
+                  data: _emptyDraft(kind),
+                ),
+              );
+              if (context.mounted) reload();
+            },
+          ),
+        ]),
+        const SizedBox(height: 12),
+        const AdminReviewGuide(),
+      ],
+    ),
     content: (data, reload, _) {
       final rows = jsonRows(data);
       return Column(
@@ -348,7 +382,7 @@ class _ContentList extends StatelessWidget {
           else
             LayoutBuilder(
               builder: (context, constraints) {
-                final desktop = constraints.maxWidth >= 650;
+                final desktop = constraints.maxWidth >= 820;
                 return AdminSurface(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -361,6 +395,7 @@ class _ContentList extends StatelessWidget {
                           row: row,
                           collection: collection,
                           desktop: desktop,
+                          next: _nextStep(row, reload),
                           onOpen: () => _openItem(context, row, reload),
                           onManage: () async {
                             final changed = await _showCatalogManagement(
@@ -426,7 +461,7 @@ class _ContentList extends StatelessWidget {
 
 const _catalogLevelWidth = 72.0;
 const _catalogStatusWidth = 208.0;
-const _catalogActionWidth = 212.0;
+const _catalogActionWidth = 288.0;
 const _catalogColumns = [
   ('Cấp HSK', _catalogLevelWidth),
   ('Trạng thái và phiên bản', _catalogStatusWidth),
@@ -442,7 +477,11 @@ class _CatalogRow extends StatelessWidget {
     required this.onHistory,
     required this.onManage,
     required this.onDelete,
+    this.next,
   });
+
+  /// Sends the row for review or approves it.
+  final Widget? next;
   final Json row;
   final String collection;
   final bool desktop;
@@ -475,6 +514,7 @@ class _CatalogRow extends StatelessWidget {
       onHistory: onHistory,
       onManage: onManage,
       onDelete: onDelete,
+      next: next,
     );
     return Padding(
       padding: adminListPadding,
@@ -551,8 +591,10 @@ class _CatalogRowActions extends StatelessWidget {
     required this.onHistory,
     required this.onManage,
     required this.onDelete,
+    this.next,
   });
 
+  final Widget? next;
   final Json row;
   final VoidCallback onOpen, onHistory, onManage, onDelete;
 
@@ -566,26 +608,12 @@ class _CatalogRowActions extends StatelessWidget {
       spacing: 4,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        ?next,
         TextButton(onPressed: onOpen, child: Text(archived ? 'Xem' : 'Sửa')),
         PopupMenuButton<_CatalogAction>(
           tooltip: 'Quản lý $title',
           position: PopupMenuPosition.under,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Quản lý',
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  const Icon(Icons.expand_more_rounded, size: 18),
-                ],
-              ),
-            ),
-          ),
+          icon: const Icon(Icons.more_vert_rounded, size: 20),
           onSelected: (action) => switch (action) {
             _CatalogAction.history => onHistory(),
             _CatalogAction.manage => onManage(),

@@ -259,6 +259,7 @@ class AdminListRow {
     required this.cells,
     required this.onTap,
     this.onDelete,
+    this.action,
   });
   final IconData icon;
   final String title, subtitle;
@@ -267,6 +268,9 @@ class AdminListRow {
   final List<Widget> cells;
   final VoidCallback onTap;
   final VoidCallback? onDelete;
+
+  /// The next step for this row, such as sending it for review.
+  final Widget? action;
 }
 
 /// A table on wide screens and a stacked list on narrow ones.
@@ -282,6 +286,7 @@ class AdminList extends StatelessWidget {
   final String empty;
 
   static const _chevronWidth = 28.0, _deleteWidth = 48.0;
+  static const _actionWidth = 116.0;
 
   @override
   Widget build(BuildContext context) {
@@ -293,7 +298,8 @@ class AdminList extends StatelessWidget {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final desktop = constraints.maxWidth >= 650;
+        final actions = rows.any((row) => row.action != null);
+        final desktop = constraints.maxWidth >= (actions ? 820 : 650);
         return AdminSurface(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -302,6 +308,7 @@ class AdminList extends StatelessWidget {
                 AdminListHeader(
                   columns: [
                     ...columns,
+                    if (actions) ('', _actionWidth),
                     if (rows.any((row) => row.onDelete != null))
                       ('', _deleteWidth),
                     ('', _chevronWidth),
@@ -309,7 +316,7 @@ class AdminList extends StatelessWidget {
                 ),
               for (final (index, row) in rows.indexed) ...[
                 if (desktop || index > 0) const Divider(height: 1),
-                _row(context, row, desktop),
+                _row(context, row, desktop, actions),
               ],
             ],
           ),
@@ -318,7 +325,12 @@ class AdminList extends StatelessWidget {
     );
   }
 
-  Widget _row(BuildContext context, AdminListRow row, bool desktop) {
+  Widget _row(
+    BuildContext context,
+    AdminListRow row,
+    bool desktop,
+    bool actions,
+  ) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return InkWell(
@@ -372,6 +384,10 @@ class AdminList extends StatelessWidget {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: row.cells,
                         ),
+                        if (row.action case final action?) ...[
+                          const SizedBox(height: 8),
+                          action,
+                        ],
                       ],
                     ],
                   ),
@@ -386,6 +402,14 @@ class AdminList extends StatelessWidget {
                       child: cell,
                     ),
                   ),
+              if (desktop && actions)
+                SizedBox(
+                  width: _actionWidth,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: row.action,
+                  ),
+                ),
               if (row.onDelete case final onDelete?)
                 SizedBox(
                   width: _deleteWidth,

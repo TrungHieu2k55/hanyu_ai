@@ -645,15 +645,26 @@ class _WorkspaceState extends State<_Workspace> {
                     )
                   : Text(learnerLabels[page]),
               actions: [
-                if (page == 0 && shortcut == null)
-                  IconButton(
+                // Kept while other tabs are open, so the photo loads once.
+                Visibility(
+                  visible: page == 0 && shortcut == null,
+                  maintainState: true,
+                  child: IconButton(
                     tooltip: 'Mở trang cá nhân',
                     onPressed: () => select(4),
                     icon: Badge(
                       isLabelVisible: replies.value,
-                      child: const Icon(Icons.account_circle_outlined),
+                      child: switch (profile['avatar_media_id']) {
+                        final String id => ProfileAvatar(
+                          api: widget.api,
+                          mediaId: id,
+                          diameter: 34,
+                        ),
+                        _ => const Icon(Icons.account_circle_outlined),
+                      },
                     ),
                   ),
+                ),
               ],
             ),
       body: SafeArea(

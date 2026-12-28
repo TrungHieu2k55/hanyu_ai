@@ -18,6 +18,7 @@ import '../../../shared/online/learning_illustration.dart';
 import 'admin_delete.dart';
 import 'admin_illustration_field.dart';
 import 'admin_list.dart';
+import 'admin_review.dart';
 import 'admin_sheet.dart';
 import 'admin_word_links.dart';
 import 'example_suggestions.dart';

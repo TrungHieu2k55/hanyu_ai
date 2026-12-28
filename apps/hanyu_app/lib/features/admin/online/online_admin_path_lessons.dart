@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import 'admin_delete.dart';
 import 'admin_list.dart';
+import 'admin_review.dart';
 import 'lesson_example_drafts.dart';
 
 import '../../../core/network/learner_api.dart';
@@ -64,6 +65,31 @@ class _OnlineAdminPathLessonsState extends State<OnlineAdminPathLessons> {
     if (gone && mounted) _refresh();
   }
 
+  Widget _preview(Json data) {
+    final words = jsonRows(data, 'words');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AdminValue(
+          label: 'Vị trí',
+          value: 'HSK ${data['hsk_level']} · Bài số ${data['position']}',
+        ),
+        AdminValue(
+          label: 'Từ trong bài (${words.length})',
+          value: [
+            for (final word in words)
+              [
+                word['hanzi'],
+                word['pinyin'],
+                word['vietnamese'],
+                if (word['live'] == false) 'từ này đã đổi hoặc bị gỡ',
+              ].whereType<String>().join(' · '),
+          ].join('\n'),
+        ),
+      ],
+    );
+  }
+
   Future<void> _open(String id, {bool create = false}) async {
     await openOnlinePage(
       context,
@@ -116,6 +142,8 @@ class _OnlineAdminPathLessonsState extends State<OnlineAdminPathLessons> {
           label: const Text('Tạo bài học'),
         ),
       ),
+      const SizedBox(height: 12),
+      const AdminReviewGuide(),
       const SizedBox(height: 16),
       OnlineData(
         future: data,
@@ -150,6 +178,33 @@ class _OnlineAdminPathLessonsState extends State<OnlineAdminPathLessons> {
                               "${adminStatus(row['status'])} · v${row['revision']}",
                         ),
                       ],
+                      action: AdminNextStep.has(row['status'])
+                          ? AdminNextStep(
+                              key: ValueKey((
+                                row['id'],
+                                row['revision'],
+                                row['status'],
+                              )),
+                              status: row['status'],
+                              title: row['title'] as String,
+                              load: () => widget.api.get(
+                                '/v1/admin/path-lessons/${row['id']}',
+                                query: {'revision': '${row['revision']}'},
+                              ),
+                              preview: _preview,
+                              move: (from, to, key) => widget.api.write(
+                                '/v1/admin/path-lessons/${row['id']}/status',
+                                key,
+                                {
+                                  'revision': row['revision'],
+                                  'expected_status': from,
+                                  'status': to,
+                                },
+                                method: 'PUT',
+                              ),
+                              onMoved: _refresh,
+                            )
+                          : null,
                       onDelete: () => _delete(row),
                       onTap: () => _open(row['id'] as String),
                     ),

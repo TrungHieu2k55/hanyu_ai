@@ -203,19 +203,19 @@ class _HistoryContent extends StatelessWidget {
       children: [
         for (final (key, label) in keys)
           if (content[key] case final Object value)
-            _HistoryValue(label: label, value: value.toString()),
+            AdminValue(label: label, value: value.toString()),
         if (content['duration_seconds'] case final int seconds)
-          _HistoryValue(label: 'Thời lượng', value: '${seconds ~/ 60} phút'),
+          AdminValue(label: 'Thời lượng', value: '${seconds ~/ 60} phút'),
         if (content['illustration'] case final Json image) ...[
           LearningIllustration(api: api, image: image, admin: true),
           if (image['source'] case final String source)
-            _HistoryValue(label: 'Nguồn ảnh', value: source),
+            AdminValue(label: 'Nguồn ảnh', value: source),
           const SizedBox(height: 12),
         ],
         if (opening != null)
-          _HistoryValue(label: 'Câu mở đầu', value: _readSentence(opening)),
+          AdminValue(label: 'Câu mở đầu', value: _readSentence(opening)),
         for (final (index, example) in examples.indexed)
-          _HistoryValue(
+          AdminValue(
             label: 'Ví dụ ${index + 1}',
             value: _readSentence(example),
           ),
@@ -231,7 +231,7 @@ class _HistoryContent extends StatelessWidget {
         ],
         if (refs != null)
           for (final entry in refs.entries)
-            _HistoryValue(
+            AdminValue(
               label: 'Gợi ý lượt ${entry.key}',
               value: [
                 (entry.value as Json)['prompt_vi'],
@@ -255,14 +255,14 @@ class _HistoryContent extends StatelessWidget {
                         )
                       : null,
                 ),
-              _HistoryValue(
+              AdminValue(
                 label: 'Giải thích',
                 value: question['explanation'] as String,
               ),
               if (question['illustration'] case final Json image) ...[
                 LearningIllustration(api: api, image: image, admin: true),
                 if (image['source'] case final String source)
-                  _HistoryValue(label: 'Nguồn ảnh', value: source),
+                  AdminValue(label: 'Nguồn ảnh', value: source),
                 const SizedBox(height: 12),
               ],
               if (question['audio_media_id'] case final String audio)
@@ -278,22 +278,4 @@ class _HistoryContent extends StatelessWidget {
     item['pinyin'],
     item['vietnamese'],
   ].whereType<String>().join(String.fromCharCode(10));
-}
-
-class _HistoryValue extends StatelessWidget {
-  const _HistoryValue({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 9),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: Theme.of(context).textTheme.labelMedium),
-        SelectableText(value),
-      ],
-    ),
-  );
 }

@@ -65,7 +65,7 @@ class OnlineProfile extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  _ProfileAvatar(api: api, mediaId: mediaId, diameter: 72),
+                  ProfileAvatar(api: api, mediaId: mediaId, diameter: 72),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(
@@ -269,7 +269,7 @@ class _AvatarEditorState extends State<_AvatarEditor> {
             child: Column(
               children: [
                 if (preview == null)
-                  _ProfileAvatar(
+                  ProfileAvatar(
                     api: widget.api,
                     mediaId: profile['avatar_media_id'] as String?,
                     diameter: 88,
@@ -321,8 +321,10 @@ class _AvatarEditorState extends State<_AvatarEditor> {
   }
 }
 
-class _ProfileAvatar extends StatelessWidget {
-  const _ProfileAvatar({
+/// The account's photo, or a person icon when there is none.
+class ProfileAvatar extends StatelessWidget {
+  const ProfileAvatar({
+    super.key,
     required this.api,
     required this.mediaId,
     required this.diameter,
@@ -334,7 +336,7 @@ class _ProfileAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const fallback = Icon(Icons.person_outline, size: 28);
+    final fallback = Icon(Icons.person_outline, size: diameter * 0.4);
     final id = mediaId;
     return CircleAvatar(
       radius: diameter / 2,
@@ -342,7 +344,7 @@ class _ProfileAvatar extends StatelessWidget {
       foregroundColor: context.hanyu.interactive,
       child: id == null
           ? fallback
-          : _RemoteProfileAvatar(
+          : _RemoteAvatar(
               key: ValueKey(id),
               api: api,
               mediaId: id,
@@ -352,8 +354,8 @@ class _ProfileAvatar extends StatelessWidget {
   }
 }
 
-class _RemoteProfileAvatar extends StatefulWidget {
-  const _RemoteProfileAvatar({
+class _RemoteAvatar extends StatefulWidget {
+  const _RemoteAvatar({
     super.key,
     required this.api,
     required this.mediaId,
@@ -365,17 +367,17 @@ class _RemoteProfileAvatar extends StatefulWidget {
   final double diameter;
 
   @override
-  State<_RemoteProfileAvatar> createState() => _RemoteProfileAvatarState();
+  State<_RemoteAvatar> createState() => _RemoteAvatarState();
 }
 
-class _RemoteProfileAvatarState extends State<_RemoteProfileAvatar> {
+class _RemoteAvatarState extends State<_RemoteAvatar> {
   late final image = widget.api.get('/v1/media/${widget.mediaId}/url');
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Json>(
     future: image,
     builder: (context, snapshot) {
-      const fallback = Icon(Icons.person_outline, size: 28);
+      final fallback = Icon(Icons.person_outline, size: widget.diameter * 0.4);
       final url = snapshot.data?['url'];
       if (url is! String) return fallback;
       return ClipOval(
