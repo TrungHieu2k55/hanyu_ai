@@ -32,7 +32,6 @@ class OnlineProfile extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = (profile['display_name'] as String).trim();
     final theme = Theme.of(context).textTheme;
-    final colors = context.hanyu;
     final mediaId = profile['avatar_media_id'] as String?;
     void editAvatar() => openOnlinePage(
       context,
@@ -54,8 +53,8 @@ class OnlineProfile extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LearnerSurface(
-          color: colors.soft,
+        LearnerHero(
+          glyph: '人',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -70,12 +69,13 @@ class OnlineProfile extends StatelessWidget {
                         Text(
                           name.isEmpty ? 'Hồ sơ của bạn' : name,
                           style: theme.headlineSmall?.copyWith(
-                            color: colors.heading,
+                            color: onBrand,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         TextButton.icon(
                           style: TextButton.styleFrom(
+                            foregroundColor: onBrand,
                             padding: const EdgeInsets.symmetric(horizontal: 4),
                             minimumSize: const Size(48, 48),
                           ),
@@ -88,7 +88,7 @@ class OnlineProfile extends StatelessWidget {
                   ),
                 ],
               ),
-              Divider(height: 20, color: colors.border),
+              const SizedBox(height: 14),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -98,6 +98,7 @@ class OnlineProfile extends StatelessWidget {
                       "HSK ${profile['hsk_target']}",
                     ),
                   ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: _ProfileGoal(
                       'Mỗi ngày',
@@ -115,19 +116,19 @@ class OnlineProfile extends StatelessWidget {
             title: 'Học tập & cài đặt',
             entries: [
               (
-                Icons.tune,
+                const ToneIcon(Icons.tune_rounded, tone: HanyuTone.teal),
                 'Sửa hồ sơ và âm thanh',
                 'Đổi tên, mục tiêu HSK và âm thanh',
                 _ProfileForm(api: api, onUpdated: onUpdated),
               ),
               (
-                Icons.flag_outlined,
+                const ToneIcon(Icons.flag_rounded, tone: HanyuTone.rose),
                 'Mục tiêu từ mới',
                 'Chọn số từ muốn lưu mỗi ngày',
                 DailyWordTarget(api: api),
               ),
               (
-                Icons.palette_outlined,
+                const ToneIcon(Icons.palette_rounded, tone: HanyuTone.indigo),
                 'Giao diện',
                 'Chọn chế độ sáng hoặc tối',
                 const AppearanceSettings(),
@@ -138,13 +139,13 @@ class OnlineProfile extends StatelessWidget {
             title: 'Quyền riêng tư & hỗ trợ',
             entries: [
               (
-                Icons.shield_outlined,
+                const ToneIcon(Icons.shield_rounded, tone: HanyuTone.green),
                 'Quyền riêng tư',
                 'Quản lý dữ liệu trên tài khoản',
                 OnlinePrivacy(api: api),
               ),
               (
-                Icons.help_outline,
+                const ToneIcon(Icons.help_rounded, tone: HanyuTone.amber),
                 'Trợ giúp và phản hồi',
                 'Gửi góp ý và xem phản hồi trước đây',
                 OnlineFeedback(api: api),
@@ -164,19 +165,28 @@ class _ProfileGoal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: theme.bodyMedium?.copyWith(color: context.hanyu.muted),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: theme.bodyMedium?.copyWith(color: onBrandMuted)),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              style: theme.titleMedium?.copyWith(
+                color: onBrand,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -394,7 +404,7 @@ class _ProfileGroup extends StatelessWidget {
   const _ProfileGroup({required this.title, required this.entries});
 
   final String title;
-  final List<(IconData, String, String, Widget)> entries;
+  final List<(ToneIcon, String, String, Widget)> entries;
 
   @override
   Widget build(BuildContext context) => LearnerGroup(
@@ -402,7 +412,12 @@ class _ProfileGroup extends StatelessWidget {
     children: [
       for (final (icon, label, summary, screen) in entries)
         ListTile(
-          leading: Icon(icon, color: context.hanyu.interactive),
+          leading: icon,
+          minTileHeight: 68,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 4,
+          ),
           title: Text(
             label,
             style: const TextStyle(fontWeight: FontWeight.w600),

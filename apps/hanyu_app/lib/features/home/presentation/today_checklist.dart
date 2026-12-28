@@ -39,7 +39,13 @@ class TodayChecklist extends StatelessWidget {
                   Expanded(
                     child: Semantics(
                       header: true,
-                      child: Text('Việc hôm nay', style: type.titleMedium),
+                      child: Text(
+                        'Việc hôm nay',
+                        style: type.titleMedium?.copyWith(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ),
                   if (counted.isNotEmpty)
@@ -54,6 +60,18 @@ class TodayChecklist extends StatelessWidget {
                 ],
               ),
             ),
+            if (counted.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                // The text above already says how many are done.
+                child: ExcludeSemantics(
+                  child: LinearProgressIndicator(
+                    value: finished / counted.length,
+                    minHeight: 6,
+                    color: colors.success,
+                  ),
+                ),
+              ),
             for (final (index, task) in tasks.indexed) ...[
               if (index > 0)
                 Divider(

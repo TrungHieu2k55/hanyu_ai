@@ -26,7 +26,7 @@ class HanyuColors {
   });
 
   static const light = HanyuColors(
-    page: Color(0xFFF8FAFC),
+    page: Color(0xFFF4F8F8),
     surface: Colors.white,
     ink: Color(0xFF0F172A),
     heading: Color(0xFF123E46),
@@ -70,6 +70,49 @@ class HanyuColors {
   final Color success, successSurface, grid, guide;
 
   Color get brandPanel => identical(this, dark) ? surface : heading;
+}
+
+/// Soft colour pairs that tell features apart. Each icon reads clearly on its
+/// own background in both themes.
+enum HanyuTone {
+  teal(Color(0xFFDDF1EE), brandTeal, Color(0xFF1F474B), Color(0xFF82E7E0)),
+  indigo(
+    Color(0xFFE6E9FB),
+    Color(0xFF4250B5),
+    Color(0xFF2C355F),
+    Color(0xFFB9C3FF),
+  ),
+  amber(
+    Color(0xFFFDEFCF),
+    Color(0xFF8F5200),
+    Color(0xFF49381B),
+    Color(0xFFFFD294),
+  ),
+  rose(
+    Color(0xFFFCE4E7),
+    Color(0xFFB4304B),
+    Color(0xFF50292F),
+    Color(0xFFFFB3BE),
+  ),
+  green(
+    Color(0xFFDDF4E4),
+    Color(0xFF1C7340),
+    Color(0xFF1F4430),
+    Color(0xFF97DFB1),
+  );
+
+  const HanyuTone(
+    this._lightFill,
+    this._lightInk,
+    this._darkFill,
+    this._darkInk,
+  );
+  final Color _lightFill, _lightInk, _darkFill, _darkInk;
+
+  (Color fill, Color ink) of(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? (_darkFill, _darkInk)
+      : (_lightFill, _lightInk);
 }
 
 extension HanyuThemeContext on BuildContext {

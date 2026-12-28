@@ -10,7 +10,6 @@ import '../../../shared/online/online_learner_menu.dart';
 import '../../../shared/online/online_navigation.dart';
 import '../../../shared/online/online_widgets.dart';
 import '../../../shared/ui_tokens.dart';
-import '../../../shared/widgets/figma_icon.dart';
 import '../../../shared/widgets/learner_surface.dart';
 import '../../../shared/widgets/pronunciation_button.dart';
 import '../../../shared/widgets/status_panel.dart';
@@ -30,6 +29,18 @@ const _lessonTypes = {
   'sentence_order': 'Ghép câu',
   'pronunciation': 'Luyện nói',
   'dictation': 'Chính tả',
+};
+
+ToneIcon _lessonIcon(Object? kind) => switch (kind) {
+  'pinyin' => const ToneIcon(Icons.graphic_eq_rounded, tone: HanyuTone.rose),
+  'radical' => const ToneIcon(Icons.extension_rounded, tone: HanyuTone.amber),
+  'sentence_order' => const ToneIcon(
+    Icons.reorder_rounded,
+    tone: HanyuTone.green,
+  ),
+  'pronunciation' => const ToneIcon(Icons.mic_rounded, tone: HanyuTone.rose),
+  'dictation' => const ToneIcon(Icons.hearing_rounded, tone: HanyuTone.indigo),
+  _ => const ToneIcon(Icons.menu_book_rounded),
 };
 
 String _studySoundKey(String userId) => 'hanyu.online.$userId.study.sound';
@@ -55,14 +66,12 @@ class OnlineStudy extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.hanyu;
     const lessonTitle = 'Danh mục bài học';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LearnerSurface(
-          color: palette.soft,
-          padding: const EdgeInsets.all(20),
+        LearnerHero(
+          glyph: '书',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -79,7 +88,7 @@ class OnlineStudy extends StatelessWidget {
                             lessonTitle,
                             style: Theme.of(context).textTheme.headlineSmall
                                 ?.copyWith(
-                                  color: palette.heading,
+                                  color: onBrand,
                                   fontWeight: FontWeight.w700,
                                 ),
                           ),
@@ -88,26 +97,19 @@ class OnlineStudy extends StatelessWidget {
                         Text(
                           'Chọn bài theo cấp HSK hoặc dạng luyện tập.',
                           style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: palette.ink),
+                              ?.copyWith(color: onBrandMuted),
                         ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Padding(
-                      padding: EdgeInsets.all(10),
-                      child: FigmaIcon(FigmaGlyph.library, size: 26),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 16),
               FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: onBrand,
+                  foregroundColor: brandTeal,
+                ),
                 onPressed: () => openOnlinePage(
                   context,
                   lessonTitle,
@@ -124,19 +126,19 @@ class OnlineStudy extends StatelessWidget {
             title: 'Ôn lại và tra cứu',
             items: [
               (
-                const Icon(Icons.rate_review_outlined, size: 20),
+                const ToneIcon(Icons.rate_review_rounded, tone: HanyuTone.rose),
                 'Sổ lỗi cá nhân',
                 'Luyện lại câu sai trong bài học và đề thi',
                 OnlineStudyMistakes(api: api, soundEnabled: soundEnabled),
               ),
               (
-                const Icon(Icons.bookmarks_outlined, size: 20),
+                const ToneIcon(Icons.bookmarks_rounded, tone: HanyuTone.teal),
                 'Bộ từ của tôi',
                 'Mở bộ từ đã lưu để học lại',
                 _Decks(api: api),
               ),
               (
-                const Icon(Icons.history, size: 20),
+                const ToneIcon(Icons.history_rounded, tone: HanyuTone.indigo),
                 'Lịch sử tra từ',
                 'Tìm lại những từ đã tra',
                 _Lookups(api: api),
@@ -147,13 +149,19 @@ class OnlineStudy extends StatelessWidget {
             title: 'Duy trì việc học',
             items: [
               (
-                const Icon(Icons.emoji_events_outlined, size: 20),
+                const ToneIcon(
+                  Icons.emoji_events_rounded,
+                  tone: HanyuTone.amber,
+                ),
                 'Thử thách và huy hiệu',
                 'Xem mục tiêu hôm nay và thành tích',
                 _StudyGoals(api: api),
               ),
               (
-                const Icon(Icons.notifications_none, size: 20),
+                const ToneIcon(
+                  Icons.notifications_rounded,
+                  tone: HanyuTone.rose,
+                ),
                 'Nhắc lịch học',
                 'Chọn giờ nhận nhắc nhở',
                 OnlineResource(
@@ -162,7 +170,7 @@ class OnlineStudy extends StatelessWidget {
                 ),
               ),
               (
-                const Icon(Icons.download_for_offline_outlined, size: 20),
+                const ToneIcon(Icons.download_rounded, tone: HanyuTone.green),
                 'Gói bài học offline',
                 'Tải bài để học khi mất mạng',
                 OnlineOffline(
@@ -188,24 +196,36 @@ class _StudyGoals extends StatelessWidget {
   Widget build(BuildContext context) => OnlineResource(
     () => api.get('/v1/study/goals'),
     (data, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text("Hôm nay: ${data['completed']}/${data['target']} hoạt động"),
+        LearnerHero(
+          glyph: '赢',
+          child: Text(
+            "Hôm nay: ${data['completed']}/${data['target']} hoạt động",
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(color: onBrand),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const SectionTitle('Huy hiệu'),
+        const SizedBox(height: 5),
         for (final badge in jsonRows(data, 'achievements'))
-          ListTile(
-            leading: Icon(
-              badge['unlocked'] == true
-                  ? Icons.emoji_events
-                  : Icons.emoji_events_outlined,
-            ),
-            title: Text(switch (badge['id']) {
+          LearnerTile(
+            leading: badge['unlocked'] == true
+                ? const ToneIcon(
+                    Icons.emoji_events_rounded,
+                    tone: HanyuTone.amber,
+                  )
+                : const ToneIcon(Icons.lock_outline_rounded),
+            title: switch (badge['id']) {
               'first_lesson' => 'Bài học đầu tiên',
               'first_review' => 'Lượt ôn đầu tiên',
               _ =>
                 badge['unlocked'] == true
                     ? 'Đã mở huy hiệu'
                     : 'Huy hiệu đang luyện',
-            }),
-            subtitle: Text("${badge['progress']}/${badge['target']}"),
+            },
+            subtitle: "${badge['progress']}/${badge['target']}",
           ),
       ],
     ),
@@ -313,7 +333,7 @@ class _OnlineStudyMistakesState extends State<OnlineStudyMistakes> {
       );
     }
     return (
-      const Icon(Icons.bookmarks_outlined, size: 20),
+      const ToneIcon(Icons.bookmarks_rounded, tone: HanyuTone.teal),
       'Xem lại từ đã lưu',
       date,
       OnlineSavedWords(api: widget.api),
@@ -453,32 +473,18 @@ class _LessonCatalogState extends State<OnlineLessonCatalog> {
                 const SizedBox(height: 8),
                 for (final lesson in lessons)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Material(
-                      color: palette.surface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                        side: BorderSide(color: palette.border),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        minTileHeight: 64,
-                        leading: Icon(
-                          Icons.menu_book_outlined,
-                          color: palette.interactive,
-                        ),
-                        title: Text(lesson['title'] as String),
-                        subtitle: Text(
+                    padding: EdgeInsets.zero,
+                    child: LearnerTile(
+                      leading: _lessonIcon(lesson['kind']),
+                      title: lesson['title'] as String,
+                      subtitle:
                           "HSK ${lesson['hsk_level']} · ${_lessonTypes[lesson['kind']] ?? lesson['kind']}",
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => openOnlineLesson(
-                          context,
-                          api: widget.api,
-                          lessonId: lesson['id'] as String,
-                          title: lesson['title'] as String,
-                          soundEnabled: widget.soundEnabled,
-                        ),
+                      onTap: () => openOnlineLesson(
+                        context,
+                        api: widget.api,
+                        lessonId: lesson['id'] as String,
+                        title: lesson['title'] as String,
+                        soundEnabled: widget.soundEnabled,
                       ),
                     ),
                   ),
@@ -767,8 +773,9 @@ class _DecksState extends State<_Decks> {
           },
         ),
         for (final row in jsonRows(data))
-          ListTile(
-            title: Text(row['name'] as String),
+          LearnerTile(
+            leading: const ToneIcon(Icons.folder_rounded),
+            title: row['name'] as String,
             onTap: () async {
               await openOnlinePage(
                 context,
@@ -858,9 +865,9 @@ class _Lookups extends StatelessWidget {
       children: [
         if (jsonRows(data).isEmpty) const Text('Chưa có từ đã tra.'),
         for (final row in jsonRows(data))
-          ListTile(
-            title: Text("${row['hanzi']} · ${row['pinyin']}"),
-            subtitle: Text(row['vietnamese'] as String),
+          LearnerTile(
+            title: "${row['hanzi']} · ${row['pinyin']}",
+            subtitle: row['vietnamese'] as String,
           ),
         if (jsonRows(data).isNotEmpty)
           OnlineAction(

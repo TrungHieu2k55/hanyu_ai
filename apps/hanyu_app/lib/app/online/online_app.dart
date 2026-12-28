@@ -7,7 +7,6 @@ import 'dart:async';
 
 import '../../shared/widgets/async_commit_button.dart';
 import '../../shared/widgets/brand_mark.dart';
-import '../../shared/widgets/figma_icon.dart';
 import '../../shared/widgets/learner_web_navigation.dart';
 
 import 'package:flutter/foundation.dart';
@@ -617,7 +616,7 @@ class _WorkspaceState extends State<_Workspace> {
                   IconButton(
                     tooltip: 'Mở trang cá nhân',
                     onPressed: () => select(4),
-                    icon: const FigmaIcon(FigmaGlyph.person),
+                    icon: const Icon(Icons.account_circle_outlined),
                   ),
               ],
             ),

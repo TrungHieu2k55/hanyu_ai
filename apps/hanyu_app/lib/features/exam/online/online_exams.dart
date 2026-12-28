@@ -7,6 +7,7 @@ import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_navigation.dart';
 import '../../../shared/online/online_widgets.dart';
 import '../../../shared/ui_tokens.dart';
+import '../../../shared/widgets/learner_surface.dart';
 import '../../../shared/widgets/status_panel.dart';
 import '../../extended_learning/online/online_study.dart';
 
@@ -63,8 +64,9 @@ class OnlineExams extends StatelessWidget {
           ],
         );
       }),
-      const Divider(height: 24),
+      const SizedBox(height: 8),
       OnlineLink(
+        leading: const ToneIcon(Icons.history_rounded, tone: HanyuTone.indigo),
         'Lịch sử thi',
         OnlineResource(
           () => api.get('/v1/test-attempts'),
@@ -116,28 +118,41 @@ class _ExamCatalogCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
+          Row(
             children: [
-              Text(title, style: theme.textTheme.titleLarge),
-              if (!titleShowsLevel)
-                _ExamTag(
-                  label: 'HSK $level',
-                  foreground: palette.heading,
-                  background: activeId == null ? palette.soft : palette.surface,
+              ToneIcon(
+                Icons.assignment_rounded,
+                tone: entry == null ? HanyuTone.teal : HanyuTone.amber,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    Text(title, style: theme.textTheme.titleLarge),
+                    if (!titleShowsLevel)
+                      _ExamTag(
+                        label: 'HSK $level',
+                        foreground: palette.heading,
+                        background: activeId == null
+                            ? palette.soft
+                            : palette.surface,
+                      ),
+                    if (activeId != null)
+                      _ExamDetail(
+                        icon: Icons.pending_actions_outlined,
+                        label: 'Đang làm',
+                        color: palette.heading,
+                      ),
+                  ],
                 ),
-              if (activeId != null)
-                _ExamDetail(
-                  icon: Icons.pending_actions_outlined,
-                  label: 'Đang làm',
-                  color: palette.heading,
-                ),
+              ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           if (entry == null)
             Text(
               'Chưa công bố đề nghe–đọc',
@@ -258,14 +273,9 @@ class _ExamPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.hanyu;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: highlighted ? palette.soft : palette.surface,
-        border: highlighted ? null : Border.all(color: palette.border),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Padding(padding: const EdgeInsets.all(16), child: child),
+    return LearnerSurface(
+      color: highlighted ? context.hanyu.soft : null,
+      child: child,
     );
   }
 }

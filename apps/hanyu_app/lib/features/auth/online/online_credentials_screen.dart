@@ -4,6 +4,7 @@ import '../../../core/network/learner_api.dart';
 import '../../../shared/ui_tokens.dart';
 import '../../../shared/widgets/brand_mark.dart';
 import '../../../shared/widgets/figma_icon.dart';
+import '../../../shared/widgets/learner_surface.dart';
 
 import 'online_auth.dart';
 
@@ -120,14 +121,14 @@ class _OnlineCredentialsScreenState extends State<OnlineCredentialsScreen> {
               ? 'Lưu tiến độ và ôn từ theo lịch của bạn.'
               : 'Tiếp tục bài học và ôn từ đúng lịch.');
     final inputBorder = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(color: colors.control),
     );
     final outline = OutlinedButton.styleFrom(
       backgroundColor: colors.surface,
       foregroundColor: colors.ink,
       minimumSize: const Size(0, 48),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       side: BorderSide(color: colors.control),
     );
     final link = TextButton.styleFrom(minimumSize: const Size(48, 48));
@@ -160,7 +161,7 @@ class _OnlineCredentialsScreenState extends State<OnlineCredentialsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _AuthIntro(title: title, subtitle: subtitle),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 20),
                         if (!recovery) ...[
                           _FieldLabel('Email'),
                           Semantics(
@@ -302,60 +303,53 @@ class _AuthIntro extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = context.hanyu;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.soft,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const ExcludeSemantics(
-                  child: SizedBox.square(
-                    dimension: 38,
-                    child: FittedBox(child: BrandMark()),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Hanyu AI',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: colors.ink,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  color: colors.heading,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w700,
+    return LearnerHero(
+      glyph: '语',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const ExcludeSemantics(
+                child: SizedBox.square(
+                  dimension: 38,
+                  child: FittedBox(child: BrandMark()),
                 ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: colors.ink,
-                fontSize: 15,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Hanyu AI',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: onBrand,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: theme.textTheme.headlineMedium?.copyWith(
+                color: onBrand,
+                fontSize: 30,
+                fontWeight: FontWeight.w700,
               ),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: onBrand,
+              fontSize: 15,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -75,27 +75,28 @@ class _TodayCardState extends State<TodayCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: Text('Hôm nay có gì', style: type.titleMedium),
-          ),
-          const SizedBox(height: 2),
           Row(
             children: [
-              Icon(icon, size: 18, color: colors.warm),
-              const SizedBox(width: 6),
+              ToneIcon(icon, tone: HanyuTone.amber),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  label,
-                  style: type.bodyMedium?.copyWith(
-                    color: colors.warm,
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SectionTitle('Hôm nay có gì'),
+                    Text(
+                      label,
+                      style: type.bodyMedium?.copyWith(
+                        color: colors.warm,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
@@ -279,12 +280,12 @@ class _QuizOption extends StatelessWidget {
     final (fill, line, mark) = switch (state) {
       true => (colors.successSurface, colors.success, Icons.check_circle),
       false => (colors.dangerSurface, colors.danger, Icons.cancel),
-      null => (colors.surface, colors.border, null),
+      null => (colors.page, colors.border, null),
     };
     return Material(
       color: fill,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         side: BorderSide(color: line),
       ),
       clipBehavior: Clip.antiAlias,

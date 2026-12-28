@@ -38,8 +38,8 @@ class ReviewLandingLayout extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LearnerSurface(
-          color: brandTeal,
+        LearnerHero(
+          glyph: '习',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -88,17 +88,18 @@ class ReviewLandingLayout extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 24),
-        Semantics(
-          header: true,
-          child: Text('Luyện theo nhu cầu', style: type.titleMedium),
-        ),
-        const SizedBox(height: 8),
+        const SectionTitle('Luyện theo nhu cầu'),
+        const SizedBox(height: 10),
         LearnerSurface(
           padding: EdgeInsets.zero,
           child: Column(
             children: [
               _ReviewLink(
                 title: 'Từ đã lưu',
+                icon: const ToneIcon(
+                  Icons.bookmark_rounded,
+                  tone: HanyuTone.teal,
+                ),
                 detail: 'Xem lại và quản lý bộ từ.',
                 onTap: onSaved,
               ),
@@ -110,6 +111,10 @@ class ReviewLandingLayout extends StatelessWidget {
               ),
               _ReviewLink(
                 title: 'Sổ lỗi cá nhân',
+                icon: const ToneIcon(
+                  Icons.auto_stories_rounded,
+                  tone: HanyuTone.rose,
+                ),
                 detail: 'Luyện lại những câu trả lời sai.',
                 onTap: onMistakes,
               ),
@@ -122,6 +127,10 @@ class ReviewLandingLayout extends StatelessWidget {
                 ),
                 _ReviewLink(
                   title: 'Tra từ điển',
+                  icon: const ToneIcon(
+                    Icons.search_rounded,
+                    tone: HanyuTone.indigo,
+                  ),
                   detail: 'Tìm Hán tự, Pinyin hoặc nghĩa Việt',
                   onTap: open,
                 ),
@@ -132,7 +141,7 @@ class ReviewLandingLayout extends StatelessWidget {
         const SizedBox(height: 18),
         Material(
           color: colors.soft,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(20),
           clipBehavior: Clip.antiAlias,
           child: ExpansionTile(
             title: Text('Cách ôn từ', style: type.titleSmall),
@@ -193,8 +202,10 @@ class _ReviewLink extends StatelessWidget {
   const _ReviewLink({
     required this.title,
     required this.detail,
+    required this.icon,
     required this.onTap,
   });
+  final Widget icon;
 
   final String title;
   final String detail;
@@ -204,7 +215,10 @@ class _ReviewLink extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     type: MaterialType.transparency,
     child: ListTile(
-      title: Text(title),
+      leading: icon,
+      minTileHeight: 68,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(detail),
       trailing: const Icon(Icons.chevron_right),
       onTap: onTap,

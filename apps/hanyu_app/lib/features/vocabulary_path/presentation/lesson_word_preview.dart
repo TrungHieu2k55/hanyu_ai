@@ -25,15 +25,12 @@ class LessonWordPreview extends StatelessWidget {
     final colors = context.hanyu;
 
     return Padding(
-      padding: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.only(top: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: Text('Từ trong bài', style: theme.titleMedium),
-          ),
-          const SizedBox(height: 8),
+          const SectionTitle('Từ trong bài'),
+          const SizedBox(height: 10),
           LearnerSurface(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             child: Column(
@@ -54,13 +51,19 @@ class LessonWordPreview extends StatelessWidget {
                                 word.hanzi,
                                 style: theme.headlineSmall?.copyWith(
                                   fontFamily: 'Noto Sans SC',
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(word.pinyin, style: theme.titleSmall),
+                                  Text(
+                                    word.pinyin,
+                                    style: theme.titleSmall?.copyWith(
+                                      color: colors.interactive,
+                                    ),
+                                  ),
                                   Text(
                                     word.meaning,
                                     style: theme.bodyMedium?.copyWith(

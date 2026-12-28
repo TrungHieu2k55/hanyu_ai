@@ -23,13 +23,14 @@ class LearnerNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: context.hanyu.surface,
+    shape: Border(top: BorderSide(color: context.hanyu.border)),
     child: SafeArea(
       top: false,
       bottom: bottom,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final labelStyle = Theme.of(context).textTheme.labelMedium!
-              .copyWith(height: 1.2);
+              .copyWith(height: 1.2, fontWeight: FontWeight.w600);
           const horizontalInset = 2.0;
           final labelWidth =
               constraints.maxWidth / labels.length - 2 * horizontalInset;
@@ -126,7 +127,7 @@ class _Destination extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: horizontalInset,
-              vertical: 3,
+              vertical: 5,
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,

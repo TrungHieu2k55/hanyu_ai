@@ -4,7 +4,6 @@ import '../../features/vocabulary_path/presentation/lesson_mistake_scope.dart';
 import 'package:doanchuyennganh2/shared/widgets/learner_navigation_bar.dart';
 import 'package:doanchuyennganh2/shared/widgets/learner_web_navigation.dart';
 import 'package:doanchuyennganh2/shared/widgets/status_panel.dart';
-import 'package:doanchuyennganh2/shared/widgets/figma_icon.dart';
 
 import '../../features/auth/presentation/auth_screen.dart';
 import '../../features/extended_learning/presentation/study_catalog_screen.dart';
@@ -717,7 +716,7 @@ class _LocalShell extends StatelessWidget {
                   IconButton(
                     tooltip: 'Mở trang cá nhân',
                     onPressed: () => navigate('/profile'),
-                    icon: const FigmaIcon(FigmaGlyph.person),
+                    icon: const Icon(Icons.account_circle_outlined),
                   ),
               ],
             ),

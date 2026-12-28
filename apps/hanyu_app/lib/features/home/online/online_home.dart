@@ -255,12 +255,12 @@ class _OnlineHomeState extends State<OnlineHome> {
         const SizedBox(height: 12),
         if (dictionary == null) ...[
           _LookupBar(onTap: widget.onLookup),
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
           checklist,
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
           path,
-          if (surprise != null) ...[const SizedBox(height: 16), surprise],
-          const SizedBox(height: 16),
+          if (surprise != null) ...[const SizedBox(height: 20), surprise],
+          const SizedBox(height: 20),
           library,
         ] else
           LearnerSplit(
@@ -268,9 +268,9 @@ class _OnlineHomeState extends State<OnlineHome> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 checklist,
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
                 path,
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
                 library,
               ],
             ),
@@ -299,8 +299,8 @@ class _LookupBar extends StatelessWidget {
       child: Material(
         color: colors.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: colors.control),
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: colors.border),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -311,7 +311,7 @@ class _LookupBar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               child: Row(
                 children: [
-                  Icon(Icons.search, color: colors.muted),
+                  Icon(Icons.search_rounded, color: colors.interactive),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(

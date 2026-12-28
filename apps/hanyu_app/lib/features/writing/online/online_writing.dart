@@ -5,7 +5,6 @@ import 'package:http/http.dart' as http;
 
 import '../../../shared/handwriting_ink.dart';
 import '../../../shared/ui_tokens.dart';
-import '../../../shared/widgets/figma_icon.dart';
 import '../../../shared/widgets/handwriting_pad.dart';
 import '../../../shared/widgets/writing_grid_painter.dart';
 import '../../../shared/widgets/learner_surface.dart';
@@ -36,28 +35,31 @@ class OnlineWriting extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Tra chữ Hán', style: Theme.of(context).textTheme.titleLarge),
+          const SectionTitle('Tra chữ Hán'),
           const SizedBox(height: 12),
           _WritingOption(
             title: 'Viết tay để tra chữ',
             description: 'Viết bằng ngón tay hoặc chuột để tìm một chữ Hán.',
-            icon: FigmaGlyph.navPractice,
+            icon: const ToneIcon(Icons.gesture_rounded),
             page: _Predict(api: api),
           ),
           const SizedBox(height: 8),
           _WritingOption(
             title: onlinePhotoWritingTitle,
             description: 'Chụp hoặc chọn ảnh, rồi kiểm tra chữ đọc được.',
-            icon: FigmaGlyph.cameraOutline,
+            icon: const ToneIcon(
+              Icons.photo_camera_rounded,
+              tone: HanyuTone.indigo,
+            ),
             page: OnlineOcr(api: api, soundEnabled: soundEnabled),
           ),
           const SizedBox(height: 24),
-          Text('Luyện viết', style: Theme.of(context).textTheme.titleLarge),
+          const SectionTitle('Luyện viết'),
           const SizedBox(height: 12),
           _WritingOption(
             title: 'Luyện theo thứ tự nét',
             description: 'Xem nét mẫu rồi viết theo từng nét.',
-            icon: FigmaGlyph.navPractice,
+            icon: const ToneIcon(Icons.draw_rounded, tone: HanyuTone.green),
             page: _Characters(api: api),
           ),
         ],
@@ -75,64 +77,16 @@ class _WritingOption extends StatelessWidget {
   });
 
   final String title, description;
-  final FigmaGlyph icon;
+  final Widget icon;
   final Widget page;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.hanyu;
-    final typography = Theme.of(context).textTheme;
-    return Material(
-      color: colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colors.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => openOnlinePage(context, title, page),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: colors.soft,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Center(
-                  child: FigmaIcon(icon, color: colors.interactive),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: typography.titleMedium?.copyWith(
-                        color: colors.heading,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      description,
-                      style: typography.bodyMedium?.copyWith(
-                        color: colors.muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Icon(Icons.chevron_right, color: colors.muted, size: 20),
-            ],
-          ),
-        ),
-      ),
+    return LearnerTile(
+      leading: icon,
+      title: title,
+      subtitle: description,
+      onTap: () => openOnlinePage(context, title, page),
     );
   }
 }

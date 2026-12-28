@@ -50,13 +50,13 @@ class _OnlineProgressState extends State<OnlineProgress> {
         title: 'Xem lại và cải thiện',
         items: [
           (
-            const Icon(Icons.history_rounded, size: 20),
+            const ToneIcon(Icons.history_rounded, tone: HanyuTone.indigo),
             'Lịch sử học',
             'Các hoạt động trong 30 ngày qua',
             OnlineActivityHistory(api: widget.api),
           ),
           (
-            const Icon(Icons.auto_stories_outlined, size: 20),
+            const ToneIcon(Icons.auto_stories_rounded, tone: HanyuTone.rose),
             'Sổ lỗi cá nhân',
             'Luyện lại từ và câu thi làm sai',
             OnlineStudyMistakes(
@@ -94,9 +94,8 @@ class _ProgressOverview extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LearnerSurface(
-          color: colors.brandPanel,
-          padding: const EdgeInsets.all(18),
+        LearnerHero(
+          glyph: '进',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -127,40 +126,26 @@ class _ProgressOverview extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
-        Text('Bộ từ của bạn', style: type.titleMedium),
-        const SizedBox(height: 8),
+        const SectionTitle('Bộ từ của bạn'),
+        const SizedBox(height: 10),
         LearnerSurface(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  for (final stat in [
-                    (saved, 'Đã lưu'),
-                    (studied, 'Đã ôn'),
-                    (saved - studied, 'Chưa ôn'),
-                  ])
-                    Expanded(
-                      child: Column(
-                        children: [
-                          Text(
-                            '${stat.$1}',
-                            style: type.headlineSmall?.copyWith(
-                              color: colors.interactive,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          Text(
-                            stat.$2,
-                            textAlign: TextAlign.center,
-                            style: type.bodyMedium?.copyWith(
-                              color: colors.muted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (index, (value, label, tone)) in [
+                      (saved, 'Đã lưu', HanyuTone.teal),
+                      (studied, 'Đã ôn', HanyuTone.green),
+                      (saved - studied, 'Chưa ôn', HanyuTone.amber),
+                    ].indexed) ...[
+                      if (index > 0) const SizedBox(width: 8),
+                      Expanded(child: _WordStat(value, label, tone)),
+                    ],
+                  ],
+                ),
               ),
               const SizedBox(height: 14),
               if (hasWords)
@@ -215,6 +200,44 @@ class _ProgressOverview extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _WordStat extends StatelessWidget {
+  const _WordStat(this.value, this.label, this.tone);
+  final int value;
+  final String label;
+  final HanyuTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final (fill, ink) = tone.of(context);
+    final type = Theme.of(context).textTheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+        child: Column(
+          children: [
+            Text(
+              '$value',
+              style: type.headlineSmall?.copyWith(
+                color: ink,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: type.bodyMedium?.copyWith(color: ink),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

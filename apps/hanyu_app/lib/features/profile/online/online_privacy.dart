@@ -31,12 +31,14 @@ class OnlinePrivacy extends StatelessWidget {
                 title: 'Chính sách',
                 children: [
                   _PolicyTile(
-                    icon: Icons.description_outlined,
+                    icon: Icons.description_rounded,
+                    tone: HanyuTone.indigo,
                     title: 'Điều khoản sử dụng',
                     text: policies['terms_markdown'] as String,
                   ),
                   _PolicyTile(
-                    icon: Icons.shield_outlined,
+                    icon: Icons.shield_rounded,
+                    tone: HanyuTone.green,
                     title: 'Quyền riêng tư',
                     text: policies['privacy_markdown'] as String,
                   ),
@@ -56,7 +58,8 @@ class OnlinePrivacy extends StatelessWidget {
                     ),
                   ),
                   _PolicyTile(
-                    icon: Icons.info_outline,
+                    icon: Icons.info_rounded,
+                    tone: HanyuTone.amber,
                     title: 'Tìm hiểu việc góp mẫu',
                     text: policies['training_markdown'] as String,
                   ),
@@ -70,10 +73,7 @@ class OnlinePrivacy extends StatelessWidget {
           title: 'Xóa tài khoản',
           children: [
             ListTile(
-              leading: Icon(
-                Icons.receipt_long_outlined,
-                color: colors.interactive,
-              ),
+              leading: const ToneIcon(Icons.receipt_long_rounded),
               title: const Text('Tra cứu biên nhận xóa', style: _rowTitle),
               subtitle: const Text('Xem yêu cầu xóa đã xử lý đến đâu'),
               trailing: const Icon(Icons.chevron_right),
@@ -84,7 +84,10 @@ class OnlinePrivacy extends StatelessWidget {
               ),
             ),
             ListTile(
-              leading: Icon(Icons.delete_outline, color: colors.danger),
+              leading: const ToneIcon(
+                Icons.delete_rounded,
+                tone: HanyuTone.rose,
+              ),
               title: Text(
                 'Yêu cầu xóa tài khoản',
                 style: _rowTitle.copyWith(color: colors.danger),
@@ -109,7 +112,9 @@ class _PolicyTile extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.text,
+    this.tone = HanyuTone.teal,
   });
+  final HanyuTone tone;
   final IconData icon;
   final String title, text;
 
@@ -119,7 +124,7 @@ class _PolicyTile extends StatelessWidget {
     final body = Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.5);
     final lines = text.trim().split('\n');
     return ExpansionTile(
-      leading: Icon(icon),
+      leading: ToneIcon(icon, tone: tone),
       iconColor: colors.interactive,
       collapsedIconColor: colors.interactive,
       title: Text(title, style: _rowTitle),
@@ -209,7 +214,7 @@ class _TrainingSwitchState extends State<_TrainingSwitch> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SwitchListTile(
-          secondary: Icon(Icons.draw_outlined, color: colors.interactive),
+          secondary: const ToneIcon(Icons.draw_rounded),
           title: const Text('Góp mẫu luyện viết', style: _rowTitle),
           subtitle: Text(
             saving
