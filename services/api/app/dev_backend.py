@@ -3,6 +3,7 @@ import asyncio
 import logging
 import os
 
+import psycopg
 import uvicorn
 
 from app.features.accounts import deletion_worker
@@ -18,8 +19,27 @@ HOUSEKEEPING = (
 )
 
 
-async def repeat(name, task, seconds, failures):
+async def can_sign_in(dsn):
+    """Wait for the database, then tell whether it accepts this login."""
+    while True:
+        try:
+            async with await psycopg.AsyncConnection.connect(dsn, connect_timeout=5):
+                return True
+        except psycopg.OperationalError as error:
+            reason = str(error)
+            if "authentication failed" in reason or "not permitted to log in" in reason:
+                return False
+        await asyncio.sleep(60)
+
+
+async def repeat(name, task, seconds, failures, login=None):
     """Keep running a task. A failure shows in /health and never stops the API."""
+    # Supabase blocks this computer from the whole database after a few wrong
+    # passwords, so a refused login is never tried again.
+    if login is not None and not await asyncio.shield(login):
+        logging.error("Housekeeping %s: database login refused, run its login SQL", name)
+        failures[name] = "failed"
+        return
     while True:
         try:
             failed = await task() != 0
@@ -46,10 +66,16 @@ async def main() -> int:
         asyncio.create_task(ocr_worker.main(), name="ocr"),
         asyncio.create_task(conversation.main(), name="conversation"),
     ]
+    # Tasks that share a login check it once.
+    logins = {
+        dsn: asyncio.create_task(can_sign_in(dsn))
+        for _, setting, _, _ in HOUSEKEEPING
+        if (dsn := os.getenv(setting, "").strip())
+    }
     housekeeping = [
-        asyncio.create_task(repeat(name, task, seconds, failures), name=name)
+        asyncio.create_task(repeat(name, task, seconds, failures, logins[dsn]), name=name)
         for name, setting, task, seconds in HOUSEKEEPING
-        if os.getenv(setting, "").strip()
+        if (dsn := os.getenv(setting, "").strip())
     ]
     try:
         done, _ = await asyncio.wait([api, *workers], return_when=asyncio.FIRST_COMPLETED)
@@ -62,9 +88,9 @@ async def main() -> int:
         await api
         return 0
     finally:
-        for worker in [*workers, *housekeeping]:
+        for worker in [*workers, *housekeeping, *logins.values()]:
             worker.cancel()
-        await asyncio.gather(*workers, *housekeeping, return_exceptions=True)
+        await asyncio.gather(*workers, *housekeeping, *logins.values(), return_exceptions=True)
 
 
 if __name__ == "__main__":

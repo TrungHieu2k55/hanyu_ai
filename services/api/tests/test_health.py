@@ -4,13 +4,14 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
+import psycopg
 from fastapi.testclient import TestClient
 
 from app.backend import PostgresBackend
 from app.core.contract import CONTRACT, validator
 from app.core.errors import ApiError
 from app.infrastructure.health import HealthProbe, SCHEMAS, ready
-from app.dev_backend import repeat
+from app.dev_backend import can_sign_in, repeat
 from app.main import create_app
 
 
@@ -103,3 +104,19 @@ class HealthTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(asyncio.CancelledError):
                 await repeat("cleanup", task, 1, failures)
         self.assertEqual(seen, [{"cleanup": "failed"}, {"cleanup": "failed"}, {}])
+
+    async def test_a_refused_login_is_tried_only_once(self):
+        # Supabase blocks the whole database after a few wrong passwords.
+        connect = AsyncMock(side_effect=[
+            psycopg.OperationalError("connection timeout expired"),
+            psycopg.OperationalError('FATAL: password authentication failed for user "x"'),
+        ])
+        task, failures = AsyncMock(return_value=0), {}
+        with patch("app.dev_backend.psycopg.AsyncConnection.connect", connect), \
+                patch("app.dev_backend.asyncio.sleep", AsyncMock()), \
+                self.assertLogs(level="ERROR"):
+            login = asyncio.ensure_future(can_sign_in("private"))
+            await asyncio.gather(*(repeat(name, task, 1, failures, login) for name in ("a", "b")))
+        self.assertEqual(connect.await_count, 2)
+        self.assertEqual(failures, {"a": "failed", "b": "failed"})
+        task.assert_not_awaited()
