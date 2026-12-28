@@ -223,10 +223,11 @@ class _OnlineReviewState extends State<OnlineReview> {
               label: 'Lật thẻ',
               intent: 'reveal:$cardId',
               submit: (key) async {
-                final data = await widget.api.write(
+                // The server refuses any body here, even an empty object.
+                final data = await widget.api.change(
+                  'POST',
                   '$cardBase/reveal',
                   key,
-                  {},
                 );
                 if (mounted) setState(() => revealedCard = data);
               },

@@ -1230,6 +1230,11 @@ class StudyApiTests(unittest.TestCase):
                 },
             ).json()["correct"]
         )
+        wrong = self.call("GET", f"{BASE}/mistakes").json()["items"]
+        self.assertEqual(
+            [(row["source"], row["title"]) for row in wrong],
+            [("lesson", "Ghép câu đi học")],
+        )
         body = {"revision": 1, "answer": ["i", "go", "school"]}
         key = uuid4()
         answer = self.call("POST", path, key=key, json=body).json()
@@ -1248,9 +1253,53 @@ class StudyApiTests(unittest.TestCase):
         self.assertEqual(
             self.call("GET", f"{BASE}/mistakes", actor="b").json()["items"], []
         )
+        self.assertEqual(self.call("GET", f"{BASE}/mistakes").json()["items"], [])
+
+    def test_forgotten_word_leaves_the_mistakes_once_remembered(self):
+        word = self.call(
+            "POST",
+            "/v1/learning-items",
+            201,
+            json={
+                "source": {
+                    "kind": "personal_new",
+                    "personal": {
+                        "source": {"kind": "manual"},
+                        "hanzi": "雨伞",
+                        "pinyin": "yǔsǎn",
+                        "vietnamese": "cái ô",
+                    },
+                }
+            },
+        ).json()
+
+        def rate(quality):
+            self.conn.execute(
+                "UPDATE app.review_schedules SET due_at=now()-interval '1 minute' WHERE item_id=%s",
+                (word["id"],),
+            )
+            session = self.call("POST", "/v1/reviews/sessions", 201, json={}).json()
+            card = session["cards"][0]
+            path = f"/v1/reviews/session-items/{card['session_item_id']}"
+            self.call("POST", f"{path}/reveal")
+            self.call(
+                "POST",
+                f"{path}/ratings",
+                201,
+                json={
+                    "quality": quality,
+                    "expected_schedule_version": card["schedule_version"],
+                },
+            )
+
+        rate(0)
+        rows = self.call("GET", f"{BASE}/mistakes").json()["items"]
         self.assertEqual(
-            self.call("GET", f"{BASE}/mistakes").json()["items"][0]["source"], "lesson"
+            [(row["source"], row["reference"], row["title"]) for row in rows],
+            [("review", word["id"], "雨伞")],
         )
+        rate(4)
+        self.assertEqual(self.call("GET", f"{BASE}/mistakes").json()["items"], [])
 
     def test_private_deck_and_reminder(self):
         deck = f"{BASE}/decks/{uuid4()}"

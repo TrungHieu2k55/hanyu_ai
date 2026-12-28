@@ -7044,6 +7044,12 @@
                           "happened_at": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "additionalProperties": false

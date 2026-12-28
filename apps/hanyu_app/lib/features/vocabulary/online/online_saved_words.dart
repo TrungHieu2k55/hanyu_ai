@@ -93,7 +93,7 @@ class OnlineWordDetail extends StatelessWidget {
           OnlineLink(
             leading: const ToneIcon(Icons.bookmark_rounded),
             'Mở trong bộ ôn',
-            _LearningItem(
+            OnlineLearningItem(
               api: api,
               id: saved,
               onStatusChanged: (active) {
@@ -200,7 +200,7 @@ class _OnlineSavedWordsState extends State<OnlineSavedWords> {
                   await openOnlinePage(
                     context,
                     'Từ đã lưu',
-                    _LearningItem(
+                    OnlineLearningItem(
                       api: widget.api,
                       id: row['id'] as String,
                       onStatusChanged: (active) {
@@ -230,8 +230,9 @@ class _OnlineSavedWordsState extends State<OnlineSavedWords> {
   );
 }
 
-class _LearningItem extends StatelessWidget {
-  const _LearningItem({
+class OnlineLearningItem extends StatelessWidget {
+  const OnlineLearningItem({
+    super.key,
     required this.api,
     required this.id,
     this.onStatusChanged,

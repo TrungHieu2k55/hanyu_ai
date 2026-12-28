@@ -27,6 +27,7 @@ import '../../shared/online/online_navigation.dart';
 import '../../features/practice/online/online_practice_home.dart';
 import '../../features/profile/online/online_profile.dart';
 import '../../features/roleplay/online/online_roleplay.dart';
+import '../../features/extended_learning/online/online_reminder_notifications.dart';
 import '../../features/extended_learning/online/online_study.dart';
 import '../../features/vocabulary/online/online_vocabulary.dart';
 import '../../features/review/online/online_review.dart';
@@ -150,6 +151,14 @@ class _ConnectedAccount extends StatefulWidget {
 }
 
 class _ConnectedAccountState extends State<_ConnectedAccount> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      LearnerReminderNotifications.restore(() => api.get('/v1/study/reminder')),
+    );
+  }
+
   final client = http.Client();
   late final api = LearnerApi(
     origin: widget.configuration.api,

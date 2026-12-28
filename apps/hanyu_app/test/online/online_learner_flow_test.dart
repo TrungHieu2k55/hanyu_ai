@@ -161,6 +161,7 @@ void main() {
               'url': 'https://images.example.test/illustration.webp',
             });
           case ('POST', '/v1/reviews/session-items/card/reveal'):
+            expect(request.bodyBytes, isEmpty);
             return reply(card(revealed: true));
           case ('POST', '/v1/reviews/session-items/card/ratings'):
             expect(jsonDecode(utf8.decode(request.bodyBytes)), {

@@ -9,9 +9,13 @@ class OnlineLearnerMenu extends StatelessWidget {
     super.key,
     required this.title,
     required this.items,
+    this.onReturn,
   });
 
   final String title;
+
+  /// Called when the learner comes back from an opened row.
+  final VoidCallback? onReturn;
   final List<(Widget, String, String, Widget)> items;
 
   @override
@@ -32,7 +36,10 @@ class OnlineLearnerMenu extends StatelessWidget {
           ),
           subtitle: Text(detail),
           trailing: const Icon(Icons.chevron_right, size: 20),
-          onTap: () => openOnlinePage(context, label, screen),
+          onTap: () async {
+            await openOnlinePage(context, label, screen);
+            onReturn?.call();
+          },
         ),
     ],
   );
