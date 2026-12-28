@@ -21,14 +21,21 @@ from app.features.review.sm2 import next_schedule
 class Sm2Tests(unittest.TestCase):
     def test_reference_vectors(self):
         cases = (
-            (0, 0, "2.5", 4, 1, 1, "2.5"),
+            (0, 0, "2.5", 0, 0, 1, "1.7"),
+            (0, 0, "2.5", 3, 1, 1, "2.36"),
+            (0, 0, "2.5", 4, 1, 2, "2.5"),
+            (0, 0, "2.5", 5, 1, 4, "2.6"),
+            (1, 2, "2.5", 3, 2, 3, "2.36"),
             (1, 1, "2.5", 4, 2, 6, "2.5"),
+            (1, 4, "2.5", 3, 2, 4, "2.36"),
+            (1, 4, "2.5", 5, 2, 9, "2.6"),
             (2, 6, "2.5", 4, 3, 15, "2.5"),
-            (2, 6, "2.5", 3, 3, 15, "2.36"),
-            (2, 6, "2.5", 5, 3, 15, "2.6"),
+            (2, 6, "2.5", 3, 3, 7, "2.36"),
+            (2, 6, "2.5", 5, 3, 20, "2.6"),
             (3, 15, "2.5", 0, 0, 1, "1.7"),
             (2, 5, "2.5", 4, 3, 13, "2.5"),
-            (2, 6, "1.3", 3, 3, 8, "1.3"),
+            (2, 6, "1.3", 3, 3, 7, "1.3"),
+            (2, 6, "1.3", 4, 3, 8, "1.3"),
         )
         accepted = datetime(2026, 11, 25, 15, tzinfo=UTC)
         for n, interval, ease, quality, next_n, next_interval, next_ease in cases:
@@ -144,6 +151,11 @@ class ReviewTests(unittest.TestCase):
         revealed = self.client.post(card_path + "/reveal", headers=self.headers())
         self.assertEqual(revealed.status_code, 200, revealed.text)
         self.assertIsNotNone(revealed.json()["revealed_at"])
+        days = {"0": 1, "3": 1, "4": 2, "5": 4}
+        self.assertIsNone(card["rating_days"])
+        self.assertEqual(revealed.json()["rating_days"], days)
+        reopened = self.client.get(session_path, headers=self.headers()).json()
+        self.assertEqual(reopened["cards"][0]["rating_days"], days)
         stale = self.client.post(
             ratings,
             headers=self.headers(),
@@ -160,6 +172,7 @@ class ReviewTests(unittest.TestCase):
         self.assertIsNone(card["quality"])
         done = rated["session"]["cards"][0]
         self.assertEqual(done["quality"], 4)
+        self.assertIsNone(done["rating_days"])
         self.assertEqual(done["next_due_at"], rated["schedule"]["due_at"])
         replay = self.client.post(ratings, headers=headers, json=body)
         self.assertEqual(replay.headers["Idempotency-Replayed"], "true")
@@ -182,7 +195,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(count, 1)
         self.assertEqual(
             datetime.fromisoformat(rated["schedule"]["due_at"]),
-            accepted + timedelta(days=1),
+            accepted + timedelta(days=days["4"]),
         )
         queue = self.client.get("/v1/reviews/queue", headers=self.headers()).json()
         self.assertEqual(queue["due_count"], 1)

@@ -39,6 +39,9 @@ class ReviewServer {
       'example': flipped.contains(i)
           ? {'hanzi': example, 'vietnamese': translation}
           : null,
+      'rating_days': flipped.contains(i) && !ratings.containsKey(i)
+          ? {'0': 1, '3': 7, '4': 15, '5': 600}
+          : null,
       'quality': ratings[i],
       'next_due_at': switch (ratings[i]) {
         null => null,
@@ -128,12 +131,14 @@ void main() {
     expect(progress(tester), 0);
     await tap(tester, 'Lật thẻ');
     expect(find.text('请按时吃药。'), findsOneWidget);
+    for (final wait in ['1 ngày', '7 ngày', '15 ngày', '20 tháng']) {
+      expect(find.text(wait), findsOneWidget);
+    }
+    expect(find.widgetWithText(TextButton, 'Tạm dừng'), findsOneWidget);
     await tap(tester, 'Quên');
-    await tap(tester, 'Lưu đánh giá');
     expect(progress(tester), .5);
     await tap(tester, 'Lật thẻ');
     await tap(tester, 'Nhớ');
-    await tap(tester, 'Lưu đánh giá');
 
     expect(find.text('Luyện lại từ vừa quên'), findsOneWidget);
     expect(find.text('朋友'), findsNothing);
@@ -160,7 +165,6 @@ void main() {
     expect(find.text('Tải lại phiên'), findsNothing);
     await tap(tester, 'Lật thẻ');
     await tap(tester, 'Nhớ');
-    await tap(tester, 'Lưu đánh giá');
     await tap(tester, 'Tải lại phiên');
     expect(find.text('2 từ đến hạn'), findsOneWidget);
   });

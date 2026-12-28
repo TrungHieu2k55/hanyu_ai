@@ -23,7 +23,7 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
         self.post = self.enterContext(patch.object(httpx.AsyncClient, "post"))
 
     async def test_quota_switch_keeps_route_and_separates_keys(self):
-        answer = {"follow_up": "walking", "feedback": {"issues": [], "summary_vi": "Tốt"}}
+        answer = {"follow_up": "route", "feedback": {"issues": [], "summary_vi": "Tốt"}}
         self.post.side_effect = [
             response(429),
             response(200, {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(answer)}}]}),

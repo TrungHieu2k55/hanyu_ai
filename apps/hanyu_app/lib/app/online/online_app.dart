@@ -25,6 +25,7 @@ import '../../features/admin/online/admin_entry.dart';
 import '../../features/exam/online/online_exams.dart';
 import '../../shared/online/online_navigation.dart';
 import '../../features/practice/online/online_practice_home.dart';
+import '../../features/profile/online/feedback_replies.dart';
 import '../../features/profile/online/online_profile.dart';
 import '../../features/roleplay/online/online_roleplay.dart';
 import '../../features/extended_learning/online/online_reminder_notifications.dart';
@@ -435,6 +436,26 @@ class _WorkspaceState extends State<_Workspace> {
     }
   }
 
+  late final replies = FeedbackReplies(
+    widget.api,
+    widget.userId ?? (widget.profile['id'] as String?),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    replies.addListener(_showReplies);
+    unawaited(replies.check());
+  }
+
+  void _showReplies() => setState(() {});
+
+  @override
+  void dispose() {
+    replies.dispose();
+    super.dispose();
+  }
+
   late final pathRepository = OnlinePathRepository(
     widget.api,
     owner: widget.userId ?? (widget.profile['id'] as String?),
@@ -456,6 +477,7 @@ class _WorkspaceState extends State<_Workspace> {
           reviewQueue = widget.api.get('/v1/reviews/queue', reuseTab: true);
         }
       });
+      if (index == 4) unawaited(replies.check());
     }
 
     final soundEnabled = profile['sound_enabled'] == true;
@@ -501,6 +523,7 @@ class _WorkspaceState extends State<_Workspace> {
           OnlineProfile(
             api: widget.api,
             profile: profile,
+            replies: replies,
             onUpdated: (data) {
               if ((widget.userId, data['sound_enabled']) case (
                 final String owner,
@@ -539,6 +562,7 @@ class _WorkspaceState extends State<_Workspace> {
       selectedIndex: page,
       path: shortcut ?? learnerPaths[page],
       compact: compact,
+      newsPath: replies.value ? learnerPaths[4] : null,
       navigate: (path) {
         final index = learnerPaths.indexOf(path);
         if (index >= 0) {
@@ -625,7 +649,10 @@ class _WorkspaceState extends State<_Workspace> {
                   IconButton(
                     tooltip: 'Mở trang cá nhân',
                     onPressed: () => select(4),
-                    icon: const Icon(Icons.account_circle_outlined),
+                    icon: Badge(
+                      isLabelVisible: replies.value,
+                      child: const Icon(Icons.account_circle_outlined),
+                    ),
                   ),
               ],
             ),
@@ -652,6 +679,7 @@ class _WorkspaceState extends State<_Workspace> {
           : LearnerNavigationBar(
               labels: learnerLabels,
               selectedIndex: page,
+              newsIndex: replies.value ? 4 : null,
               onSelected: select,
             ),
     );

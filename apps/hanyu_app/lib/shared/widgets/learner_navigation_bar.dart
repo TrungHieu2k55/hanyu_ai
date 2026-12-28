@@ -12,8 +12,12 @@ class LearnerNavigationBar extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelected,
     this.bottom = true,
+    this.newsIndex,
     super.key,
   });
+
+  /// The destination that has something new to see, marked with a dot.
+  final int? newsIndex;
 
   final List<String> labels;
   final int selectedIndex;
@@ -78,6 +82,7 @@ class LearnerNavigationBar extends StatelessWidget {
                         labelHeight: labelHeight,
                         horizontalInset: horizontalInset,
                         selected: selectedIndex == index,
+                        news: newsIndex == index,
                         onTap: () => onSelected(index),
                       ),
                     ),
@@ -101,6 +106,7 @@ class _Destination extends StatelessWidget {
     required this.labelStyle,
     required this.labelHeight,
     required this.horizontalInset,
+    required this.news,
   });
 
   final FigmaGlyph glyph;
@@ -108,7 +114,7 @@ class _Destination extends StatelessWidget {
   final TextStyle labelStyle;
   final double labelHeight;
   final double horizontalInset;
-  final bool selected;
+  final bool selected, news;
   final VoidCallback onTap;
 
   @override
@@ -116,7 +122,7 @@ class _Destination extends StatelessWidget {
     final color = selected ? context.hanyu.interactive : context.hanyu.muted;
     return Semantics(
       container: true,
-      label: label,
+      label: news ? '$label, có tin mới' : label,
       button: true,
       selected: selected,
       onTap: onTap,
@@ -142,7 +148,10 @@ class _Destination extends StatelessWidget {
                   child: Center(
                     child: SizedBox.square(
                       dimension: 24,
-                      child: FigmaIcon(glyph, color: color),
+                      child: Badge(
+                        isLabelVisible: news,
+                        child: FigmaIcon(glyph, color: color),
+                      ),
                     ),
                   ),
                 ),

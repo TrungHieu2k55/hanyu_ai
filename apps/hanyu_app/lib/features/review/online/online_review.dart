@@ -11,6 +11,7 @@ import '../../extended_learning/online/online_study.dart';
 import '../../vocabulary/online/online_saved_words.dart';
 import '../../vocabulary/online/online_vocabulary.dart';
 import '../presentation/next_review_notice.dart';
+import '../presentation/rating_buttons.dart';
 import '../presentation/review_landing_layout.dart';
 import '../presentation/review_summary.dart';
 import '../presentation/word_practice.dart';
@@ -37,7 +38,6 @@ class _OnlineReviewState extends State<OnlineReview> {
   late Future<Json> queue;
   Json? session;
   Json? revealedCard;
-  int? quality;
   bool practised = false;
   bool outdated = false;
   ({String hanzi, DateTime dueAt})? lastRating;
@@ -51,7 +51,6 @@ class _OnlineReviewState extends State<OnlineReview> {
   void _apply(Json data) {
     session = data;
     revealedCard = null;
-    quality = null;
     outdated = false;
   }
 
@@ -76,7 +75,6 @@ class _OnlineReviewState extends State<OnlineReview> {
     lastRating = null;
     session = null;
     revealedCard = null;
-    quality = null;
     practised = false;
     outdated = false;
     queue = widget.api.get('/v1/reviews/queue');
@@ -215,19 +213,21 @@ class _OnlineReviewState extends State<OnlineReview> {
     final sessionId = current['id'] as String;
     final base = '/v1/reviews/sessions/$sessionId';
     final pending = _pendingCard;
-    Widget changeStatus(String status, String label) => OnlineAction(
-      label: label,
-      intent: '$sessionId:$status:${current['version']}',
-      submit: (key) async {
-        final updated = await _send(
-          widget.api.write(base, key, {
-            'expected_version': current['version'],
-            'status': status,
-          }, method: 'PATCH'),
+    Widget changeStatus(String status, String label, {bool quiet = false}) =>
+        OnlineAction(
+          label: label,
+          quiet: quiet,
+          intent: '$sessionId:$status:${current['version']}',
+          submit: (key) async {
+            final updated = await _send(
+              widget.api.write(base, key, {
+                'expected_version': current['version'],
+                'status': status,
+              }, method: 'PATCH'),
+            );
+            if (mounted) setState(() => _apply(updated));
+          },
         );
-        if (mounted) setState(() => _apply(updated));
-      },
-    );
 
     if (current['status'] == 'paused') {
       return changeStatus('active', 'Tiếp tục phiên ôn');
@@ -277,28 +277,10 @@ class _OnlineReviewState extends State<OnlineReview> {
               Text(note),
               const SizedBox(height: 12),
             ],
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final (value, label) in [
-                  (0, 'Quên'),
-                  (3, 'Khó'),
-                  (4, 'Nhớ'),
-                  (5, 'Dễ'),
-                ])
-                  ChoiceChip(
-                    label: Text(label),
-                    selected: quality == value,
-                    onSelected: (_) => setState(() => quality = value),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            OnlineAction(
-              label: 'Lưu đánh giá',
-              intent: 'rate:$cardId:$quality:${card['schedule_version']}',
-              enabled: quality != null,
-              submit: (key) async {
+            RatingButtons(
+              key: ValueKey('rate:$cardId'),
+              days: card['rating_days'] as Json?,
+              onRate: (quality, key) async {
                 final data = await _send(
                   widget.api.write('$cardBase/ratings', key, {
                     'quality': quality,
@@ -323,7 +305,7 @@ class _OnlineReviewState extends State<OnlineReview> {
             ),
           ],
           const SizedBox(height: 16),
-          changeStatus('paused', 'Tạm dừng'),
+          changeStatus('paused', 'Tạm dừng', quiet: true),
           if (outdated)
             TextButton(
               onPressed: _refreshQueue,

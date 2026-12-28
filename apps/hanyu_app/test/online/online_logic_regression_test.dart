@@ -1096,6 +1096,16 @@ void main() {
               'reply_pinyin': 'huānyíng guānglín',
               'reply_vietnamese': 'Chào mừng',
               'content_score': 100,
+              'feedback': {
+                'summary_vi': 'Thiếu lượng từ.',
+                'issues': [
+                  {
+                    'original': '一衣服',
+                    'suggestion': '一件衣服',
+                    'explanation_vi': 'Áo dùng lượng từ 件.',
+                  },
+                ],
+              },
             },
           ],
         },
@@ -1134,6 +1144,9 @@ void main() {
 
     await tap('Lịch sử hội thoại');
     await tap('Hỏi giá');
+    expect(find.text('Tổng kết hội thoại'), findsOneWidget);
+    expect(find.text('Bạn đã nói 1 câu, 1 chỗ nên nói lại:'), findsOneWidget);
+    expect(find.text('一件衣服'), findsOneWidget);
     final reply = tester.widget<SelectableText>(find.byType(SelectableText));
     reply.onSelectionChanged!(
       const TextSelection(baseOffset: 0, extentOffset: 2),

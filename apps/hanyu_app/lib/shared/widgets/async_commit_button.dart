@@ -13,13 +13,14 @@ class AsyncCommitButton extends StatefulWidget {
     this.busyLabel = 'Đang lưu…',
     this.compact = false,
     this.secondary = false,
+    this.quiet = false,
     this.readableBusyLabel = false,
     this.describeError,
     super.key,
   });
   final String label, intentKey, busyLabel;
   final bool enabled;
-  final bool compact, secondary, readableBusyLabel;
+  final bool compact, secondary, quiet, readableBusyLabel;
   final String Function(Object)? describeError;
   final Future<void> Function(String operationId) onCommit;
   final ValueChanged<bool>? onBusyChanged;
@@ -98,6 +99,11 @@ class _AsyncCommitButtonState extends State<AsyncCommitButton> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : Text(widget.label),
+          )
+        else if (widget.quiet)
+          TextButton(
+            onPressed: busy || !widget.enabled ? null : commit,
+            child: label,
           )
         else if (widget.secondary)
           OutlinedButton(

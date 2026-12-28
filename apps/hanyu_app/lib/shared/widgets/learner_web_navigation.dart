@@ -19,8 +19,12 @@ class LearnerWebNavigation extends StatelessWidget {
     required this.path,
     required this.navigate,
     this.compact = false,
+    this.newsPath,
     super.key,
   });
+
+  /// The destination that has something new to see, marked with a dot.
+  final String? newsPath;
 
   final int selectedIndex;
   final String path;
@@ -47,6 +51,7 @@ class LearnerWebNavigation extends StatelessWidget {
           label: learnerLabels[i],
           icon: learnerNavigationGlyphs[i],
           selected: selectedIndex == i,
+          news: newsPath == learnerPaths[i],
           onTap: () => navigate(learnerPaths[i]),
         ),
     ];
@@ -115,11 +120,12 @@ class _NavigationItem extends StatelessWidget {
     required this.icon,
     required this.selected,
     required this.onTap,
+    this.news = false,
   });
 
   final String label;
   final FigmaGlyph icon;
-  final bool selected;
+  final bool selected, news;
   final VoidCallback onTap;
 
   @override
@@ -142,7 +148,10 @@ class _NavigationItem extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
               child: Row(
                 children: [
-                  FigmaIcon(icon, size: 18, color: color),
+                  Badge(
+                    isLabelVisible: news,
+                    child: FigmaIcon(icon, size: 18, color: color),
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

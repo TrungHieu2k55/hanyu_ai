@@ -7,7 +7,7 @@ from app.core.ports import Call, Result
 from app.core.validation import check_version
 from app.features.accounts.accounts import Accounts
 from app.features.media.learning_images import public_illustration
-from app.features.review.sm2 import next_schedule, schedule_dto
+from app.features.review.sm2 import next_schedule, rating_interval, schedule_dto
 from app.features.vocabulary.vocabulary import Vocabulary
 from app.infrastructure.operations import fingerprint, lock_owner, receipt, write_receipt
 from app.infrastructure.postgres import Database, many, one, server_time
@@ -17,6 +17,7 @@ SELECT id, item_id, position, state, content_snapshot, revealed_at, schedule_ver
 FROM app.review_session_items WHERE owner_id = %s
 """
 _OPEN = {"active", "paused"}
+_SCHEDULE_FIELDS = ("interval_days", "repetitions", "ease_factor")
 _SNAPSHOT_FIELDS = ("hanzi", "pinyin", "vietnamese", "note")
 
 
@@ -24,6 +25,17 @@ def card_example(example: dict | None) -> dict | None:
     if not example or not (example.get("hanzi") and example.get("vietnamese")):
         return None
     return {"hanzi": example["hanzi"], "vietnamese": example["vietnamese"]}
+
+
+def rating_days(row: dict) -> dict | None:
+    """What each rating would do to a flipped card, shown on its buttons."""
+    if (
+        row["state"] != "pending"
+        or row["revealed_at"] is None
+        or row.get("ease_factor") is None
+    ):
+        return None
+    return {str(quality): rating_interval(row, quality) for quality in (0, 3, 4, 5)}
 
 
 def card_dto(row: dict) -> dict:
@@ -38,6 +50,7 @@ def card_dto(row: dict) -> dict:
         "example": row["content_snapshot"].get("example") if row["revealed_at"] else None,
         "revealed_at": row["revealed_at"].isoformat() if row["revealed_at"] else None,
         "schedule_version": row["schedule_version"],
+        "rating_days": rating_days(row),
         "quality": row.get("quality"),
         "next_due_at": row.get("next_due_at"),
     }
@@ -81,9 +94,12 @@ class Reviews:
         cards = await many(
             tx,
             """SELECT c.*, s.version AS session_version, s.status AS session_status,
+                          r.interval_days, r.repetitions, r.ease_factor,
                           e.quality, e.after_state->>'due_at' AS next_due_at
                    FROM app.review_sessions s JOIN app.review_session_items c
                      ON c.session_id = s.id AND c.owner_id = s.owner_id
+                   LEFT JOIN app.review_schedules r
+                     ON r.item_id = c.item_id AND r.owner_id = c.owner_id
                    LEFT JOIN app.review_events e
                      ON e.session_item_id = c.id AND e.owner_id = c.owner_id
                    WHERE s.owner_id = %s AND s.id = %s ORDER BY c.position""",
@@ -246,6 +262,11 @@ class Reviews:
         ):
             raise stale()
 
+    @staticmethod
+    def _flipped(row, schedule):
+        known = {field: schedule[field] for field in _SCHEDULE_FIELDS} if schedule else {}
+        return card_dto(row | known)
+
     async def reveal(self, call: Call) -> Result:
         owner, card = call.identity.user_id, call.path["session_item_id"]
         operation = "review.reveal"
@@ -255,9 +276,9 @@ class Reviews:
             await self.accounts.require_access(tx, call.identity)
             prior = await receipt(tx, call, operation, payload)
             if prior is not None:
-                return Result(
-                    200, card_dto(await self._card(tx, owner, prior)), replayed=True
-                )
+                row = await self._card(tx, owner, prior)
+                schedule = await self._schedule(tx, owner, row["item_id"])
+                return Result(200, self._flipped(row, schedule), replayed=True)
             row = await self._card(tx, owner, card)
             session = await self._session(tx, owner, row["session_id"])
             if session["status"] != "active" or row["state"] != "pending":
@@ -275,7 +296,7 @@ class Reviews:
             await write_receipt(
                 tx, call, operation, payload, row["id"], "review_session_item"
             )
-            return Result(200, card_dto(row))
+            return Result(200, self._flipped(row, schedule))
 
     async def _rating_result(self, tx, owner, event_id):
         event = await one(

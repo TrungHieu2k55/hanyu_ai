@@ -11,6 +11,7 @@ class OnlineAction extends StatelessWidget {
     required this.submit,
     this.enabled = true,
     this.secondary = false,
+    this.quiet = false,
     this.readableBusyLabel = false,
     this.busyLabel = 'Đang lưu…',
   });
@@ -18,7 +19,7 @@ class OnlineAction extends StatelessWidget {
   final String label, busyLabel;
   final String intent;
   final Future<void> Function(String) submit;
-  final bool enabled, secondary, readableBusyLabel;
+  final bool enabled, secondary, quiet, readableBusyLabel;
 
   @override
   Widget build(BuildContext context) => AsyncCommitButton(
@@ -28,6 +29,7 @@ class OnlineAction extends StatelessWidget {
     onCommit: submit,
     enabled: enabled,
     secondary: secondary,
+    quiet: quiet,
     readableBusyLabel: readableBusyLabel,
     describeError: onlineError,
   );

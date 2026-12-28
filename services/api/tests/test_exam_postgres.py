@@ -531,6 +531,14 @@ class ExamTests(unittest.TestCase):
         started = self.client.post(root, headers=key, json=payload)
         self.assertEqual(started.status_code, 201, started.text)
         session = started.json()
+        advanced = self.client.post(
+            root, headers=self.headers("b"), json={**payload, "hsk_level": 6}
+        )
+        self.assertEqual(advanced.status_code, 201, advanced.text)
+        self.assertEqual(advanced.json()["hsk_level"], 6)
+        self.assertNotIn("hsk_level", advanced.json()["scenario"])
+        listed = self.client.get(root, headers=self.headers("b")).json()["items"]
+        self.assertEqual(listed[0]["hsk_level"], 6)
         endpoint = f"{root}/{session['id']}"
         self.assertEqual(
             self.client.get(endpoint, headers=self.headers("b")).status_code, 404

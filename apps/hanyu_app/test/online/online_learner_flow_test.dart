@@ -264,7 +264,6 @@ void main() {
       expect(find.text('Tải lại phiên'), findsNothing);
       expect(find.text('Hai người chào nhau'), findsOneWidget);
       await tap('Nhớ');
-      await tap('Lưu đánh giá');
       expect(find.text('Nhớ 1 từ'), findsOneWidget);
       expect(find.text('Quên 0 từ'), findsOneWidget);
       expect(find.text('Lần ôn tới: 09/12/2026'), findsOneWidget);

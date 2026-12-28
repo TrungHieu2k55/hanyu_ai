@@ -14,6 +14,7 @@ import '../../../shared/widgets/unsaved_changes_guard.dart';
 import '../../practice/domain/local_practice.dart';
 import '../../settings/presentation/appearance_settings.dart';
 import '../../vocabulary_path/presentation/daily_word_target.dart';
+import 'feedback_replies.dart';
 import 'online_feedback.dart';
 import 'online_privacy.dart';
 
@@ -24,11 +25,13 @@ class OnlineProfile extends StatelessWidget {
     required this.profile,
     required this.onUpdated,
     this.avatarPicker,
+    this.replies,
   });
   final LearnerApi api;
   final Json profile;
   final ValueChanged<Json> onUpdated;
   final PracticeImagePicker? avatarPicker;
+  final FeedbackReplies? replies;
 
   @override
   Widget build(BuildContext context) {
@@ -122,6 +125,7 @@ class OnlineProfile extends StatelessWidget {
           ),
           aside: _ProfileGroup(
             title: 'Quyền riêng tư & hỗ trợ',
+            highlighted: replies?.value == true ? 'Trợ giúp và phản hồi' : null,
             entries: [
               (
                 const ToneIcon(Icons.shield_rounded, tone: HanyuTone.green),
@@ -132,8 +136,10 @@ class OnlineProfile extends StatelessWidget {
               (
                 const ToneIcon(Icons.help_rounded, tone: HanyuTone.amber),
                 'Trợ giúp và phản hồi',
-                'Câu hỏi hay gặp, gửi góp ý và xem trả lời',
-                OnlineFeedback(api: api),
+                replies?.value == true
+                    ? 'Phản hồi của bạn đã có trả lời'
+                    : 'Câu hỏi hay gặp, gửi góp ý và xem trả lời',
+                OnlineFeedback(api: api, onSeen: replies?.markSeen),
               ),
             ],
           ),
@@ -386,9 +392,16 @@ class _RemoteProfileAvatarState extends State<_RemoteProfileAvatar> {
 }
 
 class _ProfileGroup extends StatelessWidget {
-  const _ProfileGroup({required this.title, required this.entries});
+  const _ProfileGroup({
+    required this.title,
+    required this.entries,
+    this.highlighted,
+  });
 
   final String title;
+
+  /// Label of the entry with something new behind it.
+  final String? highlighted;
   final List<(ToneIcon, String, String, Widget)> entries;
 
   @override
@@ -407,8 +420,19 @@ class _ProfileGroup extends StatelessWidget {
             label,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          subtitle: Text(summary),
-          trailing: const Icon(Icons.chevron_right),
+          subtitle: Text(
+            summary,
+            style: label == highlighted
+                ? TextStyle(
+                    color: context.hanyu.interactive,
+                    fontWeight: FontWeight.w600,
+                  )
+                : null,
+          ),
+          trailing: Badge(
+            isLabelVisible: label == highlighted,
+            child: const Icon(Icons.chevron_right),
+          ),
           onTap: () => openOnlinePage(context, label, screen),
         ),
     ],

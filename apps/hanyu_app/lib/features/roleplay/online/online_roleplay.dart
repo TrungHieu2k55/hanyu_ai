@@ -16,6 +16,7 @@ import '../../extended_learning/online/online_study.dart';
 import '../../practice/domain/local_practice.dart';
 import '../../practice/presentation/recording_controls.dart';
 import '../../vocabulary/online/online_saved_words.dart';
+import '../presentation/conversation_summary.dart';
 import '../presentation/voice_conversation_layout.dart';
 
 import 'online_roleplay_samples.dart';
@@ -84,9 +85,7 @@ class OnlineRoleplay extends StatelessWidget {
               icon: Icons.forum_outlined,
               highlighted: true,
               title: 'Luyện giao tiếp theo tình huống',
-              message: level > 3
-                  ? 'Hội thoại AI hiện dùng bài ở mức HSK 3. Bạn có thể nói hoặc nhập câu trả lời.'
-                  : 'Chọn tình huống, xem vai của bạn rồi luyện bằng giọng nói hoặc nhập chữ.',
+              message: 'Chọn tình huống, xem vai của bạn rồi luyện bằng giọng nói hoặc nhập chữ.',
             ),
             const SizedBox(height: 16),
             for (final scenario in scenarios)
@@ -95,7 +94,7 @@ class OnlineRoleplay extends StatelessWidget {
                 child: _ScenarioCard(
                   scenario: scenario,
                   api: api,
-                  level: level.clamp(1, 3),
+                  level: level.clamp(1, 6),
                   soundEnabled: soundEnabled,
                 ),
               ),
@@ -1151,7 +1150,13 @@ class _ConversationState extends State<_Conversation>
               },
             ),
           ],
-          if (data['status'] != 'active') const Text('Phiên đã kết thúc.'),
+          if (data['status'] != 'active' && !pending) ...[
+            const SizedBox(height: 12),
+            ConversationSummary(
+              turns: turns,
+              soundEnabled: widget.soundEnabled,
+            ),
+          ],
         ],
       );
     },

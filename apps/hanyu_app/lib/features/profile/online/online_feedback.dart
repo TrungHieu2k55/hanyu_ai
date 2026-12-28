@@ -17,8 +17,9 @@ const _answers = [
   ),
   (
     'Ngày ôn từ được tính thế nào?',
-    'Từ vừa nhớ lần đầu sẽ quay lại sau 1 ngày, nhớ tiếp lần hai thì sau '
-        '6 ngày, các lần sau thưa dần. Chấm Quên thì từ quay lại vào hôm sau.',
+    'Theo cách bạn chấm: Quên thì hôm sau gặp lại, Khó thì sớm, Nhớ thì lâu '
+        'hơn và Dễ là lâu nhất. Số ngày hiện ngay trên từng nút, càng nhớ '
+        'nhiều lần thì càng thưa.',
   ),
   (
     'Đổi mục tiêu HSK ở đâu?',
@@ -38,8 +39,12 @@ class OnlineFeedback extends StatefulWidget {
     required this.api,
     this.targetKind,
     this.targetId,
+    this.onSeen,
   });
   final LearnerApi api;
+
+  /// Receives the newest reports once they are on screen.
+  final ValueChanged<List<Json>>? onSeen;
   final String? targetKind;
   final String? targetId;
   @override
@@ -75,6 +80,7 @@ class _OnlineFeedbackState extends State<OnlineFeedback> {
   Future<Json> _firstPage() async {
     final page = await widget.api.get('/v1/feedback');
     _add(page);
+    if (mounted) widget.onSeen?.call(jsonRows(page));
     return page;
   }
 

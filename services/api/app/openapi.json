@@ -71493,7 +71493,7 @@
           "hsk_level": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 3
+            "maximum": 6
           }
         },
         "required": [
@@ -71564,7 +71564,7 @@
           "hsk_level": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 3
+            "maximum": 6
           },
           "status": {
             "type": "string",
@@ -71639,7 +71639,7 @@
           "hsk_level": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 3
+            "maximum": 6
           },
           "status": {
             "type": "string",
@@ -73581,6 +73581,42 @@
                   3,
                   4,
                   5
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rating_days": {
+            "description": "Days until the next review for each rating. Null until the card is flipped.",
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "0": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "3": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "4": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "5": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "0",
+                  "3",
+                  "4",
+                  "5"
                 ]
               },
               {
