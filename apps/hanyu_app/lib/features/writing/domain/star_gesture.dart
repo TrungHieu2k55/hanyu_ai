@@ -3,6 +3,9 @@ import 'dart:ui';
 
 /// Recognize a single pen gesture that traces five crossing chords. Keep the
 /// time order: a Hanzi made from several overlapping strokes is not this gesture.
+///
+/// Arms may bend and tips may be uneven. What marks a star is the order: five
+/// sharp turns the same way, with the arms crossing each other.
 bool isStarGesture(List<Offset> points) {
   if (points.length < 6) return false;
   var bounds = Rect.fromPoints(points.first, points.last);
@@ -12,7 +15,7 @@ bool isStarGesture(List<Offset> points) {
   final span = bounds.longestSide;
   if (span < .12 ||
       bounds.shortestSide < span * .50 ||
-      (points.first - points.last).distance > span * .18) {
+      (points.first - points.last).distance > span * .35) {
     return false;
   }
 
@@ -32,7 +35,7 @@ bool isStarGesture(List<Offset> points) {
         }
       }
     }
-    if (largest < span * .14) return false;
+    if (largest < span * .12) return false;
     tips.add(index);
     tips.sort();
   }
@@ -42,15 +45,39 @@ bool isStarGesture(List<Offset> points) {
     final a = points[tips[i]];
     final b = points[tips[i + 1]];
     final c = points[tips[(i + 2) % 5]];
-    if ((b - a).distance < span * .48) return false;
+    if ((b - a).distance < span * .38) return false;
     for (var j = tips[i] + 1; j < tips[i + 1]; j++) {
-      if (_distance(points[j], a, b) > span * .085) return false;
+      if (_distance(points[j], a, b) > span * .2) return false;
     }
     final angle = (c - b).direction - (b - a).direction;
-    turn += math.atan2(math.sin(angle), math.cos(angle));
+    final bend = math.atan2(math.sin(angle), math.cos(angle));
+    if (bend.abs() < 1.6) return false;
+    turn += bend;
   }
   // A pentagram winds twice. An ordinary polygon winds once.
-  return turn.abs() > 3.6 * math.pi;
+  if (turn.abs() <= 3.6 * math.pi) return false;
+
+  final corners = [for (final tip in tips.take(5)) points[tip]];
+  var crossings = 0;
+  for (var i = 0; i < 5; i++) {
+    for (var j = i + 2; j < 5; j++) {
+      if (_cross(
+        corners[i],
+        corners[i + 1],
+        corners[j],
+        corners[(j + 1) % 5],
+      )) {
+        crossings++;
+      }
+    }
+  }
+  return crossings >= 4;
+}
+
+bool _cross(Offset a, Offset b, Offset c, Offset d) {
+  double side(Offset p, Offset q, Offset r) =>
+      (q.dx - p.dx) * (r.dy - p.dy) - (q.dy - p.dy) * (r.dx - p.dx);
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 }
 
 double _distance(Offset p, Offset a, Offset b) {

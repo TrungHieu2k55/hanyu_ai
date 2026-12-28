@@ -1,4 +1,6 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:doanchuyennganh2/features/writing/data/stroke_library.dart';
 import 'package:doanchuyennganh2/features/writing/domain/star_gesture.dart';
 
 void main() {
@@ -39,6 +41,53 @@ void main() {
       isTrue,
     );
     expect(isStarGesture(points.take(16).toList()), isFalse);
+  });
+  test('a crooked star with curved arms and uneven tips', () {
+    final points = [
+      (161, 67),
+      (146, 95),
+      (128, 130),
+      (125, 162),
+      (128, 195),
+      (135, 240),
+      (145, 285),
+      (165, 232),
+      (187, 180),
+      (195, 150),
+      (208, 127),
+      (220, 105),
+      (190, 113),
+      (150, 125),
+      (115, 134),
+      (87, 140),
+      (105, 158),
+      (128, 178),
+      (158, 197),
+      (187, 215),
+      (210, 236),
+      (228, 254),
+      (208, 208),
+      (190, 165),
+      (175, 115),
+      (161, 67),
+    ].map((p) => Offset(p.$1 / 312, p.$2 / 312)).toList();
+    expect(isStarGesture(points), isTrue);
+    expect(isStarGesture(points.reversed.toList()), isTrue);
+    expect(isStarGesture(points.take(20).toList()), isFalse);
+  });
+  test('real characters written without lifting the pen are allowed', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final library = await StrokeLibrary.load(rootBundle);
+    // One in nine keeps the check short; the page cache works best in order.
+    final characters = library.counts.keys.toList()..sort();
+    final refused = <String>[];
+    for (var i = 0; i < characters.length; i += 9) {
+      final strokes = await library.guide(characters[i]);
+      if (isStarGesture([for (final stroke in strokes) ...stroke])) {
+        refused.add(characters[i]);
+      }
+    }
+    expect(refused, isEmpty);
   });
   test('polygons, angled and ordinary handwriting gestures are allowed', () {
     for (final line in [

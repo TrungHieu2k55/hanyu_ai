@@ -57,6 +57,8 @@ ROUGH_CHARACTERS = {
     "口": [[(59, 55), (54, 202), (201, 211), (191, 62), (59, 55)]],
     "日": [[(70, 43), (62, 211), (191, 205), (182, 44), (70, 43)], [(66, 128), (186, 125)]],
     "中": [[(47, 75), (45, 167), (211, 171), (205, 74), (47, 75)], [(129, 35), (132, 218)]],
+    # A roof over crossing lines covers much of a star without its open middle.
+    "早": [[(70, 40), (66, 122)], [(70, 40), (188, 44), (182, 122)], [(68, 80), (184, 84)], [(66, 122), (182, 122)], [(30, 160), (226, 164)], [(126, 122), (128, 228)]],
     "米": [[(126, 40), (129, 220)], [(43, 126), (213, 128)], [(63, 52), (102, 91)], [(190, 53), (147, 97)], [(124, 134), (47, 208)], [(132, 137), (211, 203)]],
 }
 
@@ -98,6 +100,22 @@ class InkGuardTests(unittest.TestCase):
             for path in (points, points[::-1]):
                 with self.subTest(width=width):
                     self.assertEqual(detect_doodle(preprocess(canvas([path], width))), Doodle.STAR)
+
+    def test_crooked_star_with_curved_arms(self):
+        # Drawn on the phone: the first arm bends and the tips are uneven.
+        trace = [
+            (161, 67), (146, 95), (128, 130), (125, 162), (128, 195),
+            (135, 240), (145, 285), (165, 232), (187, 180), (195, 150),
+            (208, 127), (220, 105), (190, 113), (150, 125), (115, 134),
+            (87, 140), (105, 158), (128, 178), (158, 197), (187, 215),
+            (210, 236), (228, 254), (208, 208), (190, 165), (175, 115),
+            (161, 67),
+        ]
+        points = [(round(10 + x * 236 / 312), round(10 + y * 236 / 312)) for x, y in trace]
+        # The app always draws with a width of 10.
+        for width in (8, 10, 12):
+            with self.subTest(width=width):
+                self.assertEqual(detect_doodle(preprocess(canvas([points], width))), Doodle.STAR)
 
     def test_does_not_reject_rough_hanzi(self):
         for character, image in characters():

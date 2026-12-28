@@ -74108,6 +74108,12 @@
             "minLength": 1,
             "maxLength": 1000
           },
+          "meaning_source": {
+            "type": "string",
+            "enum": [
+              "cvdict"
+            ]
+          },
           "rank": {
             "type": "integer",
             "minimum": 1,

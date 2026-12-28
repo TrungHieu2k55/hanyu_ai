@@ -1,8 +1,10 @@
 import asyncio
 import hashlib
 import io
+import json
 import math
 import os
+from functools import lru_cache
 from pathlib import Path
 from threading import Lock
 from typing import Protocol
@@ -138,6 +140,13 @@ def rank(logits, classes, count=_SHOWN):
         }
         for position, i in enumerate(ordered, 1)
     ]
+
+
+@lru_cache(maxsize=1)
+def _reference_meanings() -> dict[str, str]:
+    """Dictionary meanings for characters without a published word."""
+    path = Path(__file__).with_name("char_meanings.json")
+    return json.loads(path.read_text(encoding="utf-8"))["meanings"]
 
 
 class HandwritingCnn:
@@ -278,6 +287,12 @@ class HandwritingCnn:
                 pinyin = " ".join(lazy_pinyin(candidate["hanzi"], style=Style.TONE))
                 if pinyin.replace(" ", "") != candidate["hanzi"]:
                     candidate = {**candidate, "pinyin": pinyin}
+                if meaning := _reference_meanings().get(candidate["hanzi"]):
+                    candidate = {
+                        **candidate,
+                        "vietnamese": meaning,
+                        "meaning_source": "cvdict",
+                    }
             candidates.append(candidate)
         return {
             **row,

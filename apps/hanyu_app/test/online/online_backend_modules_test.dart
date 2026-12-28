@@ -441,7 +441,15 @@ void main() {
       },
       {'character_id': 'second', 'hanzi': '们', 'rank': 2, 'confidence': .21},
       {'character_id': 'third', 'hanzi': '他', 'rank': 3, 'confidence': .09},
-      {'character_id': 'fourth', 'hanzi': '地', 'rank': 4, 'confidence': .02},
+      {
+        'character_id': 'fourth',
+        'hanzi': '地',
+        'rank': 4,
+        'confidence': .02,
+        'pinyin': 'dì',
+        'vietnamese': 'đất; mặt đất',
+        'meaning_source': 'cvdict',
+      },
     ];
     final prediction = {
       'id': 'prediction',
@@ -563,6 +571,7 @@ void main() {
     expect(find.text('bạn'), findsOneWidget);
     expect(find.text('hậu tố chỉ số nhiều'), findsOneWidget);
     expect(find.text('Nghĩa mẫu'), findsNWidgets(2));
+    expect(find.textContaining('từ điển CVDICT'), findsOneWidget);
     final options = ['你', '们', '他'].map(find.text).toList();
     for (final option in options) {
       expect(option, findsOneWidget);

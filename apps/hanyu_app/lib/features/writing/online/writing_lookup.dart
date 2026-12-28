@@ -303,6 +303,15 @@ class _Suggestions extends StatelessWidget {
               ],
             ),
           ],
+          if (candidates.any((item) => item['meaning_source'] == 'cvdict')) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Nghĩa tham khảo từ từ điển CVDICT (CC BY-SA 4.0), '
+              'đã rút gọn, có thể chưa chuẩn.',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: colors.muted),
+            ),
+          ],
           const SizedBox(height: 8),
           TextButton(
             onPressed: onNone,

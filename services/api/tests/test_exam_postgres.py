@@ -1061,6 +1061,10 @@ class ExamTests(unittest.TestCase):
             [x["character_id"] for x in result["candidates"]],
             [identifiers[i] for i in (1, 2, 0, 3)],
         )
+        # A character without a published word still gets a dictionary meaning.
+        by_hanzi = {x["hanzi"]: x for x in result["candidates"]}
+        self.assertEqual(by_hanzi["她"]["meaning_source"], "cvdict")
+        self.assertIn("cô ấy", by_hanzi["她"]["vietnamese"])
         # Only the three strongest are stored, so a replay returns those.
         self.assertEqual(
             self.client.post(
