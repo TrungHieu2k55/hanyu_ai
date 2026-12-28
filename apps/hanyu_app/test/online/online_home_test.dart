@@ -303,14 +303,26 @@ void main() {
   ) async {
     final day = Day();
     await open(tester, day);
-    expect(find.byType(DropdownButtonFormField<int>), findsNothing);
     await press(tester, 'Cá nhân');
     await press(tester, 'Mục tiêu từ mới');
-    await tester.tap(find.byType(DropdownButtonFormField<int>));
+    final save = find.widgetWithText(FilledButton, 'Lưu mục tiêu');
+    expect(find.text('Đã lưu 3/10 từ mới'), findsOneWidget);
+    expect(find.text('Khoảng 70 từ mỗi tuần'), findsOneWidget);
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    await press(tester, '15');
+    // Leaving now would lose the choice, so the page asks.
+    await tester.pageBack();
     await tester.pumpAndSettle();
-    await press(tester, '12 từ');
+    await press(tester, 'Ở lại');
+    await press(tester, '10');
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byTooltip('Thêm một từ'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('12 từ'), findsOneWidget);
     await press(tester, 'Lưu mục tiêu');
     expect(day.writes.single.$2, {'target': 12});
+    expect(find.text('Đã lưu 3/12 từ mới'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await press(tester, 'Học');

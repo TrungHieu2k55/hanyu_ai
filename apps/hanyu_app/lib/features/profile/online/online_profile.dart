@@ -14,7 +14,7 @@ import '../../../shared/widgets/pronunciation_button.dart';
 import '../../../shared/widgets/unsaved_changes_guard.dart';
 import '../../practice/domain/local_practice.dart';
 import '../../settings/presentation/appearance_settings.dart';
-import '../../vocabulary_path/presentation/learning_plan_screen.dart';
+import '../../vocabulary_path/presentation/daily_word_target.dart';
 import 'online_privacy.dart';
 
 class OnlineProfile extends StatelessWidget {
