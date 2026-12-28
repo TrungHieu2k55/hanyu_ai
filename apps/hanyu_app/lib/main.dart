@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -8,6 +11,7 @@ import 'app/local/local_app.dart';
 import 'app/online/online_app.dart';
 import 'features/auth/online/online_auth.dart';
 import 'core/theme/app_appearance.dart';
+import 'core/theme/chinese_font.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,6 +19,13 @@ void main() {
 }
 
 Future<Widget> _loadApp() async {
+  final font = loadChineseFont();
+  final app = await _openApp();
+  if (!kIsWeb) await font;
+  return app;
+}
+
+Future<Widget> _openApp() async {
   const mode = String.fromEnvironment('APP_MODE', defaultValue: 'local');
   if (mode == 'online') {
     final configuration = OnlineConfiguration.fromEnvironment();

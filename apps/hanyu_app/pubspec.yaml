@@ -91,6 +91,8 @@ flutter:
     - assets/dev_exam_audio/
     - assets/dev_guided_audio/
     - assets/fonts/Inter-OFL.txt
+    # Loaded by lib/core/theme/chinese_font.dart, not listed under fonts.
+    - assets/fonts/NotoSansSC.ttf
     - assets/fonts/NotoSansSC-OFL.txt
   fonts:
     - family: Inter
@@ -105,6 +107,3 @@ flutter:
           weight: 700
         - asset: assets/fonts/Inter-800.ttf
           weight: 800
-    - family: Noto Sans SC
-      fonts:
-        - asset: assets/fonts/NotoSansSC.ttf

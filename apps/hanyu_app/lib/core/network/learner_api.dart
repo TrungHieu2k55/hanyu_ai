@@ -31,6 +31,24 @@ class LearnerApi {
   // reads (including retry), writes and credential changes always take priority.
   final _tabReads = <String, ({String token, Json data, DateTime until})>{};
 
+  // Reads started before the screen that needs them; each is used once.
+  final _earlyReads = <(String, Uri), ({Future<Json> data, DateTime until})>{};
+
+  /// Starts reads for a screen that is about to open.
+  void prefetch(Iterable<String> paths) {
+    final token = accessToken();
+    if (token == null) return;
+    for (final path in paths) {
+      final data = get(path);
+      _earlyReads[(token, origin.replace(path: path))] = (
+        data: data,
+        until: DateTime.now().add(const Duration(seconds: 10)),
+      );
+      // The screen asks again if this fails, and reports that error itself.
+      data.ignore();
+    }
+  }
+
   Future<Json> get(
     String path, {
     Map<String, String>? query,
@@ -50,6 +68,13 @@ class LearnerApi {
       return _request(() => http.Request('GET', uri));
     }
     final key = (token, uri);
+    final early = _earlyReads.remove(key);
+    if (early != null && DateTime.now().isBefore(early.until)) {
+      return early.data.then(
+        _copy,
+        onError: (_) => get(path, query: query, reuseTab: reuseTab),
+      );
+    }
     final existing = _inflightReads[key];
     if (existing != null) return existing.then(_copy);
     final tab =
@@ -111,6 +136,7 @@ class LearnerApi {
   void _invalidateReads() {
     _inflightReads.clear();
     _tabReads.clear();
+    _earlyReads.clear();
   }
 
   Future<Json> _mutate(

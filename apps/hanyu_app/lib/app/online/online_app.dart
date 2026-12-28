@@ -193,7 +193,10 @@ class _OnlineAccountState extends State<OnlineAccount> {
 
   Future<Json> _profile() async {
     try {
-      final data = await widget.api.get('/v1/me');
+      final me = widget.api.get('/v1/me');
+      // Home needs these next. Ask now instead of after the profile arrives.
+      if (!_adminPage) widget.api.prefetch(onlineHomeReads);
+      final data = await me;
       if ((widget.userId, data['sound_enabled']) case (
         final String owner,
         final bool enabled,
@@ -209,6 +212,8 @@ class _OnlineAccountState extends State<OnlineAccount> {
     }
   }
 
+  bool get _adminPage => kIsWeb && Uri.base.queryParameters['view'] == 'admin';
+
   void _reloadProfile() => setState(() {
     profile = _profile();
   });
@@ -222,7 +227,7 @@ class _OnlineAccountState extends State<OnlineAccount> {
           data != null &&
           data['needs_bootstrap'] != true &&
           data['terms_required'] != true) {
-        if (kIsWeb && Uri.base.queryParameters['view'] == 'admin') {
+        if (_adminPage) {
           if (data['role'] == 'admin') {
             return AdminEntry(api: widget.api, signOut: widget.signOut);
           }
@@ -503,9 +508,7 @@ class _WorkspaceState extends State<_Workspace> {
               title: const Text('Quản trị học liệu'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => AdminEntry(api: widget.api),
-                ),
+                MaterialPageRoute(builder: (_) => AdminEntry(api: widget.api)),
               ),
             ),
           const SizedBox(height: 16),

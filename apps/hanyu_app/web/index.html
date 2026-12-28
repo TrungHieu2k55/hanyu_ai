@@ -31,6 +31,16 @@
 
   <title>Hanyu AI</title>
   <link rel="manifest" href="manifest.json">
+
+  <!-- Flutter needs all of these before its first frame. Asking for them here
+       lets them download together instead of one group after another. -->
+  <link rel="preload" href="main.dart.js" as="script">
+  <link rel="preload" href="assets/FontManifest.json" as="fetch" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/Inter-400.ttf" as="fetch" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/Inter-500.ttf" as="fetch" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/Inter-600.ttf" as="fetch" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/Inter-700.ttf" as="fetch" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/Inter-800.ttf" as="fetch" crossorigin>
   <style>
     /* Shown until Flutter draws its first frame. */
     body { margin: 0; background: #f8fafc; color: #0f766e; }

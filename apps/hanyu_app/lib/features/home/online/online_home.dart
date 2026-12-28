@@ -14,6 +14,15 @@ import '../../vocabulary_path/presentation/study_level_button.dart';
 import '../presentation/today_checklist.dart';
 import 'today_card.dart';
 
+/// What the first page reads, so the app can ask before the page is built.
+const onlineHomeReads = [
+  '/v1/reviews/queue',
+  '/v1/study/vocabulary-plan',
+  '/v1/study/today',
+  '/v1/dashboard',
+  '/v1/study/vocabulary-path',
+];
+
 /// The learner's first page: what to do today, then today's lesson.
 class OnlineHome extends StatefulWidget {
   const OnlineHome({
