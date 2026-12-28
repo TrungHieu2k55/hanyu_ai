@@ -146,7 +146,7 @@ class Tts:
                   ELSE coalesce(exercise->>'audio_text',exercise->>'reference_text') END AS text
                 FROM app.study_lessons WHERE id=%s AND revision=%s AND published
                   AND CASE WHEN kind='pinyin' THEN (exercise->'tone_audio') ? (%s::text)
-                    ELSE kind IN ('dictation','pronunciation') AND %s::text IS NULL END""",
+                    ELSE kind IN ('dictation','pronunciation','listening') AND %s::text IS NULL END""",
                 (
                     body["option_id"],
                     body["lesson_id"],

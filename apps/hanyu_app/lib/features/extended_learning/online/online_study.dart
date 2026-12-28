@@ -19,17 +19,9 @@ import '../../practice/presentation/recording_controls.dart';
 import '../../vocabulary/online/online_saved_words.dart';
 import '../../vocabulary_path/presentation/lesson_mistake_book.dart';
 
+import '../domain/lesson_types.dart';
 import 'online_decks.dart';
 import 'online_reminder.dart';
-
-const _lessonTypes = {
-  'pinyin': 'Pinyin và thanh điệu',
-  'radical': 'Bộ thủ',
-  'grammar': 'Ngữ pháp',
-  'sentence_order': 'Ghép câu',
-  'pronunciation': 'Luyện nói',
-  'dictation': 'Chính tả',
-};
 
 ToneIcon _lessonIcon(Object? kind) => switch (kind) {
   'pinyin' => const ToneIcon(Icons.graphic_eq_rounded, tone: HanyuTone.rose),
@@ -40,6 +32,11 @@ ToneIcon _lessonIcon(Object? kind) => switch (kind) {
   ),
   'pronunciation' => const ToneIcon(Icons.mic_rounded, tone: HanyuTone.rose),
   'dictation' => const ToneIcon(Icons.hearing_rounded, tone: HanyuTone.indigo),
+  'reading' => const ToneIcon(Icons.article_rounded, tone: HanyuTone.green),
+  'listening' => const ToneIcon(
+    Icons.headphones_rounded,
+    tone: HanyuTone.indigo,
+  ),
   _ => const ToneIcon(Icons.menu_book_rounded),
 };
 
@@ -420,7 +417,7 @@ class _LessonCatalogState extends State<OnlineLessonCatalog> {
                 decoration: const InputDecoration(labelText: 'Cấp HSK'),
                 items: [
                   const DropdownMenuItem(value: 0, child: Text('Tất cả cấp')),
-                  for (final level in [1, 2, 3])
+                  for (final level in [1, 2, 3, 4, 5, 6])
                     DropdownMenuItem(value: level, child: Text('HSK $level')),
                 ],
                 onChanged: (value) => setState(() => level = value!),
@@ -436,7 +433,7 @@ class _LessonCatalogState extends State<OnlineLessonCatalog> {
                     value: '',
                     child: Text('Tất cả dạng bài'),
                   ),
-                  for (final entry in _lessonTypes.entries)
+                  for (final entry in studyLessonTypes.entries)
                     DropdownMenuItem(
                       value: entry.key,
                       child: Text(entry.value),
@@ -458,7 +455,7 @@ class _LessonCatalogState extends State<OnlineLessonCatalog> {
           ),
           (data, _) {
             final lessons = jsonRows(data).where((lesson) {
-              final type = _lessonTypes[lesson['kind']] ?? '';
+              final type = studyLessonTypes[lesson['kind']] ?? '';
               return normalizeSearch('${lesson['title']} $type')
                   .contains(queryText);
             }).toList();
@@ -488,7 +485,7 @@ class _LessonCatalogState extends State<OnlineLessonCatalog> {
                       leading: _lessonIcon(lesson['kind']),
                       title: lesson['title'] as String,
                       subtitle:
-                          "HSK ${lesson['hsk_level']} · ${_lessonTypes[lesson['kind']] ?? lesson['kind']}",
+                          "HSK ${lesson['hsk_level']} · ${studyLessonTypes[lesson['kind']] ?? lesson['kind']}",
                       onTap: () => openOnlineLesson(
                         context,
                         api: widget.api,
@@ -579,6 +576,16 @@ class _LessonState extends State<_Lesson> {
         ),
         Text(data['explanation'] as String),
         const SizedBox(height: 12),
+        if (exercise['passage'] case final String passage) ...[
+          LearnerSurface(
+            child: SelectableText(
+              passage,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w400, height: 1.7),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         Text(
           exercise['prompt'] as String,
           style: Theme.of(context).textTheme.titleLarge,
@@ -586,7 +593,13 @@ class _LessonState extends State<_Lesson> {
         if (exercise['reference_text'] case final String reference)
           Text(reference),
         if (exercise['reference_pinyin'] case final String pinyin) Text(pinyin),
-        if (['pinyin', 'pronunciation', 'dictation'].contains(kind))
+        const SizedBox(height: 12),
+        if ([
+          'pinyin',
+          'pronunciation',
+          'dictation',
+          'listening',
+        ].contains(kind))
           if (widget.enqueue == null && (kind != 'pinyin' || options.isEmpty))
             OnlineAudio(
               label: 'Nghe bài học',
@@ -817,7 +830,7 @@ class _OnlineOfflineState extends State<OnlineOffline> {
   String? syncNotice;
   Future<Json> read() async => {
     'levels': [
-      for (final level in [1, 2, 3])
+      for (final level in [1, 2, 3, 4, 5, 6])
         if (await storage.getString(packKey(level)) != null) level,
     ],
     'pending': (await pendingAttempts.pending()).length,
@@ -896,7 +909,7 @@ class _OnlineOfflineState extends State<OnlineOffline> {
               ),
             ),
         ],
-        for (final level in [1, 2, 3]) ...[
+        for (final level in [1, 2, 3, 4, 5, 6]) ...[
           OnlineAction(
             label: (data['levels'] as List).contains(level)
                 ? 'Cập nhật gói HSK $level'

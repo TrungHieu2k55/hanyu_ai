@@ -1,10 +1,8 @@
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
-import '../../../core/files/local_file_handoff.dart';
-import '../../../core/files/local_file_transfer_platform.dart' show handoffFile;
 import '../../../core/network/learner_api.dart';
 import 'admin_sheet.dart';
+import 'admin_sheet_file.dart';
 import 'exam_sheet.dart';
 
 typedef ExamSheetReady = void Function(List<Json> questions, String title);
@@ -32,17 +30,11 @@ class _ExamSheetPanelState extends State<ExamSheetPanel> {
   bool busy = false;
 
   Future<void> _template() async {
-    FileHandoff? saved;
-    try {
-      saved = await handoffFile(
-        buildExamTemplate(),
-        'hanyu-mau-de-thi.xlsx',
-        adminSheetMime,
-      );
-    } catch (_) {
-      saved = FileHandoff.unavailable;
-    }
-    if (mounted && saved == FileHandoff.unavailable) {
+    final saved = await saveAdminTemplate(
+      buildExamTemplate(),
+      'hanyu-mau-de-thi.xlsx',
+    );
+    if (mounted && !saved) {
       setState(() => problem = 'Chưa tải được file mẫu. Thử lại.');
     }
   }
@@ -50,24 +42,14 @@ class _ExamSheetPanelState extends State<ExamSheetPanel> {
   Future<void> _pick() async {
     setState(() => busy = true);
     try {
-      final file = await openFile(
-        acceptedTypeGroups: const [
-          XTypeGroup(
-            label: 'Excel / CSV',
-            extensions: ['xlsx', 'csv'],
-            mimeTypes: [adminSheetMime, 'text/csv'],
-          ),
-        ],
-      );
+      final file = await pickAdminSheet();
       if (file == null) return;
-      if (await file.length() > adminSheetMaxBytes) {
-        throw const AdminSheetException('Tệp lớn hơn 5 MB.');
-      }
-      final parsed = parseExamSheet(await file.readAsBytes(), file.name);
+      final (bytes, name) = file;
+      final parsed = parseExamSheet(bytes, name);
       if (!mounted) return;
       setState(() {
         result = parsed;
-        filename = file.name;
+        filename = name;
         problem = null;
       });
     } catch (error) {

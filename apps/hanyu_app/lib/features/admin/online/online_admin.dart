@@ -25,6 +25,7 @@ import 'learning_report.dart';
 import 'online_admin_content_fields.dart';
 import 'online_admin_exam_fields.dart';
 import 'online_admin_path_lessons.dart';
+import 'online_admin_study_lessons.dart';
 import 'pinyin_key.dart';
 import 'word_sheet.dart';
 import '../../../core/files/local_file_transfer_platform.dart' show handoffFile;
@@ -204,6 +205,15 @@ class _OnlineAdminState extends State<OnlineAdmin> {
         'Chọn từ đã công bố, sắp xếp bài học và quản lý phiên bản.',
         Icons.menu_book_outlined,
         OnlineAdminPathLessons(api: api),
+      ),
+      _AdminSection(
+        'study-lessons',
+        'Biên tập',
+        'Ngữ pháp, nghe, đọc',
+        'Thêm bài luyện theo kỹ năng: ngữ pháp, đọc hiểu, nghe hiểu, '
+            'chính tả, luyện nói và ghép câu.',
+        Icons.school_outlined,
+        OnlineAdminStudyLessons(api: api),
       ),
       catalog(
         'vocabulary',

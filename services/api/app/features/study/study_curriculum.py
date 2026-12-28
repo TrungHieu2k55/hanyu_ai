@@ -72,7 +72,7 @@ class StudyCurriculum:
                 tx,
                 f"""SELECT {LESSON_FIELDS} FROM app.study_lessons WHERE published
                 AND (%s::smallint IS NULL OR hsk_level=%s)
-                AND (%s::text IS NULL OR kind=%s) ORDER BY hsk_level,id LIMIT 100""",
+                AND (%s::text IS NULL OR kind=%s) ORDER BY hsk_level,title,id LIMIT 600""",
                 (level, level, kind, kind),
             )
         return Result(200, {"items": [public_lesson(row) for row in rows]})

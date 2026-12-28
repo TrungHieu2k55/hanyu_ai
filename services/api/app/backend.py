@@ -9,6 +9,7 @@ from app.features.accounts.feedback import Feedback
 from app.features.admin.admin_content import AdminContent
 from app.features.admin.admin_import import AdminImport
 from app.features.admin.admin_path_lessons import AdminPathLessons
+from app.features.admin.admin_study_lessons import AdminStudyLessons
 from app.features.admin.admin_packages import AdminPackages
 from app.features.exams.exams import Exams
 from app.features.jobs.service import JobService
@@ -73,6 +74,7 @@ class PostgresBackend(UnconfiguredBackend):
         self.illustrations = LearningImages(db, self.accounts, illustration_storage)
         self.admin_import = AdminImport(db, self.accounts, learning_storage)
         self.admin_path_lessons = AdminPathLessons(db, self.accounts)
+        self.admin_study_lessons = AdminStudyLessons(db, self.accounts)
         self.admin_packages = AdminPackages(db,self.accounts)
         self.cnn = HandwritingCnn(db, self.accounts, cnn_model)
         self.writing = Writing(db, self.accounts, learning_storage, self.cnn)
@@ -201,6 +203,11 @@ class PostgresBackend(UnconfiguredBackend):
             "uploadLearningMedia": self.admin_import.upload,
             "startImport": self.admin_import.start,
             "adminListPathLessons": self.admin_path_lessons.list,
+            "adminListStudyLessons": self.admin_study_lessons.list,
+            "adminCreateStudyLessons": self.admin_study_lessons.create_many,
+            "adminGetStudyLesson": self.admin_study_lessons.get,
+            "adminSaveStudyLesson": self.admin_study_lessons.save,
+            "adminTransitionStudyLesson": self.admin_study_lessons.transition,
             "adminListContentPackages": self.admin_packages.list,
             "adminGetContentPackage": self.admin_packages.get,
             "adminSearchPathWords": self.admin_path_lessons.search_words,
