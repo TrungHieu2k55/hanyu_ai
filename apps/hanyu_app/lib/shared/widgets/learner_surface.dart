@@ -29,6 +29,48 @@ class LearnerSurface extends StatelessWidget {
   );
 }
 
+/// A titled card holding related rows, with a thin line between them.
+class LearnerGroup extends StatelessWidget {
+  const LearnerGroup({required this.title, required this.children, super.key});
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            color: context.hanyu.interactive,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      LearnerSurface(
+        padding: EdgeInsets.zero,
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, child) in children.indexed) ...[
+                if (index > 0) Divider(height: 1, color: context.hanyu.border),
+                child,
+              ],
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
 class LearnerSplit extends StatelessWidget {
   const LearnerSplit({
     required this.main,

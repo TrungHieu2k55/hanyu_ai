@@ -13,6 +13,7 @@ import '../../../shared/widgets/learner_surface.dart';
 import '../../practice/domain/local_practice.dart';
 import '../../settings/presentation/appearance_settings.dart';
 import '../../vocabulary_path/presentation/learning_plan_screen.dart';
+import 'online_privacy.dart';
 
 class OnlineProfile extends StatelessWidget {
   const OnlineProfile({
@@ -140,7 +141,7 @@ class OnlineProfile extends StatelessWidget {
                 Icons.shield_outlined,
                 'Quyền riêng tư',
                 'Quản lý dữ liệu trên tài khoản',
-                _Privacy(api: api),
+                OnlinePrivacy(api: api),
               ),
               (
                 Icons.help_outline,
@@ -396,44 +397,20 @@ class _ProfileGroup extends StatelessWidget {
   final List<(IconData, String, String, Widget)> entries;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => LearnerGroup(
+    title: title,
     children: [
-      Semantics(
-        header: true,
-        child: Text(
-          title,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            color: context.hanyu.interactive,
-            fontWeight: FontWeight.w700,
+      for (final (icon, label, summary, screen) in entries)
+        ListTile(
+          leading: Icon(icon, color: context.hanyu.interactive),
+          title: Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
+          subtitle: Text(summary),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => openOnlinePage(context, label, screen),
         ),
-      ),
-      const SizedBox(height: 8),
-      LearnerSurface(
-        padding: EdgeInsets.zero,
-        child: Material(
-          type: MaterialType.transparency,
-          child: Column(
-            children: [
-              for (final (index, (icon, label, summary, screen))
-                  in entries.indexed) ...[
-                if (index > 0) Divider(height: 1, color: context.hanyu.border),
-                ListTile(
-                  leading: Icon(icon, color: context.hanyu.interactive),
-                  title: Text(
-                    label,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(summary),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => openOnlinePage(context, label, screen),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
     ],
   );
 }
@@ -547,173 +524,6 @@ class _ProfileFieldsState extends State<_ProfileFields> {
       ],
     );
   }
-}
-
-class _Privacy extends StatelessWidget {
-  const _Privacy({required this.api});
-  final LearnerApi api;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      OnlineResource(
-        () => api.get('/v1/policies/current'),
-        (data, _) => Column(
-          children: [
-            for (final (title, key) in [
-              ('Điều khoản', 'terms_markdown'),
-              ('Quyền riêng tư', 'privacy_markdown'),
-              ('Góp mẫu luyện viết', 'training_markdown'),
-            ])
-              ExpansionTile(
-                title: Text(title),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: SelectableText(data[key] as String),
-                  ),
-                ],
-              ),
-            OnlineResource(() => api.get('/v1/me/consents'), (
-              consents,
-              reload,
-            ) {
-              final row = jsonRows(consents)
-                  .where((value) => value['purpose'] == 'training_handwriting')
-                  .firstOrNull;
-              final granted =
-                  row?['granted'] == true &&
-                  row?['policy_version'] == data['training_policy_version'];
-              return OnlineAction(
-                label: granted
-                    ? 'Ngừng góp mẫu luyện viết'
-                    : 'Đồng ý góp mẫu luyện viết',
-                intent: 'training:${data['training_policy_version']}:$granted',
-                submit: (key) async {
-                  await api.write('/v1/me/consents', key, {
-                    'purpose': 'training_handwriting',
-                    'policy_version': data['training_policy_version'],
-                    'granted': !granted,
-                  });
-                  reload();
-                },
-              );
-            }),
-          ],
-        ),
-      ),
-      OnlineLink('Yêu cầu xóa tài khoản', _Deletion(api: api)),
-      OnlineLink('Tra cứu biên nhận xóa', OnlineDeletionLookup(api: api)),
-    ],
-  );
-}
-
-class _Deletion extends StatefulWidget {
-  const _Deletion({required this.api});
-  final LearnerApi api;
-  @override
-  State<_Deletion> createState() => _DeletionState();
-}
-
-class _DeletionState extends State<_Deletion> {
-  bool confirmed = false;
-  Json? receipt;
-  @override
-  Widget build(BuildContext context) {
-    if (receipt case final Json result) {
-      final token = result['receipt_token'] as String;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Đã tiếp nhận yêu cầu. Lưu biên nhận để tra cứu sau khi đăng xuất.',
-          ),
-          Text('Hết hạn: ${result['receipt_expires_at']}'),
-          SelectableText(token),
-          TextButton(
-            onPressed: () => Clipboard.setData(ClipboardData(text: token)),
-            child: const Text('Sao chép biên nhận'),
-          ),
-          OnlineDeletionLookup(api: widget.api, initial: token),
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Yêu cầu xóa áp dụng cho tài khoản và dữ liệu học cá nhân. Cần vừa xác thực bằng email hoặc Google.',
-        ),
-        CheckboxListTile(
-          value: confirmed,
-          title: const Text('Tôi xác nhận yêu cầu xóa tài khoản'),
-          onChanged: (value) => setState(() => confirmed = value ?? false),
-        ),
-        OnlineAction(
-          label: 'Gửi yêu cầu xóa',
-          intent: 'delete-account',
-          enabled: confirmed,
-          submit: (key) async {
-            final value = await widget.api.write('/v1/account-deletions', key, {
-              'confirm': true,
-            });
-            if (mounted) setState(() => receipt = value);
-          },
-        ),
-      ],
-    );
-  }
-}
-
-class OnlineDeletionLookup extends StatefulWidget {
-  const OnlineDeletionLookup({super.key, required this.api, this.initial});
-  final LearnerApi api;
-  final String? initial;
-  @override
-  State<OnlineDeletionLookup> createState() => _OnlineDeletionLookupState();
-}
-
-class _OnlineDeletionLookupState extends State<OnlineDeletionLookup> {
-  late final input = TextEditingController(text: widget.initial);
-  Future<Json>? status;
-  @override
-  void dispose() {
-    input.dispose();
-    super.dispose();
-  }
-
-  void read() => setState(() {
-    status = widget.api.deletionStatus(input.text.trim());
-  });
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      TextField(
-        controller: input,
-        obscureText: true,
-        decoration: const InputDecoration(labelText: 'Biên nhận xóa'),
-        onChanged: (_) => setState(() => status = null),
-      ),
-      TextButton(
-        onPressed: input.text.trim().isEmpty ? null : read,
-        child: const Text('Xem trạng thái'),
-      ),
-      if (status case final Future<Json> request)
-        OnlineData(
-          future: request,
-          retry: read,
-          content: (data) => Text(switch (data['status']) {
-            'completed' => 'Đã hoàn tất xóa tài khoản.',
-            'processing' => 'Đang xử lý.',
-            'failed' => 'Chưa hoàn tất. Dùng biên nhận để hỏi bộ phận hỗ trợ.',
-            _ => 'Đã tiếp nhận yêu cầu.',
-          }),
-        ),
-    ],
-  );
 }
 
 class OnlineFeedback extends StatefulWidget {
