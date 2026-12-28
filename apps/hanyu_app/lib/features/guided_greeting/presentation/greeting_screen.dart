@@ -7,7 +7,7 @@ import '../../../shared/widgets/learner_surface.dart';
 import '../../../shared/widgets/pronunciation_button.dart';
 import '../../home/presentation/today_lesson_card.dart';
 import '../../practice/domain/local_practice.dart';
-import '../../practice/presentation/practice_widgets.dart';
+import '../../practice/presentation/local_audio_player.dart';
 import '../../practice/presentation/recording_controls.dart';
 import '../../vocabulary_path/presentation/lesson_word_practice.dart';
 import '../../vocabulary_path/presentation/lesson_word_preview.dart';

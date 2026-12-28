@@ -5,7 +5,7 @@ import '../../../shared/ui_tokens.dart';
 import '../../../shared/widgets/learner_surface.dart';
 import '../../../shared/widgets/pronunciation_button.dart';
 import '../../practice/domain/local_practice.dart';
-import '../../practice/presentation/practice_widgets.dart';
+import '../../practice/presentation/local_audio_player.dart';
 import '../../practice/presentation/recording_controls.dart';
 import '../data/sample_scenarios.dart';
 import '../domain/scenario.dart';

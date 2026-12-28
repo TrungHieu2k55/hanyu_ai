@@ -152,7 +152,13 @@ class _LocalConversationEditorState
                       Text('Lượt ${i + 1} · bạn tự nhập'),
                       Text((turns[i] as Map)['text'] as String),
                       if ((turns[i] as Map)['audioId'] case final String audio)
-                        LocalAudioPlayer(mediaId: audio, key: ValueKey(audio)),
+                        LocalAudioPlayer(
+                          mediaId: audio,
+                          readSaved: ref
+                              .read(localRepositoryProvider)
+                              .readMedia,
+                          key: ValueKey(audio),
+                        ),
                     ],
                   ),
                 ),
@@ -180,6 +186,9 @@ class _LocalConversationEditorState
                       if (audioId != null) ...[
                         LocalAudioPlayer(
                           mediaId: input == null ? audioId : null,
+                          readSaved: ref
+                              .read(localRepositoryProvider)
+                              .readMedia,
                           input: input,
                           key: ValueKey(audioId),
                         ),
@@ -281,6 +290,7 @@ class _LocalConversationEditorState
                 if (source['draftAudioId'] case final String audio)
                   LocalAudioPlayer(
                     mediaId: audio,
+                    readSaved: ref.read(localRepositoryProvider).readMedia,
                     key: ValueKey('draft:$audio'),
                   ),
               ],
