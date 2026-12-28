@@ -226,6 +226,20 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('null'), findsNothing);
+
+    // Sample figures are labelled, need no request and lead nowhere.
+    final asked = requests.length;
+    await press(tester, 'Xem với số liệu mẫu');
+    final label = find.textContaining('SỐ LIỆU MẪU');
+    expect(label, findsOneWidget);
+    expect(find.text('+14,5'), findsOneWidget);
+    await press(tester, '90 ngày');
+    expect(label, findsOneWidget);
+    await press(tester, '影响  yǐngxiǎng');
+    expect(requests, hasLength(asked));
+    await press(tester, 'Về số liệu thật');
+    expect(label, findsNothing);
+    expect(requests.last.queryParameters, {'days': '90'});
   });
 
   testWidgets('says which file to run when the server is not ready', (
@@ -268,6 +282,10 @@ void main() {
       ('desktop', const Size(1366, 1500), false, 1.0, true, 30),
       ('desktop-dark', const Size(1366, 1500), true, 1.0, true, 90),
       ('desktop-few', const Size(1366, 1300), false, 1.0, false, 30),
+      ('wide-dark', const Size(1920, 1100), true, 1.0, true, 30),
+      ('wide-few', const Size(1920, 1000), true, 1.0, false, 7),
+      ('tablet', const Size(820, 1900), true, 1.0, true, 30),
+      ('phone-few', const Size(320, 1900), true, 1.0, false, 7),
       ('phone', const Size(390, 2500), false, 1.0, true, 90),
       ('phone-large-text', const Size(360, 3300), true, 1.5, true, 7),
     ]) {

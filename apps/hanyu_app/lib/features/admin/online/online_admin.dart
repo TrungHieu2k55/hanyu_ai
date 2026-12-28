@@ -424,7 +424,11 @@ class _OnlineAdminState extends State<OnlineAdmin> {
                   child: Align(
                     alignment: AlignmentDirectional.topStart,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1360),
+                      constraints: BoxConstraints(
+                        // Figures and charts can use a wide monitor. Forms
+                        // and lists are easier to read when narrower.
+                        maxWidth: current.id == 'learning-report' ? 1800 : 1360,
+                      ),
                       child: workArea,
                     ),
                   ),

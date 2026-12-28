@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_navigation.dart';
 import 'admin_list.dart';
+import 'learning_report_sample.dart';
 
 /// Whether learners come back, remember words and score better. The server
 /// sends totals only, and no percentage for groups that are too small.
@@ -26,6 +27,7 @@ class AdminLearningReport extends StatefulWidget {
 
 class _AdminLearningReportState extends State<AdminLearningReport> {
   int days = 30;
+  bool sample = false;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -44,19 +46,37 @@ class _AdminLearningReportState extends State<AdminLearningReport> {
         ),
       ),
       const SizedBox(height: 16),
-      OnlineResource(
-        key: ValueKey(days),
-        () => widget.api.get(
-          '/v1/admin/learning-report',
-          query: {'days': '$days'},
+      if (sample) ...[
+        _SampleBanner(onClose: () => setState(() => sample = false)),
+        const SizedBox(height: 16),
+        _report(sampleLearningReport(days, DateTime.now())),
+      ] else
+        OnlineResource(
+          key: ValueKey(days),
+          () => widget.api.get(
+            '/v1/admin/learning-report',
+            query: {'days': '$days'},
+          ),
+          (data, _) => switch (data['report']) {
+            final Json report => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_sparse(report)) ...[
+                  _FewLearners(onSample: () => setState(() => sample = true)),
+                  const SizedBox(height: 16),
+                ],
+                _report(report),
+              ],
+            ),
+            _ => const _NotReady(),
+          },
         ),
-        (data, _) => switch (data['report']) {
-          final Json report => _report(report),
-          _ => const _NotReady(),
-        },
-      ),
     ],
   );
+
+  static bool _sparse(Json data) =>
+      (data['recall'] as Json)['percent'] == null &&
+      (data['exams'] as Json)['first_average'] == null;
 
   Widget _report(Json data) {
     final learners = data['learners'] as Json;
@@ -136,23 +156,28 @@ class _AdminLearningReportState extends State<AdminLearningReport> {
       note:
           'Tỷ lệ lượt ôn mà người học tự chấm là còn nhớ. App ôn tốt thì tỷ '
           'lệ này tăng dần.',
-      child: _Bars(
-        rows: [
-          for (final step in steps)
-            (
-              label: switch (step['label']) {
-                '4-5' => 'Lần ôn 4–5',
-                '6+' => 'Lần ôn 6 trở đi',
-                final label => 'Lần ôn $label',
-              },
-              percent: (step['percent'] as int?)?.toDouble(),
-              value: '${step['percent']}%',
-              note: step['percent'] == null
-                  ? 'Chưa đủ dữ liệu (${step['reviews']} lượt)'
-                  : '${step['reviews']} lượt',
+      child: steps.every((step) => step['percent'] == null)
+          ? _Empty(
+              'Chưa đủ dữ liệu: cần 20 lượt ôn của ít nhất 3 người, hiện có '
+              '${recall['reviews']} lượt.',
+            )
+          : _Bars(
+              rows: [
+                for (final step in steps)
+                  (
+                    label: switch (step['label']) {
+                      '4-5' => 'Lần ôn 4–5',
+                      '6+' => 'Lần ôn 6 trở đi',
+                      final label => 'Lần ôn $label',
+                    },
+                    percent: (step['percent'] as int?)?.toDouble(),
+                    value: '${step['percent']}%',
+                    note: step['percent'] == null
+                        ? 'Chưa đủ dữ liệu (${step['reviews']} lượt)'
+                        : '${step['reviews']} lượt',
+                  ),
+              ],
             ),
-        ],
-      ),
     );
 
     final scores = _Section(
@@ -196,10 +221,12 @@ class _AdminLearningReportState extends State<AdminLearningReport> {
                 '${row['vietnamese']} · quên ${row['wrong']}/${row['total']} '
                 'lượt',
             percent: row['percent'] as int,
-            onTap: () => widget.openWord(
-              row['entry_id'] as String,
-              row['hanzi'] as String,
-            ),
+            onTap: sample
+                ? null
+                : () => widget.openWord(
+                    row['entry_id'] as String,
+                    row['hanzi'] as String,
+                  ),
           ),
       ],
     );
@@ -214,17 +241,22 @@ class _AdminLearningReportState extends State<AdminLearningReport> {
                 '${row['test_title']} · Câu ${row['position']} · sai '
                 '${row['wrong']}/${row['total']} lượt',
             percent: row['percent'] as int,
-            onTap: () => widget.openQuestion(
-              row['question_id'] as String,
-              '${row['position']}. ${row['prompt']}',
-            ),
+            onTap: sample
+                ? null
+                : () => widget.openQuestion(
+                    row['question_id'] as String,
+                    '${row['position']}. ${row['prompt']}',
+                  ),
           ),
       ],
     );
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 760;
+        // Larger text needs more room, so it moves to fewer columns sooner.
+        final room =
+            constraints.maxWidth / MediaQuery.textScalerOf(context).scale(1);
+        final wide = room >= 760;
         Widget pair(Widget left, Widget right) => wide
             ? Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -238,7 +270,11 @@ class _AdminLearningReportState extends State<AdminLearningReport> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [left, const SizedBox(height: 28), right],
               );
-        final columns = constraints.maxWidth >= 900 ? 4 : 2;
+        final columns = room >= 800
+            ? 4
+            : room >= 260
+            ? 2
+            : 1;
         const gap = 12.0;
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
         return Column(
@@ -276,13 +312,25 @@ class _AdminLearningReportState extends State<AdminLearningReport> {
               ),
             ),
             const SizedBox(height: 28),
-            pair(
-              memory,
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [back, const SizedBox(height: 28), scores],
+            if (room >= 1200)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: memory),
+                  const SizedBox(width: 24),
+                  Expanded(child: back),
+                  const SizedBox(width: 24),
+                  Expanded(child: scores),
+                ],
+              )
+            else
+              pair(
+                memory,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [back, const SizedBox(height: 28), scores],
+                ),
               ),
-            ),
             const SizedBox(height: 28),
             pair(words, questions),
           ],
@@ -299,6 +347,69 @@ String _score(double value) {
 }
 
 String _day(DateTime day) => '${day.day}/${day.month}';
+
+class _FewLearners extends StatelessWidget {
+  const _FewLearners({required this.onSample});
+  final VoidCallback onSample;
+
+  @override
+  Widget build(BuildContext context) => AdminSurface(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    child: Wrap(
+      spacing: 16,
+      runSpacing: 8,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        const Text('Chưa đủ người học để tính các tỷ lệ bên dưới.'),
+        OutlinedButton.icon(
+          onPressed: onSample,
+          icon: const Icon(Icons.visibility_outlined, size: 18),
+          label: const Text('Xem với số liệu mẫu'),
+        ),
+      ],
+    ),
+  );
+}
+
+class _SampleBanner extends StatelessWidget {
+  const _SampleBanner({required this.onClose});
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.tertiaryContainer,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Wrap(
+          spacing: 16,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                'SỐ LIỆU MẪU, không phải của người học thật.',
+                style: TextStyle(
+                  color: colors.onTertiaryContainer,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            FilledButton(
+              onPressed: onClose,
+              child: const Text('Về số liệu thật'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _NotReady extends StatelessWidget {
   const _NotReady();
@@ -492,7 +603,7 @@ typedef _HardRow = ({
   String title,
   String subtitle,
   int percent,
-  VoidCallback onTap,
+  VoidCallback? onTap,
 });
 
 class _HardList extends StatelessWidget {
@@ -556,12 +667,14 @@ class _HardList extends StatelessWidget {
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 20,
-                        color: colors.onSurfaceVariant,
-                      ),
+                      if (row.onTap != null) ...[
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ],
                     ],
                   ),
                   onTap: row.onTap,
