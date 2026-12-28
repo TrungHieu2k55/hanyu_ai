@@ -20,6 +20,12 @@ _OPEN = {"active", "paused"}
 _SNAPSHOT_FIELDS = ("hanzi", "pinyin", "vietnamese", "note")
 
 
+def card_example(example: dict | None) -> dict | None:
+    if not example or not (example.get("hanzi") and example.get("vietnamese")):
+        return None
+    return {"hanzi": example["hanzi"], "vietnamese": example["vietnamese"]}
+
+
 def card_dto(row: dict) -> dict:
     return {
         "session_item_id": str(row["id"]),
@@ -28,8 +34,12 @@ def card_dto(row: dict) -> dict:
         "state": row["state"],
         **{field: row["content_snapshot"][field] for field in _SNAPSHOT_FIELDS},
         "illustration": row["content_snapshot"].get("illustration") if row["revealed_at"] else None,
+        # Sessions started before examples were added have none in their snapshot.
+        "example": row["content_snapshot"].get("example") if row["revealed_at"] else None,
         "revealed_at": row["revealed_at"].isoformat() if row["revealed_at"] else None,
         "schedule_version": row["schedule_version"],
+        "quality": row.get("quality"),
+        "next_due_at": row.get("next_due_at"),
     }
 
 
@@ -70,9 +80,12 @@ class Reviews:
     async def _view(self, tx, owner, session):
         cards = await many(
             tx,
-            """SELECT c.*, s.version AS session_version, s.status AS session_status
+            """SELECT c.*, s.version AS session_version, s.status AS session_status,
+                          e.quality, e.after_state->>'due_at' AS next_due_at
                    FROM app.review_sessions s JOIN app.review_session_items c
                      ON c.session_id = s.id AND c.owner_id = s.owner_id
+                   LEFT JOIN app.review_events e
+                     ON e.session_item_id = c.id AND e.owner_id = c.owner_id
                    WHERE s.owner_id = %s AND s.id = %s ORDER BY c.position""",
             (owner, session),
         )
@@ -135,6 +148,7 @@ class Reviews:
                     "item_id": str(item["id"]),
                     "position": position,
                     "content_snapshot": {k: item[k] for k in _SNAPSHOT_FIELDS}
+                    | {"example": card_example(item["example"])}
                     | ({"illustration": public_illustration(item["illustration"])} if item.get("illustration") else {}),
                     "schedule_version": item["schedule_version"],
                 }

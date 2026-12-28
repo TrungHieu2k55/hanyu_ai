@@ -41,7 +41,7 @@ _ITEMS = """
 SELECT i.id, i.entry_id, i.personal_entry_id, coalesce(v.hanzi, p.hanzi) AS hanzi,
        coalesce(r.pinyin_display, p.pinyin) AS pinyin,
        coalesce(r.vietnamese, p.vietnamese) AS vietnamese,
-       r.illustration, i.status, i.version, s.due_at, i.created_at, i.merged_into_id,
+       r.illustration, r.examples->0 AS example, i.status, i.version, s.due_at, i.created_at, i.merged_into_id,
        i.selected_note_id, p.version AS personal_version, s.ease_factor, s.last_quality,
        s.interval_days, s.repetitions, s.version AS schedule_version, s.algorithm_version, n.text AS note
 FROM app.learning_items i

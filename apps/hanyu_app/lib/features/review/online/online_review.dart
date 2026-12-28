@@ -6,14 +6,14 @@ import '../../../shared/online/learning_illustration.dart';
 import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_navigation.dart';
 import '../../../shared/online/online_widgets.dart';
-import '../../../shared/ui_tokens.dart';
-import '../../../shared/widgets/hanzi_focus.dart';
 import '../../../shared/widgets/learner_surface.dart';
 import '../../extended_learning/online/online_study.dart';
 import '../../vocabulary/online/online_saved_words.dart';
 import '../../vocabulary/online/online_vocabulary.dart';
 import '../presentation/next_review_notice.dart';
 import '../presentation/review_landing_layout.dart';
+import '../presentation/review_summary.dart';
+import '../presentation/word_practice.dart';
 
 class OnlineReview extends StatefulWidget {
   const OnlineReview({
@@ -38,6 +38,8 @@ class _OnlineReviewState extends State<OnlineReview> {
   Json? session;
   Json? revealedCard;
   int? quality;
+  bool practised = false;
+  bool outdated = false;
   ({String hanzi, DateTime dueAt})? lastRating;
 
   @override
@@ -50,6 +52,24 @@ class _OnlineReviewState extends State<OnlineReview> {
     session = data;
     revealedCard = null;
     quality = null;
+    outdated = false;
+  }
+
+  /// Offers a reload only when the server says this session has moved on.
+  Future<Json> _send(Future<Json> request) async {
+    try {
+      return await request;
+    } on LearnerApiError catch (error) {
+      if (mounted &&
+          const {
+            'STALE_REVIEW',
+            'STALE_VERSION',
+            'INVALID_STATE',
+          }.contains(error.code)) {
+        setState(() => outdated = true);
+      }
+      rethrow;
+    }
   }
 
   void _refreshQueue() => setState(() {
@@ -57,6 +77,8 @@ class _OnlineReviewState extends State<OnlineReview> {
     session = null;
     revealedCard = null;
     quality = null;
+    practised = false;
+    outdated = false;
     queue = widget.api.get('/v1/reviews/queue');
   });
 
@@ -73,7 +95,7 @@ class _OnlineReviewState extends State<OnlineReview> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (lastRating case final rating?) ...[
+        if (lastRating case final rating? when _pendingCard != null) ...[
           NextReviewNotice(hanzi: rating.hanzi, dueAt: rating.dueAt),
           const SizedBox(height: 12),
         ],
@@ -155,21 +177,54 @@ class _OnlineReviewState extends State<OnlineReview> {
     );
   }
 
+  Json? get _pendingCard => switch (session) {
+    final current? => jsonRows(
+      current,
+      'cards',
+    ).where((card) => card['state'] == 'pending').firstOrNull,
+    null => null,
+  };
+
+  Widget _finished(Json current) {
+    final forgotten = [
+      for (final card in jsonRows(current, 'cards'))
+        if (card['quality'] == 0) card,
+    ];
+    if (practised || forgotten.isEmpty) {
+      return ReviewSummary(session: current, onDone: _refreshQueue);
+    }
+    void finish() => setState(() => practised = true);
+    return LearnerSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionTitle('Luyện lại từ vừa quên'),
+          const SizedBox(height: 12),
+          WordPractice(
+            words: forgotten,
+            soundEnabled: widget.soundEnabled,
+            onFinished: finish,
+          ),
+          TextButton(onPressed: finish, child: const Text('Bỏ qua')),
+        ],
+      ),
+    );
+  }
+
   Widget _sessionContent(Json current) {
     final sessionId = current['id'] as String;
     final base = '/v1/reviews/sessions/$sessionId';
-    final pending = jsonRows(
-      current,
-      'cards',
-    ).where((card) => card['state'] == 'pending').firstOrNull;
+    final pending = _pendingCard;
     Widget changeStatus(String status, String label) => OnlineAction(
       label: label,
       intent: '$sessionId:$status:${current['version']}',
       submit: (key) async {
-        final updated = await widget.api.write(base, key, {
-          'expected_version': current['version'],
-          'status': status,
-        }, method: 'PATCH');
+        final updated = await _send(
+          widget.api.write(base, key, {
+            'expected_version': current['version'],
+            'status': status,
+          }, method: 'PATCH'),
+        );
         if (mounted) setState(() => _apply(updated));
       },
     );
@@ -178,19 +233,13 @@ class _OnlineReviewState extends State<OnlineReview> {
       return changeStatus('active', 'Tiếp tục phiên ôn');
     }
     if (pending == null || current['status'] != 'active') {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Đã ôn ${current['reviewed_count']}/${current['total']} thẻ'),
-          if (current['skipped_count'] != 0)
-            Text('${current['skipped_count']} thẻ đã bỏ qua'),
-          TextButton(onPressed: _refreshQueue, child: const Text('Về lịch ôn')),
-        ],
-      );
+      return _finished(current);
     }
     final card = revealedCard ?? pending;
     final cardId = card['session_item_id'] as String;
     final revealed = card['revealed_at'] != null;
+    final done =
+        (current['reviewed_count'] as int) + (current['skipped_count'] as int);
     final cardBase = '/v1/reviews/session-items/$cardId';
     return LearnerSurface(
       child: Column(
@@ -198,24 +247,13 @@ class _OnlineReviewState extends State<OnlineReview> {
         children: [
           Text('Thẻ ${card['position']}/${current['total']}'),
           const SizedBox(height: 8),
-          LinearProgressIndicator(
-            value: (card['position'] as int) / (current['total'] as int),
-          ),
+          LinearProgressIndicator(value: done / (current['total'] as int)),
           const SizedBox(height: 16),
-          LearnerSurface(
-            color: revealed ? context.hanyu.soft : context.hanyu.brandPanel,
-            child: Column(
-              children: [
-                Text(
-                  revealed ? 'Mặt đáp án' : 'Mặt trước',
-                  style: TextStyle(
-                    color: revealed ? context.hanyu.muted : onBrandMuted,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                HanziFocus(card['hanzi'] as String, dark: !revealed),
-              ],
-            ),
+          WordFlashCard(
+            key: ValueKey(cardId),
+            word: card,
+            revealed: revealed,
+            soundEnabled: widget.soundEnabled,
           ),
           const SizedBox(height: 12),
           if (!revealed)
@@ -224,22 +262,21 @@ class _OnlineReviewState extends State<OnlineReview> {
               intent: 'reveal:$cardId',
               submit: (key) async {
                 // The server refuses any body here, even an empty object.
-                final data = await widget.api.change(
-                  'POST',
-                  '$cardBase/reveal',
-                  key,
+                final data = await _send(
+                  widget.api.change('POST', '$cardBase/reveal', key),
                 );
                 if (mounted) setState(() => revealedCard = data);
               },
             )
           else ...[
-            Text('${card['pinyin']} · ${card['vietnamese']}'),
             if (card['illustration'] case final Json image) ...[
-              const SizedBox(height: 12),
               LearningIllustration(api: widget.api, image: image),
+              const SizedBox(height: 12),
             ],
-            if (card['note'] case final String note) Text(note),
-            const SizedBox(height: 12),
+            if (card['note'] case final String note) ...[
+              Text(note),
+              const SizedBox(height: 12),
+            ],
             Wrap(
               spacing: 8,
               children: [
@@ -262,10 +299,12 @@ class _OnlineReviewState extends State<OnlineReview> {
               intent: 'rate:$cardId:$quality:${card['schedule_version']}',
               enabled: quality != null,
               submit: (key) async {
-                final data = await widget.api.write('$cardBase/ratings', key, {
-                  'quality': quality,
-                  'expected_schedule_version': card['schedule_version'],
-                });
+                final data = await _send(
+                  widget.api.write('$cardBase/ratings', key, {
+                    'quality': quality,
+                    'expected_schedule_version': card['schedule_version'],
+                  }),
+                );
                 final schedule = data['schedule'];
                 final rawDate = schedule is Json ? schedule['due_at'] : null;
                 final date = rawDate is String
@@ -285,10 +324,11 @@ class _OnlineReviewState extends State<OnlineReview> {
           ],
           const SizedBox(height: 16),
           changeStatus('paused', 'Tạm dừng'),
-          TextButton(
-            onPressed: _refreshQueue,
-            child: const Text('Tải lại lịch ôn'),
-          ),
+          if (outdated)
+            TextButton(
+              onPressed: _refreshQueue,
+              child: const Text('Tải lại phiên'),
+            ),
         ],
       ),
     );

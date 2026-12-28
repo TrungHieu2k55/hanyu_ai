@@ -6,6 +6,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import psycopg
+from psycopg.types.json import Jsonb
 from fastapi.testclient import TestClient
 from test_accounts_postgres import POLICIES
 from test_ocr_postgres import DSN, TERMS, FixtureImages, TestTokens
@@ -156,6 +157,10 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(rated["session"]["status"], "completed")
         self.assertEqual(rated["session"]["reviewed_count"], 1)
         self.assertEqual(rated["schedule"]["version"], 2)
+        self.assertIsNone(card["quality"])
+        done = rated["session"]["cards"][0]
+        self.assertEqual(done["quality"], 4)
+        self.assertEqual(done["next_due_at"], rated["schedule"]["due_at"])
         replay = self.client.post(ratings, headers=headers, json=body)
         self.assertEqual(replay.headers["Idempotency-Replayed"], "true")
         self.assertEqual(replay.json(), rated)
@@ -181,6 +186,42 @@ class ReviewTests(unittest.TestCase):
         )
         queue = self.client.get("/v1/reviews/queue", headers=self.headers()).json()
         self.assertEqual(queue["due_count"], 1)
+
+    def test_example_stays_hidden_until_the_card_is_flipped(self):
+        entry, revision = uuid4(), uuid4()
+        self.conn.execute(
+            "INSERT INTO app.vocabulary (id, hanzi, reading_key, sense_id) VALUES (%s, '按时', 'an4shi2', %s)",
+            (entry, uuid4()),
+        )
+        example = {"hanzi": "请按时吃药。", "pinyin": "Qǐng ànshí chī yào.", "vietnamese": "Hãy uống thuốc đúng giờ."}
+        self.conn.execute(
+            """INSERT INTO app.vocabulary_revisions
+                   (id, entry_id, revision, status, pinyin_display, vietnamese, hsk_level, examples, source_name,
+                    source_external_id, source_version, license, content_hash, reviewed_at, published_at)
+               VALUES (%s, %s, 1, 'published', 'ànshí', 'đúng giờ', 4, %s, 'fixture', %s, 'v1', 'test', %s, now(), now())""",
+            (revision, entry, Jsonb([example]), str(entry), "0" * 64),
+        )
+        self.conn.execute(
+            "UPDATE app.vocabulary SET published_revision_id = %s WHERE id = %s",
+            (revision, entry),
+        )
+        saved = self.client.post(
+            "/v1/learning-items",
+            headers=self.headers(),
+            json={"source": {"kind": "canonical", "entry_id": str(entry)}},
+        )
+        self.assertEqual(saved.status_code, 201, saved.text)
+        card = self.start().json()["cards"][0]
+        self.assertIsNone(card["example"])
+        flipped = self.client.post(
+            f"/v1/reviews/session-items/{card['session_item_id']}/reveal",
+            headers=self.headers(),
+        )
+        self.assertEqual(flipped.status_code, 200, flipped.text)
+        self.assertEqual(
+            flipped.json()["example"],
+            {"hanzi": example["hanzi"], "vietnamese": example["vietnamese"]},
+        )
 
     def test_today_shows_a_forgotten_word_only_to_its_owner(self):
         saved = self.client.post(

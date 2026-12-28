@@ -73548,6 +73548,56 @@
                 "type": "null"
               }
             ]
+          },
+          "example": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "hanzi": {
+                    "type": "string"
+                  },
+                  "vietnamese": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "hanzi",
+                  "vietnamese"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quality": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  0,
+                  3,
+                  4,
+                  5
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_due_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

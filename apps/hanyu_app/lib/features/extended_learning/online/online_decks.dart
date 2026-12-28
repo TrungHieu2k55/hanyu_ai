@@ -5,10 +5,9 @@ import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_navigation.dart';
 import '../../../shared/online/online_widgets.dart';
 import '../../../shared/ui_tokens.dart';
-import '../../../shared/widgets/hanzi_focus.dart';
 import '../../../shared/widgets/learner_surface.dart';
-import '../../../shared/widgets/pronunciation_button.dart';
 import '../../../shared/widgets/status_panel.dart';
+import '../../review/presentation/word_practice.dart';
 
 /// The learner's own word sets.
 class OnlineDecks extends StatefulWidget {
@@ -171,7 +170,7 @@ class _Deck extends StatelessWidget {
                     onPressed: () => openOnlinePage(
                       context,
                       deck['name'] as String,
-                      _DeckCards(words: words, soundEnabled: soundEnabled),
+                      WordPractice(words: words, soundEnabled: soundEnabled),
                     ),
                     child: const Text('Ôn bộ này'),
                   ),
@@ -349,111 +348,4 @@ class _DeckWordsState extends State<_DeckWords> {
               ),
           ],
         );
-}
-
-/// Free practice with one set. It never moves the scheduled review dates.
-class _DeckCards extends StatefulWidget {
-  const _DeckCards({required this.words, required this.soundEnabled});
-  final List<Json> words;
-  final bool soundEnabled;
-
-  @override
-  State<_DeckCards> createState() => _DeckCardsState();
-}
-
-class _DeckCardsState extends State<_DeckCards> {
-  late var queue = _shuffled();
-  bool revealed = false;
-
-  List<Json> _shuffled() => [...widget.words]..shuffle();
-
-  void _answer(bool remembered) => setState(() {
-    final card = queue.removeAt(0);
-    if (!remembered) queue.add(card);
-    revealed = false;
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (queue.isEmpty) {
-      return StatusPanel(
-        highlighted: true,
-        icon: Icons.task_alt,
-        title: 'Đã nhớ hết ${widget.words.length} từ',
-        message: 'Ôn lại lúc nào cũng được.',
-        actionLabel: 'Ôn lại từ đầu',
-        onAction: () => setState(() => queue = _shuffled()),
-      );
-    }
-    final word = queue.first;
-    final done = widget.words.length - queue.length;
-    final theme = Theme.of(context).textTheme;
-    final muted = context.hanyu.muted;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Đã nhớ $done/${widget.words.length} từ',
-          style: theme.titleMedium,
-        ),
-        const SizedBox(height: 8),
-        LinearProgressIndicator(value: done / widget.words.length),
-        const SizedBox(height: 16),
-        LearnerSurface(
-          color: revealed ? context.hanyu.soft : context.hanyu.brandPanel,
-          child: Column(
-            children: [
-              HanziFocus(word['hanzi'] as String, dark: !revealed),
-              if (revealed) ...[
-                const SizedBox(height: 8),
-                if (word['pinyin'] case final String pinyin)
-                  Text(pinyin, style: theme.titleMedium),
-                Text(
-                  word['vietnamese'] as String? ?? 'Chưa có nghĩa Việt',
-                  textAlign: TextAlign.center,
-                  style: theme.titleMedium,
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        PronunciationButton(
-          hanzi: word['hanzi'] as String,
-          soundEnabled: widget.soundEnabled,
-          label: 'Nghe phát âm',
-          soundSettingsLabel: 'Sửa hồ sơ và âm thanh',
-        ),
-        const SizedBox(height: 12),
-        if (!revealed)
-          FilledButton(
-            onPressed: () => setState(() => revealed = true),
-            child: const Text('Lật thẻ'),
-          )
-        else
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => _answer(false),
-                  child: const Text('Chưa nhớ'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  onPressed: () => _answer(true),
-                  child: const Text('Đã nhớ'),
-                ),
-              ),
-            ],
-          ),
-        const SizedBox(height: 12),
-        Text(
-          'Từ chưa nhớ sẽ quay lại cuối lượt. Lượt này không đổi lịch ôn.',
-          style: theme.bodyMedium?.copyWith(color: muted),
-        ),
-      ],
-    );
-  }
 }

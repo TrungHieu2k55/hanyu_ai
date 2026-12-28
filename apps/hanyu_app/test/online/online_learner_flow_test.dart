@@ -76,6 +76,11 @@ void main() {
           'alt': 'Hai người chào nhau',
         },
         'schedule_version': 1,
+        'example': revealed
+            ? {'hanzi': '你好，老师！', 'vietnamese': 'Chào thầy!'}
+            : null,
+        'quality': reviewed ? 4 : null,
+        'next_due_at': reviewed ? '2026-12-09T12:00:00Z' : null,
       };
       Json session({bool revealed = false}) => {
         'id': 'session',
@@ -241,14 +246,28 @@ void main() {
       await tap('Bắt đầu ôn');
       await tap('Tạm dừng');
       await tap('Tiếp tục phiên ôn');
-      expect(find.text('nǐ hǎo · xin chào'), findsNothing);
+      expect(find.text('nǐ hǎo'), findsNothing);
+      expect(find.text('Nghe phát âm'), findsOneWidget);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator).last,
+            )
+            .value,
+        0,
+      );
       expect(find.text('Hai người chào nhau'), findsNothing);
       await tap('Lật thẻ');
-      expect(find.text('nǐ hǎo · xin chào'), findsOneWidget);
+      expect(find.text('nǐ hǎo'), findsOneWidget);
+      expect(find.text('xin chào'), findsOneWidget);
+      expect(find.text('你好，老师！'), findsOneWidget);
+      expect(find.text('Tải lại phiên'), findsNothing);
       expect(find.text('Hai người chào nhau'), findsOneWidget);
       await tap('Nhớ');
       await tap('Lưu đánh giá');
-      expect(find.text('Ôn tiếp 你好 vào 09/12/2026'), findsOneWidget);
+      expect(find.text('Nhớ 1 từ'), findsOneWidget);
+      expect(find.text('Quên 0 từ'), findsOneWidget);
+      expect(find.text('Lần ôn tới: 09/12/2026'), findsOneWidget);
       expect(find.text('Đã ôn 1/1 thẻ'), findsOneWidget);
       await tap('Tiến độ');
       expect(find.text('1 lượt đánh giá'), findsOneWidget);

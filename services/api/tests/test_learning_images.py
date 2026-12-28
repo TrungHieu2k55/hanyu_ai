@@ -2,6 +2,7 @@ import hashlib
 import io
 import unittest
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
@@ -150,11 +151,15 @@ class LearningImageTests(unittest.IsolatedAsyncioTestCase):
                     "media_id": str(uuid4()),
                     "alt": "Hai người chào nhau",
                 },
+                "example": {"hanzi": "你好！", "vietnamese": "Xin chào!"},
             },
             "revealed_at": None,
             "schedule_version": 1,
         }
         self.assertIsNone(card_dto(row)["illustration"])
+        self.assertIsNone(card_dto(row)["example"])
+        shown = card_dto({**row, "revealed_at": datetime.now(UTC)})
+        self.assertEqual(shown["example"]["hanzi"], "你好！")
 
     @staticmethod
     def _service():
