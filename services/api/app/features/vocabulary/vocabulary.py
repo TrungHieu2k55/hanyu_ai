@@ -24,6 +24,7 @@ _MATCH_TIER = r"""
 CASE
     WHEN q.han IS NULL OR words.hanzi = q.han THEN 0
     WHEN starts_with(words.hanzi, q.han) THEN 1
+    WHEN strpos(words.hanzi, q.han) > 0 THEN 2
     WHEN q.pinyin <> '' AND (
         strpos(regexp_replace(lower(words.reading_key),'[[:space:]]','','g'),q.pinyin)>0
         OR strpos(regexp_replace(translate(

@@ -109,7 +109,14 @@ def model_from_env():
     return OnnxModel(version, path, checksum, robust=version == "casia-pahcc-d0-e30")
 
 
-def rank(logits, classes):
+# The table stores the three strongest; learners can choose from more.
+_STORED, _SHOWN = 3, 10
+# Below this the combined views disagreed or the ink was hard to read. Chosen
+# on rendered stroke guides, so it only words a hint and promises no accuracy.
+_ROBUST_UNREADABLE = 0.3
+
+
+def rank(logits, classes, count=_SHOWN):
     if (
         len(classes) < 3
         or len(logits) != len(classes)
@@ -121,7 +128,7 @@ def rank(logits, classes):
     peak = max(logits)
     weights = [math.exp(x - peak) for x in logits]
     total = sum(weights)
-    ordered = sorted(range(len(weights)), key=weights.__getitem__, reverse=True)[:3]
+    ordered = sorted(range(len(weights)), key=weights.__getitem__, reverse=True)[:count]
     return [
         {
             "character_id": str(classes[i]["character_id"]),
@@ -198,7 +205,10 @@ class HandwritingCnn:
         threshold = model["confidence_threshold"]
         # Averaging logits changes the confidence distribution. A threshold
         # calibrated for one view cannot certify the combined result.
-        if threshold is None or getattr(self.model, "robust", False):
+        if getattr(self.model, "robust", False):
+            unreadable = candidates[0]["confidence"] < _ROBUST_UNREADABLE
+            uncertainty = "low_confidence" if unreadable else "normal"
+        elif threshold is None:
             uncertainty = "not_calibrated"
         else:
             low = candidates[0]["confidence"] < float(threshold) or (
@@ -219,12 +229,20 @@ class HandwritingCnn:
             await tx.execute(
                 """INSERT INTO app.prediction_attempts(id,owner_id,model_id,operation_id,candidates,uncertainty)
                 VALUES (%s,%s,%s,%s,%s,%s)""",
-                (identifier, owner, model["id"], op, Jsonb(candidates), uncertainty),
+                (
+                    identifier,
+                    owner,
+                    model["id"],
+                    op,
+                    Jsonb(candidates[:_STORED]),
+                    uncertainty,
+                ),
             )
-            return Result(200, await self._dto(tx, owner, identifier))
+            # A replayed request can only return the stored candidates.
+            return Result(200, await self._dto(tx, owner, identifier, candidates))
 
     @staticmethod
-    async def _dto(tx, owner, prediction):
+    async def _dto(tx, owner, prediction, shown=None):
         row = await one(
             tx,
             """SELECT p.id,m.model_version,p.candidates,p.uncertainty,p.confirmed_character_id,p.confirmed_at
@@ -234,6 +252,8 @@ class HandwritingCnn:
         )
         if row is None:
             raise missing()
+        if shown is not None:
+            row = {**row, "candidates": shown}
         words = await many(
             tx,
             """SELECT DISTINCT v.hanzi, r.pinyin_display AS pinyin, r.vietnamese

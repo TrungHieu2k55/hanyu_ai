@@ -429,6 +429,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final upload = Completer<http.Request>();
     final confirm = Completer<http.Request>();
+    var saved = false;
     const candidates = [
       {
         'character_id': 'first',
@@ -440,11 +441,12 @@ void main() {
       },
       {'character_id': 'second', 'hanzi': '们', 'rank': 2, 'confidence': .21},
       {'character_id': 'third', 'hanzi': '他', 'rank': 3, 'confidence': .09},
+      {'character_id': 'fourth', 'hanzi': '地', 'rank': 4, 'confidence': .02},
     ];
     final prediction = {
       'id': 'prediction',
       'model_version': 'casia-pahcc-dev-1',
-      'uncertainty': 'not_calibrated',
+      'uncertainty': 'normal',
       'candidates': candidates,
       'confirmed_character_id': null,
     };
@@ -455,7 +457,32 @@ void main() {
           return reply(prediction);
         case '/v1/handwriting/predictions/prediction/confirm':
           confirm.complete(request);
-          return reply({...prediction, 'confirmed_character_id': 'second'});
+          return reply({...prediction, 'confirmed_character_id': 'fourth'});
+        case '/v1/vocabulary':
+          expect(request.url.queryParameters['q'], '地');
+          return reply({
+            'items': [
+              for (final (id, hanzi, meaning) in [
+                ('ground', '地', 'đất'),
+                ('place', '地方', 'nơi chốn'),
+                ('other', '你', 'bạn'),
+              ])
+                {
+                  'entry_id': id,
+                  'hanzi': hanzi,
+                  'pinyin': 'dì',
+                  'vietnamese': meaning,
+                  'learning_item_id': id == 'ground' && saved ? 'item' : null,
+                },
+            ],
+            'next_cursor': null,
+          });
+        case '/v1/learning-items':
+          expect(jsonDecode(request.body), {
+            'source': {'kind': 'canonical', 'entry_id': 'ground'},
+          });
+          saved = true;
+          return reply({'id': 'item'}, 201);
         default:
           throw StateError('Unexpected request to ${request.url.path}');
       }
@@ -489,11 +516,10 @@ void main() {
       Offset(pad.width * .5, pad.height * .5),
     );
     await tester.pumpAndSettle();
-    final recognize = find.widgetWithText(FilledButton, 'Nhận diện chữ');
-    await tester.ensureVisible(recognize);
-    await tester.pumpAndSettle();
-    expect(tester.widget<FilledButton>(recognize).onPressed, isNotNull);
-    await tester.tap(recognize);
+    // Nothing is sent until the learner stops writing for a moment.
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(upload.isCompleted, isFalse);
+    await tester.pump(const Duration(milliseconds: 500));
     // PNG encoding runs on the engine while Flutter test timers use fake time.
     for (var frame = 0; frame < 250 && !upload.isCompleted; frame++) {
       await tester.runAsync(
@@ -533,10 +559,7 @@ void main() {
 
     expect(find.text('Chữ gợi ý'), findsOneWidget);
     expect(find.text('Model casia-pahcc-dev-1'), findsNothing);
-    expect(
-      find.text('Gợi ý chưa chắc chắn. Kiểm tra chữ trước khi chọn.'),
-      findsOneWidget,
-    );
+    expect(find.text('Chạm vào chữ giống chữ bạn vừa viết.'), findsOneWidget);
     expect(find.text('bạn'), findsOneWidget);
     expect(find.text('hậu tố chỉ số nhiều'), findsOneWidget);
     expect(find.text('Nghĩa mẫu'), findsNWidgets(2));
@@ -549,15 +572,18 @@ void main() {
     final ranks = centers.map((point) => point.dx).toList();
     expect(ranks, orderedEquals([...ranks]..sort()));
 
-    final confirmButton = find.widgetWithText(FilledButton, 'Xác nhận chữ');
-    expect(tester.widget<FilledButton>(confirmButton).onPressed, isNull);
-    await tester.ensureVisible(options[1]);
-    await tester.tap(options[1]);
-    await tester.pumpAndSettle();
+    Future<void> tapText(String label) async {
+      await tester.ensureVisible(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    await tapText('Không có chữ nào đúng');
+    expect(find.text('Tìm bằng pinyin hoặc nghĩa'), findsOneWidget);
     expect(confirm.isCompleted, isFalse);
-    await tester.ensureVisible(confirmButton);
-    await tester.tap(confirmButton);
-    await tester.pumpAndSettle();
+    await tapText('Xem lại gợi ý');
+    await tapText('地');
     expect(confirm.isCompleted, isTrue);
     final confirmed = await confirm.future;
     expect(confirmed.method, 'POST');
@@ -567,10 +593,26 @@ void main() {
       confirmed.headers['idempotency-key'],
       isNot(uploaded.headers['idempotency-key']),
     );
-    expect(jsonDecode(confirmed.body), {'character_id': 'second'});
-    expect(find.text('Đã xác nhận chữ.'), findsOneWidget);
-    expect(options[1], findsOneWidget);
-    expect(confirmButton, findsNothing);
+    expect(jsonDecode(confirmed.body), {'character_id': 'fourth'});
+    expect(find.byTooltip('Nghe phát âm 地'), findsOneWidget);
+    expect(find.text('地方 · dì'), findsOneWidget);
+    expect(find.text('你 · dì'), findsNothing);
+    // The packaged stroke guides are read from disk in real time.
+    final practise = find.text('Luyện viết chữ này');
+    for (var i = 0; i < 100 && practise.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(practise, findsOneWidget);
+    expect(find.text('6 nét'), findsOneWidget);
+    await tapText('Lưu 地 vào bộ ôn');
+    expect(saved, isTrue);
+    expect(find.text('đất\nĐã lưu vào bộ ôn'), findsOneWidget);
+    expect(find.text('Lưu 地 vào bộ ôn'), findsNothing);
+    await tapText('Chọn chữ khác');
+    expect(find.text('Chữ gợi ý'), findsOneWidget);
   });
 
   testWidgets(
@@ -617,12 +659,16 @@ void main() {
       expect(requests, 0);
       expect(find.text('Chữ gợi ý'), findsNothing);
       expect(find.text('Hình này giống ngôi sao'), findsOneWidget);
-      expect(find.text('Nhận diện chữ'), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      expect(requests, 0);
       await tester.ensureVisible(find.text('Xóa và viết lại'));
       await tester.tap(find.text('Xóa và viết lại'));
       await tester.pumpAndSettle();
       expect(find.text('Hình này giống ngôi sao'), findsNothing);
-      expect(find.text('Nhận diện chữ'), findsOneWidget);
+      expect(
+        find.text('Viết xong nhấc tay, app sẽ tự nhận diện.'),
+        findsOneWidget,
+      );
     },
   );
   testWidgets('rejected doodle keeps canvas and offers recognition retry', (
@@ -677,9 +723,7 @@ void main() {
     }
     await gesture.up();
     await tester.pumpAndSettle();
-    final recognize = find.widgetWithText(FilledButton, 'Nhận diện chữ');
-    await tester.ensureVisible(recognize);
-    await tester.tap(recognize);
+    await tester.pump(const Duration(seconds: 1));
     for (var frame = 0; frame < 250 && requests == 0; frame++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -691,13 +735,13 @@ void main() {
     expect(find.text(message), findsOneWidget);
     expect(find.text('Chữ gợi ý'), findsNothing);
     expect(find.byType(HandwritingPad), findsOneWidget);
-    final retry = find.widgetWithText(FilledButton, 'Thử lại · Nhận diện chữ');
+    final retry = find.widgetWithText(FilledButton, 'Nhận diện lại');
     expect(tester.widget<FilledButton>(retry).onPressed, isNotNull);
     await tester.ensureVisible(find.text('Xóa bảng'));
     await tester.tap(find.text('Xóa bảng'));
     await tester.pumpAndSettle();
     expect(find.text(message), findsNothing);
-    expect(tester.widget<FilledButton>(recognize).onPressed, isNull);
+    expect(retry, findsNothing);
   });
 
   testWidgets('writing menu links to the existing photo recognition flow', (

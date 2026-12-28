@@ -32,7 +32,7 @@ class FixtureModel:
 
     def logits(self, image):
         assert image
-        return [0.0, 2.0, 1.0]
+        return [0.0, 2.0, 1.0, -1.0]
 
 
 class FixtureVoice:
@@ -1011,7 +1011,7 @@ class ExamTests(unittest.TestCase):
             "SELECT id FROM app.model_versions WHERE model_version='test-cnn'"
         ).fetchone()[0]
         identifiers = []
-        for index, hanzi in enumerate(("我", "你", "他")):
+        for index, hanzi in enumerate(("我", "你", "他", "她")):
             char = uuid4()
             identifiers.append(str(char))
             self.conn.execute(
@@ -1030,7 +1030,7 @@ class ExamTests(unittest.TestCase):
             "/v1/characters", headers=self.headers(), params={"mode": "cnn"}
         )
         self.assertEqual(chars.status_code, 200, chars.text)
-        self.assertEqual(len(chars.json()["items"]), 3)
+        self.assertEqual(len(chars.json()["items"]), 4)
         key = self.headers()
         payload = {"image": ("canvas.png", png("black"), "image/png")}
         prediction = self.client.post(
@@ -1042,13 +1042,14 @@ class ExamTests(unittest.TestCase):
         self.assertEqual(result["uncertainty"], "not_calibrated")
         self.assertEqual(
             [x["character_id"] for x in result["candidates"]],
-            [identifiers[i] for i in (1, 2, 0)],
+            [identifiers[i] for i in (1, 2, 0, 3)],
         )
+        # Only the three strongest are stored, so a replay returns those.
         self.assertEqual(
             self.client.post(
                 "/v1/handwriting/predict", headers=key, files=payload
             ).json(),
-            result,
+            {**result, "candidates": result["candidates"][:3]},
         )
         url = f"/v1/handwriting/predictions/{result['id']}/confirm"
         self.assertEqual(
@@ -1058,7 +1059,7 @@ class ExamTests(unittest.TestCase):
             404,
         )
         confirmed = self.client.post(
-            url, headers=self.headers(), json={"character_id": identifiers[1]}
+            url, headers=self.headers(), json={"character_id": identifiers[3]}
         )
         self.assertEqual(confirmed.status_code, 200, confirmed.text)
         self.assertEqual(

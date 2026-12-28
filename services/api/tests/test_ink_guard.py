@@ -116,7 +116,7 @@ class InkGuardTests(unittest.TestCase):
             # Measure the previous closed-set CNN directly, bypassing the new gate only in this test.
             tensor = preprocess(image)[None]
             scores = model._session.run(None, {model._session.get_inputs()[0].name: tensor})[0][0]
-            return rank(scores.tolist(), classes)
+            return rank(scores.tolist(), classes, 3)
         rejected = 0
         highest_bad = 0.0
         for kind, image in doodles():
@@ -130,7 +130,7 @@ class InkGuardTests(unittest.TestCase):
         old1 = old3 = correct1 = correct3 = passed = 0
         for character, image in characters():
             previous = original(image)
-            current = rank(model.logits(png(image)), classes)
+            current = rank(model.logits(png(image)), classes, 3)
             old1 += previous[0]["hanzi"] == character
             old3 += character in [item["hanzi"] for item in previous]
             correct1 += current[0]["hanzi"] == character

@@ -1,23 +1,29 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
 
 import '../../../shared/handwriting_ink.dart';
 import '../../../shared/ui_tokens.dart';
 import '../../../shared/widgets/handwriting_pad.dart';
 import '../../../shared/widgets/writing_grid_painter.dart';
 import '../../../shared/widgets/learner_surface.dart';
+import '../../../shared/widgets/pronunciation_button.dart';
 import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_navigation.dart';
 import '../../ocr/online/online_ocr.dart';
 import '../../vocabulary/data/recognition_gloss.dart';
+import '../../vocabulary/online/online_saved_words.dart';
+import '../../vocabulary/online/online_vocabulary.dart';
 import '../../../shared/online/online_widgets.dart';
 import '../data/stroke_library.dart';
 import '../domain/stroke_assessment.dart';
 import '../domain/star_gesture.dart';
 
 part 'stroke_practice.dart';
+part 'writing_lookup.dart';
 
 class OnlineWriting extends StatelessWidget {
   const OnlineWriting({
@@ -41,7 +47,7 @@ class OnlineWriting extends StatelessWidget {
             title: 'Viết tay để tra chữ',
             description: 'Viết bằng ngón tay hoặc chuột để tìm một chữ Hán.',
             icon: const ToneIcon(Icons.gesture_rounded),
-            page: _Predict(api: api),
+            page: _Predict(api: api, soundEnabled: soundEnabled),
           ),
           const SizedBox(height: 8),
           _WritingOption(
@@ -87,366 +93,6 @@ class _WritingOption extends StatelessWidget {
       title: title,
       subtitle: description,
       onTap: () => openOnlinePage(context, title, page),
-    );
-  }
-}
-
-class _Predict extends StatefulWidget {
-  const _Predict({required this.api});
-  final LearnerApi api;
-
-  @override
-  State<_Predict> createState() => _PredictState();
-}
-
-class _PredictState extends State<_Predict> {
-  final strokes = <List<Offset>>[];
-  bool star = false;
-  int revision = 0;
-  bool busy = false;
-  Json? result;
-  String? selectedId;
-
-  void editInk(VoidCallback edit) => setState(() {
-    edit();
-    revision++;
-    star = strokes.length == 1 && isStarGesture(strokes.single);
-    result = null;
-    selectedId = null;
-  });
-
-  Future<void> submit(Future<Json> Function() request) async {
-    setState(() => busy = true);
-    try {
-      final data = await request();
-      if (mounted) setState(() => result = data);
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.hanyu;
-    final typography = Theme.of(context).textTheme;
-    final canEdit = !busy && strokes.isNotEmpty;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 416),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            LearnerSurface(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('Ô viết', style: typography.titleMedium),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Viết một chữ Hán ở giữa ô.',
-                    style: typography.bodyMedium?.copyWith(color: colors.muted),
-                  ),
-                  const SizedBox(height: 12),
-                  Semantics(
-                    label: 'Ô viết chữ Hán',
-                    child: HandwritingPad(
-                      strokes: strokes,
-                      enabled: !busy,
-                      onStart: (point) => editInk(() => strokes.add([point])),
-                      onUpdate: (point) =>
-                          setState(() => strokes.last.add(point)),
-                      onEnd: () {
-                        if (strokes.length == 1 &&
-                            isStarGesture(strokes.single)) {
-                          setState(() => star = true);
-                        }
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    spacing: 8,
-                    children: [
-                      TextButton.icon(
-                        onPressed: canEdit
-                            ? () => editInk(strokes.removeLast)
-                            : null,
-                        icon: const Icon(Icons.undo, size: 18),
-                        label: const Text('Hoàn tác'),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: canEdit
-                            ? () => editInk(strokes.clear)
-                            : null,
-                        icon: const Icon(Icons.delete_outline, size: 18),
-                        label: const Text('Xóa bảng'),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            if (star) ...[
-              const SizedBox(height: 12),
-              Semantics(
-                liveRegion: true,
-                child: LearnerSurface(
-                  color: colors.soft,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Hình này giống ngôi sao',
-                        style: typography.titleMedium?.copyWith(
-                          color: colors.heading,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Thử viết một chữ Hán, chẳng hạn 人 hoặc 大. Nhấc tay sau mỗi nét.',
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: () => editInk(strokes.clear),
-                        icon: const Icon(Icons.refresh_rounded),
-                        label: const Text('Xóa và viết lại'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ] else if (result == null) ...[
-              const SizedBox(height: 12),
-              OnlineAction(
-                label: 'Nhận diện chữ',
-                busyLabel: 'Đang nhận diện…',
-                readableBusyLabel: true,
-                intent: 'predict:$revision',
-                enabled: canEdit,
-                submit: (key) => submit(() async {
-                  final png = await encodeInk(strokes);
-                  return widget.api.upload(
-                    '/v1/handwriting/predict',
-                    key,
-                    field: 'image',
-                    bytes: png,
-                    mime: 'image/png',
-                    filename: 'handwriting.png',
-                  );
-                }),
-              ),
-            ],
-            if (result case final Json prediction) ...[
-              const SizedBox(height: 16),
-              _PredictionResult(
-                prediction: prediction,
-                selectedId: selectedId,
-                onSelect: busy ? null : (id) => setState(() => selectedId = id),
-                confirm: (id, key) => submit(
-                  () => widget.api.write(
-                    '/v1/handwriting/predictions/${prediction['id']}/confirm',
-                    key,
-                    {'character_id': id},
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PredictionResult extends StatelessWidget {
-  const _PredictionResult({
-    required this.prediction,
-    required this.selectedId,
-    required this.onSelect,
-    required this.confirm,
-  });
-
-  final Json prediction;
-  final String? selectedId;
-  final ValueChanged<String>? onSelect;
-  final Future<void> Function(String id, String key) confirm;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.hanyu;
-    final typography = Theme.of(context).textTheme;
-    final candidates = jsonRows(prediction, 'candidates');
-    final confirmedId = prediction['confirmed_character_id'];
-    final confirmed = candidates.where(
-      (row) => row['character_id'] == confirmedId,
-    );
-    final message = switch ((confirmedId != null, candidates.isEmpty)) {
-      (true, _) => 'Đã xác nhận chữ.',
-      (_, true) => 'Chưa có gợi ý. Hãy viết lại chữ trong ô.',
-      _ when prediction['uncertainty'] != 'normal' =>
-        'Gợi ý chưa chắc chắn. Kiểm tra chữ trước khi chọn.',
-      _ => 'Chọn chữ giống với chữ bạn vừa viết.',
-    };
-    return LearnerSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            header: true,
-            liveRegion: true,
-            child: Text(
-              confirmedId == null ? 'Chữ gợi ý' : 'Kết quả nhận diện',
-              style: typography.titleLarge?.copyWith(color: colors.heading),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            message,
-            style: typography.bodyMedium?.copyWith(color: colors.muted),
-          ),
-          if (confirmed.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            _RecognitionText(
-              hanzi: confirmed.first['hanzi'] as String,
-              gloss: RecognitionGloss.fromResult(confirmed.first),
-              emphasized: true,
-            ),
-          ],
-          if (confirmedId == null && candidates.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final (index, candidate) in candidates.indexed) ...[
-                  if (index != 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: _Candidate(
-                      hanzi: candidate['hanzi'] as String,
-                      gloss: RecognitionGloss.fromResult(candidate),
-                      selected: selectedId == candidate['character_id'],
-                      onPressed: onSelect == null
-                          ? null
-                          : () =>
-                                onSelect!(candidate['character_id'] as String),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 12),
-            OnlineAction(
-              label: 'Xác nhận chữ',
-              intent: 'confirm:${prediction['id']}:$selectedId',
-              enabled: onSelect != null && selectedId != null,
-              submit: (key) => confirm(selectedId!, key),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _Candidate extends StatelessWidget {
-  const _Candidate({
-    required this.hanzi,
-    required this.gloss,
-    required this.selected,
-    required this.onPressed,
-  });
-
-  final String hanzi;
-  final RecognitionGloss gloss;
-  final bool selected;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.hanyu;
-    return Semantics(
-      label: 'Chọn $hanzi, ${gloss.pinyin}, ${gloss.meaning}',
-      selected: selected,
-      child: OutlinedButton(
-        onPressed: onPressed,
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(48, 74),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-          backgroundColor: selected ? colors.soft : colors.page,
-          side: BorderSide(
-            color: selected ? colors.interactive : colors.control,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-        child: ExcludeSemantics(
-          child: _RecognitionText(
-            hanzi: hanzi,
-            gloss: gloss,
-            emphasized: selected,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RecognitionText extends StatelessWidget {
-  const _RecognitionText({
-    required this.hanzi,
-    required this.gloss,
-    this.emphasized = false,
-  });
-  final String hanzi;
-  final RecognitionGloss gloss;
-  final bool emphasized;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.hanyu;
-    final theme = Theme.of(context).textTheme;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          hanzi,
-          style: theme.headlineMedium?.copyWith(
-            color: emphasized ? colors.interactive : colors.heading,
-          ),
-        ),
-        if (gloss.pinyin.isNotEmpty)
-          Text(
-            gloss.pinyin,
-            textAlign: TextAlign.center,
-            style: theme.bodyMedium?.copyWith(
-              color: colors.interactive,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        Text(
-          gloss.meaning,
-          textAlign: TextAlign.center,
-          style: theme.bodyMedium?.copyWith(
-            color: colors.heading,
-            height: 1.35,
-          ),
-        ),
-        if (gloss.sample)
-          Text(
-            'Nghĩa mẫu',
-            textAlign: TextAlign.center,
-            style: theme.labelSmall?.copyWith(color: colors.muted),
-          ),
-      ],
     );
   }
 }
