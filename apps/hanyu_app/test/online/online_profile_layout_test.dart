@@ -53,7 +53,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('HSK 6'), findsOneWidget);
-      expect(find.text('30 phút'), findsOneWidget);
+      expect(find.textContaining('phút'), findsNothing);
       for (final label in [
         'Sửa hồ sơ và âm thanh',
         'Mục tiêu từ mới',

@@ -10,6 +10,8 @@ import '../../../shared/ui_tokens.dart';
 import '../../../shared/widgets/async_commit_button.dart';
 import '../../../shared/widgets/figma_icon.dart';
 import '../../../shared/widgets/learner_surface.dart';
+import '../../../shared/widgets/pronunciation_button.dart';
+import '../../../shared/widgets/unsaved_changes_guard.dart';
 import '../../practice/domain/local_practice.dart';
 import '../../settings/presentation/appearance_settings.dart';
 import '../../vocabulary_path/presentation/learning_plan_screen.dart';
@@ -89,24 +91,7 @@ class OnlineProfile extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 14),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _ProfileGoal(
-                      'Mục tiêu',
-                      "HSK ${profile['hsk_target']}",
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _ProfileGoal(
-                      'Mỗi ngày',
-                      "${profile['daily_minutes']} phút",
-                    ),
-                  ),
-                ],
-              ),
+              _ProfileGoal('Mục tiêu', "HSK ${profile['hsk_target']}"),
             ],
           ),
         ),
@@ -455,88 +440,187 @@ class _ProfileFields extends StatefulWidget {
 }
 
 class _ProfileFieldsState extends State<_ProfileFields> {
+  static const _nameLimit = 80;
+
   late Json data = widget.data;
   late final name = TextEditingController(text: data['display_name'] as String);
-  late final minutes = TextEditingController(text: '${data['daily_minutes']}');
   late int level = data['hsk_target'] as int;
   late bool sound = data['sound_enabled'] as bool;
   String? notice;
+  bool saving = false;
+
   @override
   void dispose() {
     name.dispose();
-    minutes.dispose();
     super.dispose();
   }
 
-  void update(Json value) {
-    if (!mounted) return;
-    widget.onUpdated(value);
-    setState(() {
-      data = value;
-      notice = 'Đã lưu trên tài khoản.';
-    });
+  /// Only what differs from the account, so other devices' edits survive.
+  Json get changes => {
+    if (name.text.trim() != data['display_name'])
+      'display_name': name.text.trim(),
+    if (level != data['hsk_target']) 'hsk_target': level,
+    if (sound != data['sound_enabled']) 'sound_enabled': sound,
+  };
+
+  void edit(VoidCallback change) => setState(() {
+    change();
+    notice = null;
+  });
+
+  Future<void> save(String key) async {
+    final edited = changes;
+    try {
+      final saved = await widget.api.write('/v1/me', key, {
+        'expected_version': data['version'],
+        ...edited,
+      }, method: 'PATCH');
+      if (!mounted) return;
+      widget.onUpdated(saved);
+      setState(() {
+        data = saved;
+        notice = 'Đã lưu trên tài khoản.';
+      });
+    } on LearnerApiError catch (error) {
+      if (error.code != 'STALE_VERSION') rethrow;
+      final latest = await widget.api.get('/v1/me');
+      if (!mounted) return;
+      widget.onUpdated(latest);
+      setState(() {
+        // Keep this screen's edits and take everything else from the account.
+        final mine = changes;
+        data = latest;
+        if (!mine.containsKey('display_name')) {
+          name.text = latest['display_name'] as String;
+        }
+        if (!mine.containsKey('hsk_target')) {
+          level = latest['hsk_target'] as int;
+        }
+        if (!mine.containsKey('sound_enabled')) {
+          sound = latest['sound_enabled'] as bool;
+        }
+        notice = changes.isEmpty
+            ? 'Hồ sơ đã được cập nhật từ thiết bị khác.'
+            : 'Hồ sơ vừa đổi ở nơi khác. Kiểm tra rồi bấm Lưu hồ sơ lần nữa.';
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final daily = int.tryParse(minutes.text.trim());
-    final validDaily = daily != null && daily >= 5 && daily <= 120;
-    final version = data['version'];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: name,
-          maxLength: 80,
-          decoration: const InputDecoration(labelText: 'Tên hiển thị'),
-          onChanged: (_) => setState(() {}),
-        ),
-        TextField(
-          controller: minutes,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            labelText: 'Số phút học mỗi ngày',
-            helperText: 'Từ 5 đến 120 phút.',
-            errorText: validDaily ? null : 'Nhập số nguyên từ 5 đến 120.',
+    final theme = Theme.of(context).textTheme;
+    final hint = theme.bodyMedium?.copyWith(color: context.hanyu.muted);
+    final edited = changes;
+    final validName = name.text.trim().isNotEmpty;
+    return UnsavedChangesGuard(
+      dirty: edited.isNotEmpty,
+      busy: saving,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LearnerSurface(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionTitle('Hồ sơ'),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: name,
+                  maxLength: _nameLimit,
+                  textInputAction: TextInputAction.done,
+                  buildCounter:
+                      (
+                        _, {
+                        required currentLength,
+                        required isFocused,
+                        required maxLength,
+                      }) => currentLength < _nameLimit - 10
+                      ? null
+                      : Text('$currentLength/$maxLength'),
+                  decoration: InputDecoration(
+                    labelText: 'Tên hiển thị',
+                    errorText: validName ? null : 'Nhập tên hiển thị.',
+                  ),
+                  onChanged: (_) => edit(() {}),
+                ),
+              ],
+            ),
           ),
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 16),
-        Text('Mục tiêu HSK', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 4),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (var hsk = 1; hsk <= 6; hsk++)
-              ChoiceChip(
-                label: Text('HSK $hsk'),
-                selected: level == hsk,
-                onSelected: (_) => setState(() => level = hsk),
+          const SizedBox(height: 16),
+          LearnerSurface(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionTitle('Học tập'),
+                const SizedBox(height: 14),
+                Text('Mục tiêu HSK', style: theme.titleSmall),
+                const SizedBox(height: 2),
+                Text(
+                  'Dùng để chọn từ mỗi ngày, bài học và độ khó hội thoại.',
+                  style: hint,
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (var hsk = 1; hsk <= 6; hsk++)
+                      ChoiceChip(
+                        label: Text('HSK $hsk'),
+                        selected: level == hsk,
+                        onSelected: (_) => edit(() => level = hsk),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Divider(height: 1, color: context.hanyu.border),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const FigmaIcon(FigmaGlyph.speaker),
+                  title: const Text('Âm thanh bài học'),
+                  value: sound,
+                  onChanged: (enabled) => edit(() => sound = enabled),
+                ),
+                if (sound)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Kiểm tra máy đã có giọng tiếng Trung chưa.',
+                          style: hint,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const PronunciationButton(
+                        hanzi: '你好',
+                        soundEnabled: true,
+                        showLabel: true,
+                        label: 'Nghe thử',
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          AsyncCommitButton(
+            label: 'Lưu hồ sơ',
+            intentKey: "profile:${data['version']}:$edited",
+            enabled: edited.isNotEmpty && validName,
+            onCommit: save,
+            onBusyChanged: (value) => setState(() => saving = value),
+            describeError: onlineError,
+          ),
+          if (notice case final message?)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(message, textAlign: TextAlign.center),
               ),
-          ],
-        ),
-        SwitchListTile(
-          secondary: const FigmaIcon(FigmaGlyph.speaker),
-          title: const Text('Âm thanh bài học'),
-          value: sound,
-          onChanged: (enabled) => setState(() => sound = enabled),
-        ),
-        OnlineAction(
-          label: 'Lưu hồ sơ',
-          intent: 'profile:$version:${name.text}:$daily:$level:$sound',
-          enabled: name.text.trim().isNotEmpty && validDaily,
-          submit: (key) async => update(
-            await widget.api.write('/v1/me', key, {
-              'expected_version': version,
-              'display_name': name.text.trim(),
-              'hsk_target': level,
-              'daily_minutes': daily,
-              'sound_enabled': sound,
-            }, method: 'PATCH'),
-          ),
-        ),
-        if (notice != null) Text(notice!),
-      ],
+            ),
+        ],
+      ),
     );
   }
 }
