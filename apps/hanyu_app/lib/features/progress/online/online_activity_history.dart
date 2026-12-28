@@ -50,7 +50,9 @@ class _OnlineActivityHistoryState extends State<OnlineActivityHistory> {
   @override
   Widget build(BuildContext context) => OnlineData(
     future: first,
-    retry: () => setState(() => first = widget.api.get('/v1/activities')),
+    retry: () => setState(() {
+      first = widget.api.get('/v1/activities');
+    }),
     content: (data) {
       final groups = <String, List<Json>>{};
       for (final row in [...jsonRows(data), ...extra]) {

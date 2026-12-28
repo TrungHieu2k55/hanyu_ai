@@ -147,7 +147,9 @@ class _OnlineFeedbackState extends State<OnlineFeedback> {
         const SizedBox(height: 10),
         OnlineData(
           future: reports,
-          retry: () => setState(() => reports = _firstPage()),
+          retry: () => setState(() {
+            reports = _firstPage();
+          }),
           content: (_) => _history(),
         ),
       ],

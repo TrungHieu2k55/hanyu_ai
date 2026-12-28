@@ -22,11 +22,13 @@ Json report(String id, String message, {String status = 'new', String? note}) =>
 
 void main() {
   final sent = <Json>[];
+  var offline = false;
 
   Future<void> open(WidgetTester tester, {String? targetId}) async {
     sent.clear();
     final client = MockClient((request) async {
       expect(request.url.path, '/v1/feedback');
+      if (offline) throw http.ClientException('offline');
       if (request.method == 'POST') {
         final body = jsonDecode(request.body) as Json;
         sent.add(body);
@@ -116,6 +118,16 @@ void main() {
     await tap(tester, find.text('Xem phản hồi cũ hơn'));
     expect(find.text('Phản hồi cũ'), findsOneWidget);
     expect(find.text('Xem phản hồi cũ hơn'), findsNothing);
+  });
+
+  testWidgets('the list of sent feedback can be loaded again', (tester) async {
+    offline = true;
+    await open(tester);
+    expect(find.text('Loa không kêu'), findsNothing);
+    offline = false;
+    await tap(tester, find.text('Thử lại'));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Loa không kêu'), findsOneWidget);
   });
 
   testWidgets('a word report has no help and asks before leaving', (

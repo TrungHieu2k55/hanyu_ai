@@ -356,7 +356,9 @@ class _AttemptState extends State<_Attempt> {
 
   void reload() {
     _scrollToQuestionStart(animate: false);
-    setState(() => data = load());
+    setState(() {
+      data = load();
+    });
   }
 
   String get clock =>
