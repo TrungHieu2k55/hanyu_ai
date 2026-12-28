@@ -46,6 +46,14 @@ class Deletions:
         async with self.db.transaction(call.identity) as tx:
             await lock_owner(tx, owner)
             await self.accounts.require_access(tx, call.identity, terms=False)
+            profile = await one(tx, "SELECT role FROM app.profiles WHERE id=%s", (owner,))
+            if profile and profile["role"] == "admin":
+                # Exam audio belongs to the admin who uploaded it.
+                raise ApiError(
+                    409,
+                    "INVALID_STATE",
+                    "Tài khoản quản trị giữ audio của đề thi nên không tự xóa được.",
+                )
             row = await one(
                 tx,
                 "SELECT * FROM app_private.begin_account_deletion(%s,%s,%s,%s)",

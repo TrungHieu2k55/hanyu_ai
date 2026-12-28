@@ -149,6 +149,7 @@ def create_app(
                     checks["jwt"] = "configured" if verifier.configured else "missing"
                     if getattr(app.state, "dev_health", False):
                         checks.update(dev_checks())
+                        checks.update(getattr(app.state, "dev_failures", {}))
                         details["checks"] = checks
                     healthy = ready(checks)
                 else:

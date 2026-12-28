@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
@@ -9,6 +10,7 @@ from app.backend import PostgresBackend
 from app.core.contract import CONTRACT, validator
 from app.core.errors import ApiError
 from app.infrastructure.health import HealthProbe, SCHEMAS, ready
+from app.dev_backend import repeat
 from app.main import create_app
 
 
@@ -77,3 +79,27 @@ class HealthTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.json()["checks"]["media_cleanup_db"], "missing")
             self.assertNotIn("private", response.text)
             validator(CONTRACT["components"]["schemas"]["Health"]).validate(response.json())
+            app.state.dev_failures = {"media_cleanup_db": "failed"}
+            response = client.get("/health")
+            self.assertEqual(response.json()["checks"]["media_cleanup_db"], "failed")
+            validator(CONTRACT["components"]["schemas"]["Health"]).validate(response.json())
+
+    async def test_housekeeping_failure_is_reported_until_it_recovers(self):
+        outcomes = iter([ApiError(503, "DB_TIMEOUT", "private"), 1, 0])
+        seen, failures = [], {}
+
+        async def task():
+            result = next(outcomes)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        async def sleep(_):
+            seen.append(dict(failures))
+            if len(seen) == 3:
+                raise asyncio.CancelledError
+
+        with patch("app.dev_backend.asyncio.sleep", sleep), self.assertLogs(level="ERROR"):
+            with self.assertRaises(asyncio.CancelledError):
+                await repeat("cleanup", task, 1, failures)
+        self.assertEqual(seen, [{"cleanup": "failed"}, {"cleanup": "failed"}, {}])

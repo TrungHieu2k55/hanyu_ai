@@ -99,6 +99,8 @@ Trên Supabase:
 1. Chạy lần lượt các file trong `supabase/migrations`, theo thứ tự tên.
 2. Tạo tài khoản PostgreSQL riêng cho API và cho tiến trình nền, rồi cấp cho chúng vai trò
    `app_api` và `app_worker`. Không dùng tài khoản `postgres`.
+3. Tạo thêm một tài khoản có vai trò `app_cleanup` để dọn file hết hạn và xóa tài khoản
+   người học đã yêu cầu. `run-dev.ps1` tự chạy hai việc này cùng API.
 
 Tạo file `services/api/.env`:
 
@@ -109,6 +111,8 @@ Tạo file `services/api/.env`:
 | `SUPABASE_STORAGE_KEY` | Khóa bí mật để API đọc và ghi file |
 | `HANYU_DATABASE_URL` | Kết nối PostgreSQL của API |
 | `HANYU_WORKER_DATABASE_URL` | Kết nối PostgreSQL của tiến trình nền |
+| `HANYU_CLEANUP_DATABASE_URL`, `HANYU_DELETION_DATABASE_URL` | Kết nối PostgreSQL của tài khoản có vai trò `app_cleanup`; hai biến dùng chung được |
+| `HANYU_DELETION_ENABLED` | Đặt `1` để người học xóa được tài khoản |
 | `HANYU_SIGNING_KEY` | Chuỗi bí mật ngẫu nhiên, ít nhất 32 byte |
 | `HANYU_TERMS_VERSION`, `HANYU_POLICY_BUNDLE_FILE` | Phiên bản điều khoản và file chính sách, ví dụ `config/dev-policy.json`; hai bên phải cùng phiên bản |
 | `HANYU_API_ORIGIN` | Địa chỉ API, ví dụ `http://127.0.0.1:8000` |
