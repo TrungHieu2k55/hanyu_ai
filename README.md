@@ -134,7 +134,7 @@ services/api/run-dev.ps1 -Target web
 Lệnh khác: `-Target android -DeviceId <mã thiết bị>` cài lên máy Android,
 `-Target check` kiểm tra cấu hình và kết nối Supabase.
 
-Người có quyền quản trị mở trang quản trị trên web tại `http://localhost:5173/?view=admin`.
+Người có quyền quản trị mở trang quản trị trên web tại `http://localhost:5173/?view=admin`. App điện thoại không có mục này.
 
 ## Kiểm thử
 

@@ -503,7 +503,8 @@ class _WorkspaceState extends State<_Workspace> {
               if (mounted) setState(() => profile = data);
             },
           ),
-          if (profile['role'] == 'admin')
+          // Admin work needs a wide screen, so phones do not offer it.
+          if (kIsWeb && profile['role'] == 'admin')
             ListTile(
               title: const Text('Quản trị học liệu'),
               trailing: const Icon(Icons.chevron_right),
