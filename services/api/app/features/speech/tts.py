@@ -16,6 +16,7 @@ import httpx
 from app.core.errors import ApiError, missing, unavailable
 from app.core.ports import Call, Media, Result
 from app.features.accounts.accounts import Accounts
+from app.infrastructure.http_client import provider_client
 from app.infrastructure.operations import fingerprint, lock_owner, receipt, write_receipt
 from app.infrastructure.postgres import Database, one, server_time
 from app.infrastructure.storage import ImageStorage
@@ -29,9 +30,10 @@ class SpeechProvider(Protocol):
 
 
 class GeminiSpeech:
-    def __init__(self, key, model, voice):
+    def __init__(self, key, model, voice, *, client: httpx.AsyncClient | None = None):
         self.key, self.model, self.voice = key, model, voice
         self._retry_at = 0.0
+        self.client = client
 
     async def speak(self, text: str) -> bytes:
         if time.monotonic() < self._retry_at:
@@ -50,11 +52,12 @@ class GeminiSpeech:
             "generation_config": {"speech_config": [{"voice": self.voice}]},
         }
         try:
-            async with httpx.AsyncClient(timeout=14, follow_redirects=False) as client:
+            async with provider_client(self.client, 14) as client:
                 response = await client.post(
                     "https://generativelanguage.googleapis.com/v1beta/interactions",
                     headers={"x-goog-api-key": self.key},
                     json=body,
+                    timeout=14,
                 )
                 if response.status_code == 429:
                     delay = response.headers.get("Retry-After", "")
@@ -102,11 +105,11 @@ class GeminiSpeech:
             ) from exc
 
 
-def speech_from_env():
+def speech_from_env(*, client: httpx.AsyncClient | None = None):
     key = os.getenv("GEMINI_API_KEY", "").strip()
     model = os.getenv("HANYU_TTS_MODEL", "").strip()
     voice = os.getenv("HANYU_TTS_VOICE", "").strip()
-    return GeminiSpeech(key, model, voice) if key and model and voice else None
+    return GeminiSpeech(key, model, voice, client=client) if key and model and voice else None
 
 
 class Tts:
@@ -143,7 +146,7 @@ class Tts:
                   ELSE coalesce(exercise->>'audio_text',exercise->>'reference_text') END AS text
                 FROM app.study_lessons WHERE id=%s AND revision=%s AND published
                   AND CASE WHEN kind='pinyin' THEN (exercise->'tone_audio') ? (%s::text)
-                    ELSE kind IN ('dictation','pronunciation') AND %s::text IS NULL END""",
+                    ELSE kind IN ('dictation','pronunciation','listening') AND %s::text IS NULL END""",
                 (
                     body["option_id"],
                     body["lesson_id"],

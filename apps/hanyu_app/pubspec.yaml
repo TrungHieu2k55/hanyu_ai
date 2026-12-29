@@ -57,6 +57,7 @@ dependencies:
   shared_preferences: ^2.5.6
   flutter_local_notifications: 21.0.0
   timezone: ^0.11.2
+  xml: ^6.6.1
 
 dev_dependencies:
   flutter_test:
@@ -75,6 +76,8 @@ dev_dependencies:
 # following page: https://dart.dev/tools/pub/pubspec
 
 # The following section is specific to Flutter packages.
+  file_selector_platform_interface: any
+  shared_preferences_platform_interface: any
 flutter:
 
   # The following line ensures that the Material Icons font is
@@ -83,10 +86,13 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/stroke_guides/
     - assets/figma/
     - assets/dev_exam_audio/
     - assets/dev_guided_audio/
     - assets/fonts/Inter-OFL.txt
+    # Loaded by lib/core/theme/chinese_font.dart, not listed under fonts.
+    - assets/fonts/NotoSansSC.ttf
     - assets/fonts/NotoSansSC-OFL.txt
   fonts:
     - family: Inter
@@ -101,6 +107,3 @@ flutter:
           weight: 700
         - asset: assets/fonts/Inter-800.ttf
           weight: 800
-    - family: Noto Sans SC
-      fonts:
-        - asset: assets/fonts/NotoSansSC.ttf

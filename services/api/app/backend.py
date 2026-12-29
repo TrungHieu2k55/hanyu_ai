@@ -7,7 +7,11 @@ from app.features.accounts.avatar import AvatarService
 from app.features.accounts.deletions import Deletions
 from app.features.accounts.feedback import Feedback
 from app.features.admin.admin_content import AdminContent
+from app.features.admin.admin_delete import AdminDelete
 from app.features.admin.admin_import import AdminImport
+from app.features.admin.admin_path_lessons import AdminPathLessons
+from app.features.admin.admin_study_lessons import AdminStudyLessons
+from app.features.admin.admin_packages import AdminPackages
 from app.features.exams.exams import Exams
 from app.features.jobs.service import JobService
 from app.features.media.learning_images import LearningImages
@@ -24,6 +28,12 @@ from app.features.study.study_curriculum import StudyCurriculum
 from app.features.study.study_tools import StudyTools
 from app.features.vocabulary.vocabulary import Vocabulary
 from app.features.vocabulary.vocabulary_path import VocabularyPath
+from app.features.vocabulary.practice_sync import PracticeSync
+from app.features.vocabulary.vocabulary_coach import VocabularyCoach
+from app.features.vocabulary.learning_plan import LearningPlan
+from app.features.vocabulary.today import StudyToday
+from app.features.admin.learning_report import LearningReport
+from app.features.roleplay.openrouter import fallback_from_env
 from app.features.writing.cnn import HandwritingCnn, Model, model_from_env
 from app.features.writing.writing import Writing
 from app.infrastructure.postgres import Database
@@ -45,11 +55,17 @@ class PostgresBackend(UnconfiguredBackend):
         deletion_enabled: bool = False,
         study_transcriber: GeminiConversation | None = None,
         live_conversation_models: dict | None = None,
+        coach_fallback=None,
     ):
         self.db = db
         self.accounts = Accounts(db, policies)
         self.vocabulary = Vocabulary(db, self.accounts)
         self.vocabulary_path = VocabularyPath(db, self.accounts)
+        self.practice_sync = PracticeSync(db, self.accounts)
+        self.learning_plan = LearningPlan(db,self.accounts)
+        self.study_today = StudyToday(db, self.accounts)
+        self.learning_report = LearningReport(db, self.accounts)
+        self.vocabulary_coach = VocabularyCoach(db,self.accounts,study_transcriber,(live_conversation_models or {}).get("turn"),coach_fallback)
         self.reviews = Reviews(db, self.accounts, self.vocabulary)
         self.progress = Progress(db, self.accounts)
         self.exams = Exams(db, self.accounts)
@@ -58,6 +74,10 @@ class PostgresBackend(UnconfiguredBackend):
         self.learning_storage = learning_storage
         self.illustrations = LearningImages(db, self.accounts, illustration_storage)
         self.admin_import = AdminImport(db, self.accounts, learning_storage)
+        self.admin_path_lessons = AdminPathLessons(db, self.accounts)
+        self.admin_study_lessons = AdminStudyLessons(db, self.accounts)
+        self.admin_delete = AdminDelete(db, self.accounts)
+        self.admin_packages = AdminPackages(db,self.accounts)
         self.cnn = HandwritingCnn(db, self.accounts, cnn_model)
         self.writing = Writing(db, self.accounts, learning_storage, self.cnn)
         self.roleplay = Roleplay(db, self.accounts, live_conversation_models)
@@ -105,7 +125,20 @@ class PostgresBackend(UnconfiguredBackend):
     def _operation_handlers(self):
         return {
             "listVocabularyPath": self.vocabulary_path.list_lessons,
+            "getVocabularyOfflinePack": self.vocabulary_path.offline_pack,
+            "listPracticeState": self.practice_sync.list,
+            "getPracticeState": self.practice_sync.get,
+            "putPracticeState": self.practice_sync.put,
+            "vocabularyCoach": self.vocabulary_coach.run,
+            "getVocabularyPlacement": self.learning_plan.placement,
+            "gradeVocabularyPlacement": self.learning_plan.grade,
+            "getVocabularyPlan": self.learning_plan.goals,
+            "getStudyToday": self.study_today.get,
+            "setVocabularyPlan": self.learning_plan.set_goal,
+            "adminCoachDraft": self.vocabulary_coach.run,
             "getVocabularyPathLesson": self.vocabulary_path.get_lesson,
+            "getWordRecall": self.vocabulary_path.recall,
+            "saveWordRecall": self.vocabulary_path.save_recall,
             "saveVocabularyPathDraft": self.vocabulary_path.save_draft,
             "submitVocabularyPath": self.vocabulary_path.submit,
             "listStudyLessons": self.study.list_lessons,
@@ -113,6 +146,7 @@ class PostgresBackend(UnconfiguredBackend):
             "submitStudyAttempt": self.study.submit,
             "studyLessonAudio": self.study.audio,
             "transcribeStudySpeech": self.study.transcribe,
+            "transcribeVocabularySpeech": self.study.transcribe,
             "getStudyOfflinePack": self.study.offline_pack,
             "listStudyDecks": self.study_tools.list_decks,
             "getStudyDeck": self.study_tools.get_deck,
@@ -170,12 +204,30 @@ class PostgresBackend(UnconfiguredBackend):
             "adminUpdateReport": self.feedback.update,
             "uploadLearningMedia": self.admin_import.upload,
             "startImport": self.admin_import.start,
+            "adminListPathLessons": self.admin_path_lessons.list,
+            "adminDeleteContent": self.admin_delete.delete,
+            "adminListStudyLessons": self.admin_study_lessons.list,
+            "adminCreateStudyLessons": self.admin_study_lessons.create_many,
+            "adminGetStudyLesson": self.admin_study_lessons.get,
+            "adminSaveStudyLesson": self.admin_study_lessons.save,
+            "adminTransitionStudyLesson": self.admin_study_lessons.transition,
+            "adminListContentPackages": self.admin_packages.list,
+            "adminGetContentPackage": self.admin_packages.get,
+            "adminSearchPathWords": self.admin_path_lessons.search_words,
+            "stageContentPackage": self.admin_packages.stage,
+            "commitContentPackage": self.admin_packages.commit,
+            "adminGetPathLesson": self.admin_path_lessons.get,
+            "adminSavePathLesson": self.admin_path_lessons.save,
+            "adminTransitionPathLesson": self.admin_path_lessons.transition,
             "getImport": self.admin_import.get,
+            "listMyImports": self.admin_import.recent,
+            "getImportSource": self.admin_import.source,
             "mapImport": self.admin_import.map,
             "validateImport": self.admin_import.validate,
             "getImportRows": self.admin_import.rows,
             "confirmImport": self.admin_import.confirm,
             "adminOverview": self.admin.overview,
+            "adminLearningReport": self.learning_report.get,
             "adminArchiveContent": self.admin.archive,
             "adminListContentRevisions": self.admin.list_revisions,
             "adminGetContentRevision": self.admin.get_revision,
@@ -190,6 +242,7 @@ class PostgresBackend(UnconfiguredBackend):
             "adminListQuestions": self.admin.questions,
             "adminGetQuestion": self.admin.get_question,
             "transitionContent": self.admin.transition,
+            "adminBulkTransitionContent": self.admin_packages.bulk_transition,
             "listScenarios": self.admin.scenarios,
             "startRoleplay": self.roleplay.start,
             "listRoleplay": self.roleplay.list,
@@ -230,6 +283,7 @@ class PostgresBackend(UnconfiguredBackend):
             "uploadLearningImage": self.illustrations.upload,
             "adminPreviewLearningImage": self.illustrations.admin_preview,
             "getLearningImage": self.illustrations.learner_link,
+            "getOfflineLearningImage": self.illustrations.learner_offline,
             "adminPreviewExamAudio": self.media.preview_exam_audio,
         }
 
@@ -270,4 +324,5 @@ def postgres_backend_from_env() -> PostgresBackend | UnconfiguredBackend:
         deletion_enabled=os.getenv("HANYU_DELETION_ENABLED") == "1",
         live_conversation_models=conversation_models(),
         study_transcriber=GeminiConversation(gemini_key) if gemini_key else None,
+        coach_fallback=fallback_from_env(),
     )

@@ -93,7 +93,7 @@ class _StudyCatalogScreenState extends State<StudyCatalogScreen> {
           ),
           sidebarFirstOnNarrow: true,
           aside: LearnerSurface(
-            color: softSurface,
+            color: context.hanyu.soft,
             child: DropdownButtonFormField<StudyKind?>(
               initialValue: kind,
               isExpanded: true,

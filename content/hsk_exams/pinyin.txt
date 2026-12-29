@@ -1,0 +1,19 @@
+# Word readings for the HSK 1 and 2 papers, joined and toned as HSK prints them.
+一 yī|二 èr|三 sān|四 sì|五 wǔ|六 liù|七 qī|八 bā|九 jiǔ|十 shí|两 liǎng|几 jǐ|半 bàn
+十三 shísān|三十 sānshí|二十 èrshí|四十 sìshí|十四 shísì
+块 kuài|钱 qián|点 diǎn|分 fēn|月 yuè|号 hào|岁 suì|年 nián|本 běn|口 kǒu|个 gè|家 jiā
+商店 shāngdiàn|学校 xuéxiào|医院 yīyuàn|饭店 fàndiàn|公司 gōngsī|机场 jīchǎng|宾馆 bīnguǎn|房间 fángjiān
+我 wǒ|你 nǐ|他 tā|她 tā|我们 wǒmen|的 de|了 le|呢 ne|吧 ba|很 hěn|太 tài|不 bù|没 méi|都 dōu|也 yě|是 shì|有 yǒu|在 zài|和 hé|从 cóng|对 duì|给 gěi|让 ràng|离 lí|比 bǐ|就是 jiùshì
+同学 tóngxué|老师 lǎoshī|女儿 nǚ'ér|儿子 érzi|妈妈 māma|爸爸 bàba|姐姐 jiějie|妹妹 mèimei|丈夫 zhàngfu|医生 yīshēng|学生 xuésheng|人 rén|中国人 Zhōngguó rén|中国 Zhōngguó|李月 Lǐ Yuè|小李 Xiǎo Lǐ
+星期三 xīngqīsān|星期四 xīngqīsì|星期五 xīngqīwǔ|星期六 xīngqīliù|星期日 xīngqīrì|三月 sān yuè
+下雨 xià yǔ|下雪 xià xuě|热 rè|冷 lěng|阴 yīn|晴 qíng|白 bái|新 xīn|天 tiān
+坐 zuò|火车 huǒchē|出租车 chūzūchē|飞机 fēijī|车 chē|公共汽车 gōnggòng qìchē|走路 zǒu lù|走 zǒu
+苹果 píngguǒ|米饭 mǐfàn|鸡蛋 jīdàn|面包 miànbāo|牛肉 niúròu|羊肉 yángròu|鱼 yú|西瓜 xīguā|咖啡 kāfēi|茶 chá|牛奶 niúnǎi|水 shuǐ
+椅子 yǐzi|桌子 zhuōzi|上面 shàngmiàn|下面 xiàmiàn|上 shang|里 li|外面 wàimiàn|旁边 pángbiān
+哪国人 nǎ guó rén|叫 jiào|爱 ài|对不起 duìbuqǐ|谢谢 xièxie|没关系 méi guānxi|再见 zàijiàn|请坐 qǐng zuò|请 qǐng|请问 qǐngwèn
+多大 duō dà|高兴 gāoxìng|怎么 zěnme|什么 shénme|多少 duōshao|去 qù|看书 kàn shū|看 kàn|看电影 kàn diànyǐng|书 shū
+这 zhè|这些 zhèxiē|这个 zhège|衣服 yīfu|喜欢 xǐhuan|漂亮 piàoliang|睡觉 shuì jiào|工作 gōngzuò|字 zì|写 xiě|住 zhù|喝 hē
+生病 shēng bìng|要 yào|上班 shàng bān|累 lèi|向 xiàng|左 zuǒ|右 yòu|前 qián|后 hòu|分钟 fēnzhōng|小时 xiǎoshí|电视 diànshì
+杯子 bēizi|手机 shǒujī|手表 shǒubiǎo|大 dà|多 duō|长 cháng|远 yuǎn|休息 xiūxi|可能 kěnéng|走得 zǒu de|慢 màn|快 kuài|早 zǎo|近 jìn|等等 děngdeng|等 děng|一下 yíxià
+正在 zhèngzài|已经 yǐjīng|非常 fēicháng|一起 yìqǐ|打电话 dǎ diànhuà|以前 yǐqián|每天 měi tiān|每个 měi gè|说 shuō|不能 bù néng|再 zài|所以 suǒyǐ|现在 xiànzài|早上 zǎoshang|晚上 wǎnshang
+今天 jīntiān|今年 jīnnián|来 lái|告诉 gàosu|旅游 lǚyóu|干净 gānjìng|有点儿 yǒudiǎnr|点儿 diǎnr|贵 guì|小 xiǎo|跳舞 tiào wǔ|学 xué|游泳 yóu yǒng|做 zuò|跑步 pǎo bù|唱歌 chàng gē|穿 chuān|好吃 hǎochī|到 dào|认识 rènshi

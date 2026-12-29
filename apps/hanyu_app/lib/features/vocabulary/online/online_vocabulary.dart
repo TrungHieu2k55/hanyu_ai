@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_navigation.dart';
 import '../../../shared/online/online_widgets.dart';
+import '../../../shared/ui_tokens.dart';
 import '../../../shared/widgets/learner_surface.dart';
 import '../../../shared/widgets/pronunciation_button.dart';
 import '../../../shared/widgets/status_panel.dart';
@@ -18,12 +19,16 @@ class OnlineVocabulary extends StatefulWidget {
     required this.soundEnabled,
     this.onReviewChanged,
     this.showHeading = true,
+    this.sideColumn = false,
   });
 
   final LearnerApi api;
   final bool soundEnabled;
   final VoidCallback? onReviewChanged;
   final bool showHeading;
+
+  /// Beside another page's content, so the heading is a section heading.
+  final bool sideColumn;
 
   @override
   State<OnlineVocabulary> createState() => _OnlineVocabularyState();
@@ -136,8 +141,13 @@ class _OnlineVocabularyState extends State<OnlineVocabulary> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (widget.showHeading) ...[
-        Text('Tra từ điển', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 16),
+        Text(
+          'Tra từ điển',
+          style: widget.sideColumn
+              ? Theme.of(context).textTheme.titleLarge
+              : Theme.of(context).textTheme.headlineMedium,
+        ),
+        SizedBox(height: widget.sideColumn ? 12 : 16),
       ],
       TextField(
         controller: search,
@@ -181,7 +191,9 @@ class _OnlineVocabularyState extends State<OnlineVocabulary> {
             ),
         ],
       ),
+      const SizedBox(height: 8),
       OnlineLink(
+        leading: const ToneIcon(Icons.bookmark_rounded),
         'Từ đã lưu và từ riêng',
         OnlineSavedWords(api: widget.api, onSavedChanged: _markSaved),
       ),
@@ -248,54 +260,87 @@ class _OnlineVocabularyState extends State<OnlineVocabulary> {
     );
   }
 
-  Widget _wordCard(String id, Json word) => LearnerSurface(
-    key: ValueKey(id),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          word['hanzi'] as String,
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        Text('${word['pinyin']} · ${word['vietnamese']}'),
-        if (word['hsk_level'] case final int wordLevel) Text('HSK $wordLevel'),
-        TextButton(
-          onPressed: () => openOnlinePage(
-            context,
-            'Chi tiết từ',
-            OnlineWordDetail(
-              api: widget.api,
-              id: id,
-              soundEnabled: widget.soundEnabled,
-              onSavedChanged: (active) => _markSaved(id, active),
+  Widget _wordCard(String id, Json word) {
+    final type = Theme.of(context).textTheme;
+    final colors = context.hanyu;
+    final hanzi = word['hanzi'] as String;
+    return LearnerSurface(
+      key: ValueKey(id),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(hanzi, style: type.headlineMedium),
+                    Text(
+                      word['pinyin'] as String? ?? '',
+                      style: type.titleSmall?.copyWith(
+                        color: colors.interactive,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      word['vietnamese'] as String? ?? '',
+                      style: type.bodyLarge,
+                    ),
+                    if (word['hsk_level'] case final int wordLevel)
+                      Text(
+                        'HSK $wordLevel',
+                        style: type.bodyMedium?.copyWith(color: colors.muted),
+                      ),
+                  ],
+                ),
+              ),
+              PronunciationButton(
+                hanzi: hanzi,
+                soundEnabled: widget.soundEnabled,
+                soundSettingsLabel: 'Sửa hồ sơ và âm thanh',
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (saved[id] ?? word['learning_item_id'] != null)
+            Row(
+              children: [
+                Icon(Icons.check_circle, size: 20, color: colors.success),
+                const SizedBox(width: 8),
+                const Expanded(child: Text('Đã lưu vào bộ ôn')),
+              ],
+            )
+          else
+            OnlineAction(
+              label: 'Lưu vào bộ ôn',
+              secondary: true,
+              intent: 'save:$id',
+              submit: (key) async {
+                await widget.api.write('/v1/learning-items', key, {
+                  'source': {'kind': 'canonical', 'entry_id': id},
+                });
+                _markSaved(id, true);
+              },
             ),
+          TextButton(
+            onPressed: () => openOnlinePage(
+              context,
+              'Chi tiết từ',
+              OnlineWordDetail(
+                api: widget.api,
+                id: id,
+                soundEnabled: widget.soundEnabled,
+                onSavedChanged: (active) => _markSaved(id, active),
+              ),
+            ),
+            child: const Text('Xem mục từ'),
           ),
-          child: const Text('Xem mục từ'),
-        ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: PronunciationButton(
-            hanzi: word['hanzi'] as String,
-            soundEnabled: widget.soundEnabled,
-            soundSettingsLabel: 'Sửa hồ sơ và âm thanh',
-          ),
-        ),
-        if (saved[id] ?? word['learning_item_id'] != null)
-          const Text('Đã lưu vào bộ ôn')
-        else
-          OnlineAction(
-            label: 'Lưu vào bộ ôn',
-            intent: 'save:$id',
-            submit: (key) async {
-              await widget.api.write('/v1/learning-items', key, {
-                'source': {'kind': 'canonical', 'entry_id': id},
-              });
-              _markSaved(id, true);
-            },
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 
   void _markSaved(String id, bool active) {
     if (!mounted) return;

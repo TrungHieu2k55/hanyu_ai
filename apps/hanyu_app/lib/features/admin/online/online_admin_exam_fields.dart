@@ -5,7 +5,11 @@ import '../../../shared/online/online_navigation.dart';
 import '../../exam/data/local_exam_packages.dart';
 
 import 'admin_illustration_field.dart';
+import 'admin_list.dart';
+import 'exam_audio_batch.dart';
+import 'exam_sheet_import.dart';
 import 'online_admin_audio_upload.dart';
+import 'online_admin_content_fields.dart';
 
 class AdminAudioPreview extends StatelessWidget {
   const AdminAudioPreview({
@@ -26,7 +30,7 @@ class AdminAudioPreview extends StatelessWidget {
     label: 'Nghe thử audio',
     secondary: true,
     load: (_) async {
-      final data = await api.get('/v1/admin/media/' + mediaId + '/preview');
+      final data = await api.get('/v1/admin/media/$mediaId/preview');
       return data['url'] as String;
     },
   );
@@ -78,28 +82,78 @@ class AdminExamFields extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (field, label, limit) in [
-          ('source', 'Nguồn đề', 500),
-          ('license', 'Quyền sử dụng', 2000),
-        ]) ...[
-          TextFormField(
-            initialValue: content[field] as String?,
-            decoration: InputDecoration(labelText: label),
-            maxLength: limit,
-            validator: (value) => value == null || value.trim().isEmpty
-                ? 'Cần nhập ' + label.toLowerCase() + '.'
-                : null,
-            onChanged: (text) => onChanged({...content, field: text}),
-          ),
-          const SizedBox(height: 8),
-        ],
+        AdminFieldPairs(
+          children: [
+            for (final (field, label, limit) in [
+              ('source', 'Nguồn đề', 500),
+              ('license', 'Quyền sử dụng', 2000),
+            ])
+              AdminTextField(
+                key: ValueKey(field),
+                label: label,
+                value: content[field] as String? ?? '',
+                limit: limit,
+                onChanged: (text) => onChanged({...content, field: text}),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Câu hỏi (${questions.length}/20)',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 4),
         Text(
           '${listening.length}/10 câu nghe · ${questions.length - listening.length}/10 câu đọc',
         ),
         if (missingAudio > 0) ...[
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text('$missingAudio câu nghe cần gắn audio trước khi công bố.'),
         ],
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              icon: const Icon(Icons.upload_file_outlined),
+              label: const Text('Nhập từ Excel'),
+              onPressed: () async {
+                final imported = await showExamSheetImport(
+                  context,
+                  current: questions,
+                );
+                if (imported != null && context.mounted) _replace(imported);
+              },
+            ),
+            if (listening.isNotEmpty)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.library_music_outlined),
+                label: const Text('Gắn nhiều audio'),
+                onPressed: () async {
+                  final audio = await showExamAudioBatch(
+                    context,
+                    api: api,
+                    listening: listening.toList(),
+                  );
+                  if (audio == null || !context.mounted) return;
+                  _replace([
+                    for (final question in questions)
+                      switch (audio[question['position']]) {
+                        final String id => {...question, 'audio_media_id': id},
+                        null => question,
+                      },
+                  ]);
+                },
+              ),
+            if (available.isNotEmpty)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Thêm câu hỏi'),
+                onPressed: () => edit(),
+              ),
+          ],
+        ),
         if (questions.isEmpty && level >= 1 && level <= 3) ...[
           const SizedBox(height: 12),
           OutlinedButton(
@@ -156,13 +210,6 @@ class AdminExamFields extends StatelessWidget {
               },
             ),
           ),
-        if (available.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: () => edit(),
-            child: const Text('Thêm câu hỏi'),
-          ),
-        ],
       ],
     );
   }
@@ -219,9 +266,8 @@ class _QuestionDialogState extends State<_QuestionDialog> {
   late final explanation = TextEditingController(
     text: widget.question?['explanation'] as String?,
   );
-  late final audio = TextEditingController(
-    text: widget.question?['audio_media_id'] as String?,
-  );
+  late String? audioId = widget.question?['audio_media_id'] as String?;
+  bool uploadingAudio = false;
   late final options = List.generate(
     4,
     (i) => TextEditingController(
@@ -231,7 +277,7 @@ class _QuestionDialogState extends State<_QuestionDialog> {
 
   @override
   void dispose() {
-    for (final controller in [prompt, explanation, audio, ...options]) {
+    for (final controller in [prompt, explanation, ...options]) {
       controller.dispose();
     }
     super.dispose();
@@ -242,7 +288,6 @@ class _QuestionDialogState extends State<_QuestionDialog> {
     String label,
     int limit, {
     int lines = 1,
-    bool optional = false,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: TextFormField(
@@ -251,16 +296,8 @@ class _QuestionDialogState extends State<_QuestionDialog> {
       minLines: 1,
       maxLines: lines,
       decoration: InputDecoration(labelText: label),
-      validator: (value) {
-        final text = value?.trim() ?? '';
-        if (text.isEmpty) return optional ? null : 'Trường này là bắt buộc.';
-        if (optional &&
-            !RegExp(r'^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$')
-                .hasMatch(text)) {
-          return 'Dán mã từ màn Tải audio học liệu.';
-        }
-        return null;
-      },
+      validator: (value) =>
+          (value?.trim().isEmpty ?? true) ? 'Trường này là bắt buộc.' : null,
     ),
   );
 
@@ -275,9 +312,7 @@ class _QuestionDialogState extends State<_QuestionDialog> {
       'explanation': explanation.text.trim(),
       'illustration': illustration,
       'illustration_required': illustrationRequired,
-      'audio_media_id': kind == 'listening' && audio.text.trim().isNotEmpty
-          ? audio.text.trim()
-          : null,
+      'audio_media_id': kind == 'listening' ? audioId : null,
     });
   }
 
@@ -311,7 +346,9 @@ class _QuestionDialogState extends State<_QuestionDialog> {
                 DropdownMenuItem(value: 'listening', child: Text('Nghe')),
                 DropdownMenuItem(value: 'reading', child: Text('Đọc')),
               ],
-              onChanged: (value) => setState(() => kind = value!),
+              onChanged: uploadingAudio
+                  ? null
+                  : (value) => setState(() => kind = value!),
             ),
             const SizedBox(height: 12),
             field(prompt, 'Nội dung câu hỏi', 2000, lines: 3),
@@ -343,23 +380,25 @@ class _QuestionDialogState extends State<_QuestionDialog> {
             const SizedBox(height: 12),
             field(explanation, 'Giải thích sau khi chấm', 4000, lines: 4),
             if (kind == 'listening') ...[
-              field(audio, 'Mã audio học liệu', 36, optional: true),
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: audio,
-                builder: (context, value, _) {
-                  final id = value.text.trim();
-                  if (!AdminAudioPreview.validId(id))
-                    return const SizedBox.shrink();
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: AdminAudioPreview(api: widget.api, mediaId: id),
-                  );
-                },
-              ),
+              if (audioId case final String id) ...[
+                AdminAudioPreview(api: widget.api, mediaId: id),
+                const SizedBox(height: 8),
+              ],
               AdminAudioUpload(
+                key: const ValueKey('question-audio'),
                 api: widget.api,
-                onUploaded: (id) => audio.text = id,
+                attached: audioId != null,
+                onUploaded: (id) => setState(() => audioId = id),
+                onBusyChanged: (busy) => setState(() => uploadingAudio = busy),
               ),
+              if (audioId != null)
+                TextButton.icon(
+                  onPressed: uploadingAudio
+                      ? null
+                      : () => setState(() => audioId = null),
+                  icon: const Icon(Icons.link_off_rounded),
+                  label: const Text('Gỡ audio khỏi câu'),
+                ),
             ],
           ],
         ),
@@ -370,7 +409,10 @@ class _QuestionDialogState extends State<_QuestionDialog> {
         onPressed: () => Navigator.of(context).pop(),
         child: const Text('Hủy'),
       ),
-      FilledButton(onPressed: save, child: const Text('Áp dụng vào bản soạn')),
+      FilledButton(
+        onPressed: uploadingAudio ? null : save,
+        child: const Text('Áp dụng vào bản soạn'),
+      ),
     ],
   );
 }

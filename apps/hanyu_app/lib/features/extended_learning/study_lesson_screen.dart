@@ -14,7 +14,7 @@ import '../../shared/widgets/status_panel.dart';
 import '../practice/domain/local_practice.dart';
 import '../practice/presentation/recording_controls.dart';
 import 'study_lesson.dart';
-import 'study_preview.dart';
+import 'domain/study_preview.dart';
 import 'study_preview_controller.dart';
 
 class StudyLessonScreen extends ConsumerStatefulWidget {
@@ -113,7 +113,7 @@ class _StudyLessonScreenState extends ConsumerState<StudyLessonScreen> {
                 Text(
                   hanzi,
                   style: Theme.of(context).textTheme.headlineMedium
-                      ?.copyWith(color: brandInk),
+                      ?.copyWith(color: context.hanyu.heading),
                 ),
               ],
               if (lesson.pinyin case final pinyin?)
@@ -166,7 +166,7 @@ class _StudyLessonScreenState extends ConsumerState<StudyLessonScreen> {
                               minimumSize: const Size(0, 48),
                               alignment: Alignment.centerLeft,
                               backgroundColor: index == selected
-                                  ? softSurface
+                                  ? context.hanyu.soft
                                   : null,
                             ),
                             child: Semantics(
@@ -244,7 +244,7 @@ class _StudyLessonScreenState extends ConsumerState<StudyLessonScreen> {
           ),
         ),
         aside: LearnerSurface(
-          color: softSurface,
+          color: context.hanyu.soft,
           child: Material(
             type: MaterialType.transparency,
             child: Column(

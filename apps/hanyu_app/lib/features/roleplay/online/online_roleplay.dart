@@ -16,6 +16,7 @@ import '../../extended_learning/online/online_study.dart';
 import '../../practice/domain/local_practice.dart';
 import '../../practice/presentation/recording_controls.dart';
 import '../../vocabulary/online/online_saved_words.dart';
+import '../presentation/conversation_summary.dart';
 import '../presentation/voice_conversation_layout.dart';
 
 import 'online_roleplay_samples.dart';
@@ -84,9 +85,7 @@ class OnlineRoleplay extends StatelessWidget {
               icon: Icons.forum_outlined,
               highlighted: true,
               title: 'Luyện giao tiếp theo tình huống',
-              message: level > 3
-                  ? 'Hội thoại AI hiện dùng bài ở mức HSK 3. Bạn có thể nói hoặc nhập câu trả lời.'
-                  : 'Chọn tình huống, xem vai của bạn rồi luyện bằng giọng nói hoặc nhập chữ.',
+              message: 'Chọn tình huống, xem vai của bạn rồi luyện bằng giọng nói hoặc nhập chữ.',
             ),
             const SizedBox(height: 16),
             for (final scenario in scenarios)
@@ -95,7 +94,7 @@ class OnlineRoleplay extends StatelessWidget {
                 child: _ScenarioCard(
                   scenario: scenario,
                   api: api,
-                  level: level.clamp(1, 3),
+                  level: level.clamp(1, 6),
                   soundEnabled: soundEnabled,
                 ),
               ),
@@ -457,6 +456,8 @@ class _ConversationState extends State<_Conversation>
   Timer? sendTimer;
   AudioPlayer? player;
   int playbackRequest = 0;
+  String? voicingTurn, voiceJob;
+  final voices = <String, String>{};
   final requestKeys = <String, String>{};
 
   String keyFor(String intent) =>
@@ -538,6 +539,69 @@ class _ConversationState extends State<_Conversation>
     }
   }
 
+  /// Asks for the spoken reply after its text is already on screen. The page
+  /// itself is not reloaded, so typing and recording carry on undisturbed.
+  Future<void> voiceReply(Json turn) async {
+    final turnId = turn['id'] as String;
+    setState(() => voicingTurn = turnId);
+    String? mediaId;
+    try {
+      final created = await widget.api.write(
+        '$path/turns/$turnId/audio-jobs',
+        keyFor('voice:$turnId'),
+        {'text_version': turn['text_version']},
+      );
+      final id = voiceJob = created['job_id'] as String;
+      var job = created;
+      while (const {'queued', 'processing'}.contains(job['status'])) {
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+        if (!mounted || voiceJob != id) return;
+        job = await widget.api.get('/v1/jobs/$id');
+      }
+      if (!mounted || voiceJob != id || job['status'] == 'canceled') return;
+      if (job['status'] == 'completed') {
+        final updated = await widget.api.get(path);
+        mediaId =
+            jsonRows(updated, 'turns')
+                    .where((row) => row['id'] == turnId)
+                    .firstOrNull?['audio_media_id']
+                as String?;
+      }
+    } catch (_) {
+      // The voice on this device takes over below.
+    } finally {
+      if (mounted && voicingTurn == turnId) {
+        setState(() {
+          voicingTurn = voiceJob = null;
+          if (mediaId != null) voices[turnId] = mediaId;
+        });
+      }
+    }
+    if (!mounted) return;
+    if (mediaId case final id?) {
+      await playVoice(() => signedAudio(widget.api, id));
+    } else {
+      await playDeviceVoice(turn['reply_hanzi'] as String);
+    }
+  }
+
+  /// The server takes one job per conversation, so the learner's next turn
+  /// stops a voice that is still being made.
+  Future<void> dropPendingVoice() async {
+    final id = voiceJob;
+    if (id == null) return;
+    setState(() => voicingTurn = voiceJob = null);
+    try {
+      await widget.api.change(
+        'POST',
+        '/v1/jobs/$id/cancel',
+        keyFor('cancel:$id'),
+      );
+    } on LearnerApiError {
+      // It has just finished, or sending reports what is wrong.
+    }
+  }
+
   Future<void> playVoice(Future<String> Function() loadUrl) async {
     if (!canRunInView || voiceActive || recording) return;
     final request = ++playbackRequest;
@@ -568,6 +632,7 @@ class _ConversationState extends State<_Conversation>
     if (!canRunInView || startingDraft) return;
     try {
       await createDraft(() async {
+        await dropPendingVoice();
         final created = await widget.api.upload(
           '$path/transcription-jobs',
           keyFor('record:${take.id}'),
@@ -622,6 +687,7 @@ class _ConversationState extends State<_Conversation>
         setState(() => readDraft(confirmed));
       }
       if (!canRunInView) return;
+      await dropPendingVoice();
       final created = await widget.api.write(
         '$path/turn-jobs',
         keyFor("turn:${confirmed['id']}:${confirmed['version']}"),
@@ -757,9 +823,8 @@ class _ConversationState extends State<_Conversation>
         ).where((turn) => turn['id'] == turnId).firstOrNull;
         if (turn?['audio_media_id'] case final String mediaId) {
           unawaited(playVoice(() => signedAudio(widget.api, mediaId)));
-        } else if (turn?['reply_hanzi'] case final String text
-            when text.trim().isNotEmpty) {
-          unawaited(playDeviceVoice(text));
+        } else if (turn != null) {
+          unawaited(voiceReply(turn));
         }
       }
     } catch (error) {
@@ -784,7 +849,7 @@ class _ConversationState extends State<_Conversation>
       final opening = scenario['opening'] as Json;
       final activeJob =
           jobId ??
-          (data['active_job_id'] == handledJob
+          ({handledJob, voiceJob}.contains(data['active_job_id'])
               ? null
               : data['active_job_id'] as String?);
       final currentDraft = draft;
@@ -797,7 +862,10 @@ class _ConversationState extends State<_Conversation>
               (currentDraft['confirmed_text'] as String? ?? '').isEmpty);
       final pending = activeJob != null || loadingResult;
       final recorded = audio;
-      final turns = jsonRows(data, 'turns');
+      final turns = [
+        for (final turn in jsonRows(data, 'turns'))
+          {...turn, 'audio_media_id': ?voices[turn['id']]},
+      ];
       final latestId = turns.lastOrNull?['id'];
       if (revealTurnId != null && latestId == revealTurnId) {
         revealTurnId = null;
@@ -877,7 +945,12 @@ class _ConversationState extends State<_Conversation>
                 ),
                 if (turn['content_score'] case final int score)
                   Text('Độ khớp nội dung câu mẫu: $score/100'),
-                if (turn['audio_media_id'] == null && widget.soundEnabled)
+                if (voicingTurn == turn['id'])
+                  const ConversationStatus(
+                    icon: Icons.graphic_eq_rounded,
+                    message: 'Đang tạo giọng đọc…',
+                  )
+                else if (turn['audio_media_id'] == null && widget.soundEnabled)
                   TextButton.icon(
                     onPressed:
                         recording || voiceActive || startingDraft || pending
@@ -887,6 +960,7 @@ class _ConversationState extends State<_Conversation>
                     label: const Text('Nghe bằng giọng trên máy'),
                   ),
                 if (turn['audio_media_id'] == null &&
+                    voicingTurn == null &&
                     data['status'] == 'active' &&
                     !recording &&
                     !voiceActive &&
@@ -894,7 +968,7 @@ class _ConversationState extends State<_Conversation>
                     !pending)
                   OnlineAction(
                     secondary: true,
-                    label: 'Thử lại giọng đọc',
+                    label: 'Tạo giọng đọc',
                     intent: 'voice:${turn['id']}:${turn['text_version']}',
                     submit: (key) async {
                       final created = await widget.api.write(
@@ -1151,7 +1225,13 @@ class _ConversationState extends State<_Conversation>
               },
             ),
           ],
-          if (data['status'] != 'active') const Text('Phiên đã kết thúc.'),
+          if (data['status'] != 'active' && !pending) ...[
+            const SizedBox(height: 12),
+            ConversationSummary(
+              turns: turns,
+              soundEnabled: widget.soundEnabled,
+            ),
+          ],
         ],
       );
     },

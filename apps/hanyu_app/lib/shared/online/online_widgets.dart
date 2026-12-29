@@ -11,6 +11,8 @@ class OnlineAction extends StatelessWidget {
     required this.submit,
     this.enabled = true,
     this.secondary = false,
+    this.quiet = false,
+    this.compact = false,
     this.readableBusyLabel = false,
     this.busyLabel = 'Đang lưu…',
   });
@@ -18,7 +20,7 @@ class OnlineAction extends StatelessWidget {
   final String label, busyLabel;
   final String intent;
   final Future<void> Function(String) submit;
-  final bool enabled, secondary, readableBusyLabel;
+  final bool enabled, secondary, quiet, compact, readableBusyLabel;
 
   @override
   Widget build(BuildContext context) => AsyncCommitButton(
@@ -28,6 +30,8 @@ class OnlineAction extends StatelessWidget {
     onCommit: submit,
     enabled: enabled,
     secondary: secondary,
+    quiet: quiet,
+    compact: compact,
     readableBusyLabel: readableBusyLabel,
     describeError: onlineError,
   );
@@ -39,7 +43,11 @@ class OnlineData extends StatelessWidget {
     required this.future,
     required this.retry,
     required this.content,
+    this.statusPadding = EdgeInsets.zero,
   });
+
+  /// Space around the loading and error states, not the loaded content.
+  final EdgeInsetsGeometry statusPadding;
 
   final Future<Json> future;
   final VoidCallback retry;
@@ -50,20 +58,26 @@ class OnlineData extends StatelessWidget {
     future: future,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return const Center(
-          child: CircularProgressIndicator(semanticsLabel: 'Đang tải'),
+        return Padding(
+          padding: statusPadding,
+          child: const Center(
+            child: CircularProgressIndicator(semanticsLabel: 'Đang tải'),
+          ),
         );
       }
       if (snapshot.hasError) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(
-              liveRegion: true,
-              child: Text(onlineError(snapshot.error!)),
-            ),
-            TextButton(onPressed: retry, child: const Text('Thử lại')),
-          ],
+        return Padding(
+          padding: statusPadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Text(onlineError(snapshot.error!)),
+              ),
+              TextButton(onPressed: retry, child: const Text('Thử lại')),
+            ],
+          ),
         );
       }
       return content(snapshot.requireData);

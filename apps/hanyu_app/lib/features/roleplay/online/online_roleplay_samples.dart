@@ -5,7 +5,7 @@ import '../../../shared/ui_tokens.dart';
 import '../../../shared/widgets/learner_surface.dart';
 import '../../../shared/widgets/pronunciation_button.dart';
 import '../../practice/domain/local_practice.dart';
-import '../../practice/presentation/practice_widgets.dart';
+import '../../practice/presentation/local_audio_player.dart';
 import '../../practice/presentation/recording_controls.dart';
 import '../data/sample_scenarios.dart';
 import '../domain/scenario.dart';
@@ -21,15 +21,12 @@ class OnlineRoleplaySamples extends StatelessWidget {
     items: [
       for (final (index, scenario) in sampleScenarios.indexed)
         (
-          Icon(
-            const [
-              Icons.luggage_outlined,
-              Icons.directions_outlined,
-              Icons.shopping_bag_outlined,
-              Icons.handshake_outlined,
-            ][index],
-            size: 20,
-          ),
+          const [
+            ToneIcon(Icons.luggage_rounded, tone: HanyuTone.indigo),
+            ToneIcon(Icons.directions_rounded),
+            ToneIcon(Icons.shopping_bag_rounded, tone: HanyuTone.amber),
+            ToneIcon(Icons.handshake_rounded, tone: HanyuTone.rose),
+          ][index],
           scenario.title,
           scenario.goal,
           _SamplePractice(scenario: scenario, soundEnabled: soundEnabled),

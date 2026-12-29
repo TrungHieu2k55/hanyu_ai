@@ -1,5 +1,6 @@
 import asyncio
 import unittest
+from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -14,6 +15,8 @@ from test_api import png, wav
 from test_ocr_postgres import DSN, TERMS, FixtureImages, TestTokens, run_async
 
 from app.backend import PostgresBackend
+from app.features.admin.admin_import import AdminImport
+from app.core.errors import ApiError
 from app.features.ocr.cleanup_ocr import clean_batch
 from app.features.roleplay.conversation import ConversationWorker
 from app.features.roleplay.conversation_providers import TransientConversationError
@@ -29,7 +32,7 @@ class FixtureModel:
 
     def logits(self, image):
         assert image
-        return [0.0, 2.0, 1.0]
+        return [0.0, 2.0, 1.0, -1.0]
 
 
 class FixtureVoice:
@@ -376,6 +379,13 @@ class ExamTests(unittest.TestCase):
         )
         self.assertEqual(summary.status_code, 200, summary.text)
         self.assertNotIn("correct_index", summary.text)
+        self.assertEqual(
+            {k: summary.json()["items"][0][k] for k in ("test_title", "hsk_level")},
+            {
+                "test_title": original.json()["title"],
+                "hsk_level": original.json()["hsk_level"],
+            },
+        )
         question = self.client.get(
             f"/v1/admin/questions/{summary.json()['items'][0]['question_id']}",
             headers=h,
@@ -521,6 +531,14 @@ class ExamTests(unittest.TestCase):
         started = self.client.post(root, headers=key, json=payload)
         self.assertEqual(started.status_code, 201, started.text)
         session = started.json()
+        advanced = self.client.post(
+            root, headers=self.headers("b"), json={**payload, "hsk_level": 6}
+        )
+        self.assertEqual(advanced.status_code, 201, advanced.text)
+        self.assertEqual(advanced.json()["hsk_level"], 6)
+        self.assertNotIn("hsk_level", advanced.json()["scenario"])
+        listed = self.client.get(root, headers=self.headers("b")).json()["items"]
+        self.assertEqual(listed[0]["hsk_level"], 6)
         endpoint = f"{root}/{session['id']}"
         self.assertEqual(
             self.client.get(endpoint, headers=self.headers("b")).status_code, 404
@@ -626,7 +644,7 @@ class ExamTests(unittest.TestCase):
 
     def test_scenario_seed_greetings_stays_draft_until_admin_publishes(self):
         seed_path = (
-            Path(__file__).resolve().parents[3] / "supabase/seed/dev-greeting-scenario.sql"
+            Path(__file__).parent / "fixtures/greeting-scenario.sql"
         )
         seed = seed_path.read_text(encoding="utf-8")
         self.conn.execute(seed)
@@ -726,6 +744,15 @@ class ExamTests(unittest.TestCase):
         self.assertEqual(session["completed_turns"], 1)
         turn = session["turns"][0]
         self.assertEqual(turn["reply_vietnamese"], "Rất vui được gặp bạn.")
+        self.assertIsNone(turn["audio_media_id"], "Text must not wait for the voice")
+        voice = self.client.post(
+            f"{session_url}/turns/{turn['id']}/audio-jobs",
+            headers=self.headers(),
+            json={"text_version": turn["text_version"]},
+        )
+        self.assertEqual(voice.status_code, 202, voice.text)
+        self.assertTrue(run_async(worker.run_once()))
+        turn = self.client.get(session_url, headers=self.headers()).json()["turns"][0]
         self.assertIsNotNone(turn["audio_media_id"])
         media_url = f"/v1/media/{turn['audio_media_id']}/url"
         self.assertEqual(self.client.get(media_url, headers=self.headers()).status_code, 200)
@@ -841,6 +868,20 @@ class ExamTests(unittest.TestCase):
         self.assertEqual(m.status_code, 200, m.text)
         bad = self.client.post(path + "/validate", headers=self.headers("b"))
         self.assertEqual(bad.json()["status"], "invalid")
+        self.assertEqual(self.client.get(root,headers=self.headers("a")).status_code,403)
+        self.assertEqual(self.client.get(path+"/source",headers=self.headers("a")).status_code,403)
+        ours = self.client.get(root,headers=self.headers("b")).json()["items"]
+        self.assertIn(created.json()["id"], [entry["id"] for entry in ours])
+        preview = self.client.get(path+"/source",headers=self.headers("b")).json()
+        self.assertEqual(preview["rows"][0][0],chr(23398))
+        self.assertEqual(preview["columns"][0],"han")
+        self.assertEqual(preview["mapping"],wrong)
+        self.assertEqual(preview["errors"][0]["line_number"],2)
+        self.assertNotIn("object_key",preview)
+        self.conn.execute("UPDATE app.profiles SET role='admin' WHERE id=%s",(self.users["a"].user_id,))
+        self.assertEqual(self.client.get(path+"/source",headers=self.headers("a")).status_code,404)
+        self.assertEqual(self.client.get(root,headers=self.headers("a")).json()["items"],[])
+
         rows = self.client.get(path + "/rows", headers=self.headers("b")).json()[
             "items"
         ]
@@ -856,14 +897,31 @@ class ExamTests(unittest.TestCase):
         ok = self.client.post(path + "/validate", headers=self.headers("b"))
         self.assertEqual(ok.status_code, 200, ok.text)
         self.assertEqual(ok.json()["status"], "validated")
-        saved = self.client.post(
-            path + "/confirm",
-            headers=self.headers("b"),
-            json={
-                "expected_mapping_version": 3,
-                "validated_hash": ok.json()["validated_hash"],
-            },
-        )
+        commit_headers = self.headers("b")
+        confirmation = {
+            "expected_mapping_version":3,
+            "validated_hash":ok.json()["validated_hash"],
+        }
+        original_word = AdminImport._import_word
+
+        async def fail_after_insert(importer, tx, actor, candidate):
+            await original_word(importer, tx, actor, candidate)
+            raise ApiError(409, "SOURCE_VERSION_CONFLICT", "Simulated conflict")
+
+        with patch.object(AdminImport, "_import_word", fail_after_insert):
+            failure = self.client.post(path+"/confirm",headers=commit_headers,json=confirmation)
+        self.assertEqual(failure.status_code,409,failure.text)
+        self.assertEqual(self.client.get(path,headers=self.headers("b")).json()["status"],"validated")
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM app.vocabulary_revisions WHERE source_name='import-fixture' AND source_external_id='learn'"
+        ).fetchone()[0],0)
+        saved = self.client.post(path+"/confirm",headers=commit_headers,json=confirmation)
+        again = self.client.post(path+"/confirm",headers=commit_headers,json=confirmation)
+        self.assertEqual(again.json(),saved.json())
+        self.assertEqual(again.headers.get("Idempotency-Replayed"),"true")
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM app.vocabulary_revisions WHERE source_name='import-fixture' AND source_external_id='learn'"
+        ).fetchone()[0],1)
         self.assertEqual(saved.status_code, 200, saved.text)
         self.assertEqual(saved.json()["inserted_rows"], 1)
         self.assertEqual(
@@ -913,6 +971,53 @@ class ExamTests(unittest.TestCase):
         ).json()["items"][0]["errors"]
         self.assertEqual(row_errors[0]["code"], "SOURCE_VERSION_CONFLICT")
 
+        # A sheet without source codes updates the word it names, whatever its
+        # source, instead of adding the same word a second time.
+        def import_word(meaning, version):
+            sheet = csv.replace(b",study,", f",{meaning},".encode())
+            for old, new in ((b"import-fixture", b"typed-by-admin"),
+                             (b",learn,", ",word:\u5b66:xue2,".encode()),
+                             (b",1,", f",{version},".encode())):
+                self.assertIn(old, sheet)
+                sheet = sheet.replace(old, new, 1)
+            media = self.client.post(
+                "/v1/admin/media", headers=self.headers("b"),
+                files={"file": ("typed.csv", sheet, "text/csv")},
+                data={"kind": "import_file"},
+            ).json()
+            batch = self.client.post(root, headers=self.headers("b"),
+                                     json={"file_media_id": media["media_id"]}).json()
+            here = f"{root}/{batch['id']}"
+            self.client.patch(here + "/mapping", headers=self.headers("b"),
+                              json={"expected_mapping_version": 1, "columns": fields})
+            checked = self.client.post(here + "/validate", headers=self.headers("b")).json()
+            if checked["status"] == "invalid":
+                return checked, self.client.get(
+                    here + "/rows", headers=self.headers("b")).json()["items"][0]
+            done = self.client.post(here + "/confirm", headers=self.headers("b"), json={
+                "expected_mapping_version": 2, "validated_hash": checked["validated_hash"],
+            })
+            self.assertEqual(done.status_code, 200, done.text)
+            return done.json(), self.client.get(
+                here + "/rows", headers=self.headers("b")).json()["items"][0]
+
+        typed, typed_row = import_word("to study", "auto-1")
+        self.assertEqual((typed["inserted_rows"], typed["updated_rows"]), (0, 1))
+        self.assertEqual(typed_row["entry_id"], row["entry_id"])
+        repeated, _ = import_word("to study", "auto-1")
+        self.assertEqual((repeated["inserted_rows"], repeated["updated_rows"]), (0, 0))
+        changed, changed_row = import_word("to learn", "auto-2")
+        self.assertEqual((changed["inserted_rows"], changed["updated_rows"]), (0, 1))
+        self.assertEqual(changed_row["entry_id"], row["entry_id"])
+        self.conn.execute(
+            "UPDATE app.admin_media_uploads SET expires_at=clock_timestamp()-interval '1 minute' WHERE id=%s",
+            (upload.json()["media_id"],),
+        )
+        self.assertEqual(self.client.get(path+"/source",headers=self.headers("b")).status_code,404)
+        latest = self.client.get(root,headers=self.headers("b")).json()["items"]
+        self.assertNotIn(created.json()["id"], [entry["id"] for entry in latest])
+
+
     def test_published_cnn_attempt_and_confirmation(self):
         self.conn.execute(
             """INSERT INTO app.model_versions(model_version,status,weights_sha256,preprocess_version)
@@ -923,7 +1028,7 @@ class ExamTests(unittest.TestCase):
             "SELECT id FROM app.model_versions WHERE model_version='test-cnn'"
         ).fetchone()[0]
         identifiers = []
-        for index, hanzi in enumerate(("我", "你", "他")):
+        for index, hanzi in enumerate(("我", "你", "他", "她")):
             char = uuid4()
             identifiers.append(str(char))
             self.conn.execute(
@@ -942,7 +1047,7 @@ class ExamTests(unittest.TestCase):
             "/v1/characters", headers=self.headers(), params={"mode": "cnn"}
         )
         self.assertEqual(chars.status_code, 200, chars.text)
-        self.assertEqual(len(chars.json()["items"]), 3)
+        self.assertEqual(len(chars.json()["items"]), 4)
         key = self.headers()
         payload = {"image": ("canvas.png", png("black"), "image/png")}
         prediction = self.client.post(
@@ -954,13 +1059,18 @@ class ExamTests(unittest.TestCase):
         self.assertEqual(result["uncertainty"], "not_calibrated")
         self.assertEqual(
             [x["character_id"] for x in result["candidates"]],
-            [identifiers[i] for i in (1, 2, 0)],
+            [identifiers[i] for i in (1, 2, 0, 3)],
         )
+        # A character without a published word still gets a dictionary meaning.
+        by_hanzi = {x["hanzi"]: x for x in result["candidates"]}
+        self.assertEqual(by_hanzi["她"]["meaning_source"], "cvdict")
+        self.assertIn("cô ấy", by_hanzi["她"]["vietnamese"])
+        # Only the three strongest are stored, so a replay returns those.
         self.assertEqual(
             self.client.post(
                 "/v1/handwriting/predict", headers=key, files=payload
             ).json(),
-            result,
+            {**result, "candidates": result["candidates"][:3]},
         )
         url = f"/v1/handwriting/predictions/{result['id']}/confirm"
         self.assertEqual(
@@ -970,7 +1080,7 @@ class ExamTests(unittest.TestCase):
             404,
         )
         confirmed = self.client.post(
-            url, headers=self.headers(), json={"character_id": identifiers[1]}
+            url, headers=self.headers(), json={"character_id": identifiers[3]}
         )
         self.assertEqual(confirmed.status_code, 200, confirmed.text)
         self.assertEqual(

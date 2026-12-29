@@ -12,8 +12,12 @@ class LearnerNavigationBar extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelected,
     this.bottom = true,
+    this.newsIndex,
     super.key,
   });
+
+  /// The destination that has something new to see, marked with a dot.
+  final int? newsIndex;
 
   final List<String> labels;
   final int selectedIndex;
@@ -23,13 +27,14 @@ class LearnerNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: context.hanyu.surface,
+    shape: Border(top: BorderSide(color: context.hanyu.border)),
     child: SafeArea(
       top: false,
       bottom: bottom,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final labelStyle = Theme.of(context).textTheme.labelMedium!
-              .copyWith(height: 1.2);
+              .copyWith(height: 1.2, fontWeight: FontWeight.w600);
           const horizontalInset = 2.0;
           final labelWidth =
               constraints.maxWidth / labels.length - 2 * horizontalInset;
@@ -77,6 +82,7 @@ class LearnerNavigationBar extends StatelessWidget {
                         labelHeight: labelHeight,
                         horizontalInset: horizontalInset,
                         selected: selectedIndex == index,
+                        news: newsIndex == index,
                         onTap: () => onSelected(index),
                       ),
                     ),
@@ -100,6 +106,7 @@ class _Destination extends StatelessWidget {
     required this.labelStyle,
     required this.labelHeight,
     required this.horizontalInset,
+    required this.news,
   });
 
   final FigmaGlyph glyph;
@@ -107,7 +114,7 @@ class _Destination extends StatelessWidget {
   final TextStyle labelStyle;
   final double labelHeight;
   final double horizontalInset;
-  final bool selected;
+  final bool selected, news;
   final VoidCallback onTap;
 
   @override
@@ -115,7 +122,7 @@ class _Destination extends StatelessWidget {
     final color = selected ? context.hanyu.interactive : context.hanyu.muted;
     return Semantics(
       container: true,
-      label: label,
+      label: news ? '$label, có tin mới' : label,
       button: true,
       selected: selected,
       onTap: onTap,
@@ -126,7 +133,7 @@ class _Destination extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: horizontalInset,
-              vertical: 3,
+              vertical: 5,
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -141,7 +148,10 @@ class _Destination extends StatelessWidget {
                   child: Center(
                     child: SizedBox.square(
                       dimension: 24,
-                      child: FigmaIcon(glyph, color: color),
+                      child: Badge(
+                        isLabelVisible: news,
+                        child: FigmaIcon(glyph, color: color),
+                      ),
                     ),
                   ),
                 ),

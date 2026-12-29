@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math' show pi;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -12,6 +15,7 @@ import '../../../core/network/learner_api.dart';
 import '../../../shared/online/learning_illustration.dart';
 
 import 'lesson_mistake_scope.dart';
+import 'word_progress_panel.dart';
 import '../domain/path_models.dart';
 
 class LessonWordPracticeButton extends StatelessWidget {
@@ -21,12 +25,16 @@ class LessonWordPracticeButton extends StatelessWidget {
     this.enabled = true,
     this.inline = false,
     this.imageApi,
+    this.offlineImages = const {},
+    this.lessonRevisionKey,
     super.key,
   });
 
   final List<PathWord> words;
   final bool soundEnabled, enabled, inline;
   final LearnerApi? imageApi;
+  final Map<String, Uint8List> offlineImages;
+  final String? lessonRevisionKey;
 
   void _open(BuildContext context) {
     Navigator.of(context).push<void>(
@@ -35,6 +43,8 @@ class LessonWordPracticeButton extends StatelessWidget {
           words: words,
           soundEnabled: soundEnabled,
           imageApi: imageApi,
+          offlineImages: offlineImages,
+          lessonRevisionKey: lessonRevisionKey,
         ),
       ),
     );
@@ -71,9 +81,7 @@ Future<void> openSavedLessonMistakes(
   required bool soundEnabled,
 }) async {
   if (entries.isEmpty) return;
-  final mode = entries.first.kind == LessonMistakeKind.listening
-      ? _Mode.listening
-      : _Mode.meaning;
+  final mode = _Mode.values.byName(entries.first.kind.name);
   final prompts = <_Prompt>[
     for (final entry in entries)
       (word: entry.word, options: entry.options, correct: entry.correct),
@@ -83,6 +91,10 @@ Future<void> openSavedLessonMistakes(
       builder: (_) => _LessonWordPractice(
         words: const [],
         soundEnabled: soundEnabled,
+        imageApi: LessonMistakeScope.maybeOf(context)?.api,
+        revisionByWord: {
+          for (final entry in entries) entry.word: ?entry.revisionKey,
+        },
         retake: (mode: mode, prompts: prompts),
         returnLabel: 'Về sổ lỗi',
       ),
@@ -93,13 +105,44 @@ Future<void> openSavedLessonMistakes(
 enum _Mode {
   flashcard('Flashcard'),
   listening('Nghe chọn chữ'),
-  meaning('Đoán nghĩa');
+  meaning('Đoán nghĩa'),
+  hanzi('Nhập Hán tự'),
+  pinyin('Nhập Pinyin'),
+  fill('Điền từ'),
+  matching('Ghép cặp'),
+  image('Nhìn hình đoán từ'),
+  sentence('Ghép câu');
 
   const _Mode(this.label);
   final String label;
 
-  String answerFor(PathWord word) =>
-      this == listening ? word.hanzi : word.meaning;
+  bool get typed => this == hanzi || this == pinyin;
+
+  String answerFor(PathWord word) => switch (this) {
+    listening || hanzi || fill || image => word.hanzi,
+    pinyin => word.pinyin,
+    sentence => word.exampleTokens.join(),
+    _ => word.meaning,
+  };
+
+  bool supports(PathWord word) => switch (this) {
+    fill => word.example.contains(word.hanzi) && word.hanzi.isNotEmpty,
+    pinyin => word.pinyin.trim().isNotEmpty,
+    image => word.illustration != null,
+    sentence =>
+      word.exampleTokens.length >= 2 &&
+          word.exampleTokens.join() == word.example,
+    hanzi => word.meaning.trim().isNotEmpty,
+    _ => true,
+  };
+
+  String normalize(String value) => this == pinyin
+      ? value
+            .trim()
+            .toLowerCase()
+            .replaceAll(RegExp(r'\s+'), '')
+            .replaceAll('’', "'")
+      : value.trim();
 }
 
 typedef _Prompt = ({PathWord word, List<String> options, String? correct});
@@ -109,11 +152,22 @@ typedef _Retake = ({_Mode mode, List<_Prompt> prompts});
 class _PracticeRun {
   _PracticeRun(List<PathWord> words, _Mode mode)
     : prompts = words
+          .where(mode.supports)
           .map((word) {
             if (mode == _Mode.flashcard) {
               return (word: word, options: const <String>[], correct: null);
             }
             final correct = mode.answerFor(word);
+            if (mode == _Mode.sentence) {
+              return (
+                word: word,
+                options: [...word.exampleTokens]..shuffle(),
+                correct: correct,
+              );
+            }
+            if (mode.typed) {
+              return (word: word, options: const <String>[], correct: correct);
+            }
             final distractors = words.map(mode.answerFor).toSet()
               ..remove(correct);
             final shuffled = distractors.toList()..shuffle();
@@ -132,12 +186,77 @@ class _PracticeRun {
           ),
       ];
 
+  _PracticeRun.restore(this.prompts, Json json) {
+    index = json['index'] as int;
+    correctCount = json['correctCount'] as int;
+    revealed = json['revealed'] as bool;
+    selected = json['selected'] as String?;
+    final sequence = json['sentenceSelection'];
+    if (sequence is List && index >= 0 && index < prompts.length) {
+      final indices = sequence.cast<int>();
+      if (indices.toSet().length == indices.length &&
+          indices.every((i) => i >= 0 && i < prompts[index].options.length)) {
+        sentenceSelection.addAll(indices);
+      }
+    }
+    final pairs = json['matchingPairs'];
+    if (pairs is Map) {
+      for (final entry in pairs.entries) {
+        matchingPairs[int.parse(entry.key as String)] = entry.value as String;
+      }
+    }
+    if (index < 0 ||
+        index > prompts.length ||
+        correctCount < 0 ||
+        correctCount > prompts.length) {
+      throw const FormatException('Invalid practice state');
+    }
+    for (final mistake in (json['mistakes'] as List).cast<Json>()) {
+      mistakes.add((
+        prompt: prompts[mistake['index'] as int],
+        chosen: mistake['chosen'] as String,
+      ));
+    }
+  }
+
+  Json toJson() => {
+    'index': index,
+    'correctCount': correctCount,
+    'revealed': revealed,
+    'selected': selected,
+    if (sentenceSelection.isNotEmpty)
+      'sentenceSelection': [...sentenceSelection],
+    if (matchingPairs.isNotEmpty)
+      'matchingPairs': {
+        for (final entry in matchingPairs.entries)
+          entry.key.toString(): entry.value,
+      },
+    'prompts': [
+      for (final prompt in prompts)
+        {
+          'word': prompt.word.id,
+          'options': prompt.options,
+          'correct': prompt.correct,
+        },
+    ],
+    'mistakes': [
+      for (final mistake in mistakes)
+        {'index': prompts.indexOf(mistake.prompt), 'chosen': mistake.chosen},
+    ],
+  };
+
   final List<_Prompt> prompts;
   final mistakes = <_Mistake>[];
   int index = 0;
   int correctCount = 0;
+  // Only the first reveal counts as a view. Flipping back is visual only.
   bool revealed = false;
+  bool revisitingFront = false;
+  bool get showingAnswer => revealed && !revisitingFront;
   String? selected;
+  final sentenceSelection = <int>[];
+  final matchingPairs = <int, String>{};
+  int? matchingLeft;
 
   bool get finished => index == prompts.length;
 
@@ -153,8 +272,10 @@ class _PracticeRun {
   }
 
   void next() {
+    sentenceSelection.clear();
     index++;
     revealed = false;
+    revisitingFront = false;
     selected = null;
   }
 }
@@ -164,13 +285,19 @@ class _LessonWordPractice extends StatefulWidget {
     required this.words,
     required this.soundEnabled,
     this.imageApi,
+    this.offlineImages = const {},
+    this.lessonRevisionKey,
     this.retake,
+    this.revisionByWord = const {},
     this.returnLabel = 'Về kết quả ban đầu',
   });
   final List<PathWord> words;
   final bool soundEnabled;
   final LearnerApi? imageApi;
+  final Map<String, Uint8List> offlineImages;
+  final String? lessonRevisionKey;
   final _Retake? retake;
+  final Map<PathWord, String> revisionByWord;
   final String returnLabel;
 
   @override
@@ -183,16 +310,117 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
       retake.mode
     else ...[
       _Mode.flashcard,
-      for (final option in [_Mode.listening, _Mode.meaning])
-        if (widget.words.map(option.answerFor).toSet().length > 1) option,
+      for (final option in [
+        _Mode.listening,
+        _Mode.meaning,
+        _Mode.hanzi,
+        _Mode.pinyin,
+        _Mode.fill,
+        _Mode.matching,
+        if (widget.imageApi != null || widget.offlineImages.isNotEmpty)
+          _Mode.image,
+        _Mode.sentence,
+      ])
+        if (option.typed || option == _Mode.sentence
+            ? widget.words.any(option.supports)
+            : widget.words.any(option.supports) &&
+                  widget.words.map(option.answerFor).toSet().length > 1)
+          option,
     ],
   ];
   late _Mode mode = modes.first;
   final _runs = <_Mode, _PracticeRun>{};
   final _feedbackKey = GlobalKey();
+  final _typedAnswer = TextEditingController();
+  final _readyImages = <String>{};
+  LessonMistakeStore? _store;
+  bool _initialized = false;
+  bool _restoring = false;
+  late final String _sessionIdentity = widget.lessonRevisionKey == null
+      ? jsonEncode(widget.words.map((word) => word.toJson()).toList())
+      : 'lesson:${widget.lessonRevisionKey}';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    _store = LessonMistakeScope.maybeOf(context);
+    if (_store != null && widget.retake == null) {
+      _restoring = true;
+      unawaited(_restore());
+    }
+  }
+
+  Future<void> _restore() async {
+    try {
+      var snapshot = await _store!.readSession(_sessionIdentity);
+      if (snapshot == null && widget.lessonRevisionKey != null) {
+        final legacy = jsonEncode(
+          widget.words.map((word) => word.toJson()).toList(),
+        );
+        snapshot = await _store!.migrateLegacySession(legacy, _sessionIdentity);
+      }
+      if (snapshot == null || !mounted) return;
+      final restored = <_Mode, _PracticeRun>{};
+      final byId = {for (final word in widget.words) word.id: word};
+      for (final entry in (snapshot['runs'] as Json).entries) {
+        final kind = _Mode.values.byName(entry.key);
+        if (!modes.contains(kind)) continue;
+        final json = entry.value as Json;
+        final prompts = <_Prompt>[
+          for (final item in (json['prompts'] as List).cast<Json>())
+            (
+              word: byId[item['word']]!,
+              options: List<String>.from(item['options'] as List),
+              correct: item['correct'] as String?,
+            ),
+        ];
+        if (prompts.isNotEmpty) {
+          restored[kind] = _PracticeRun.restore(prompts, json);
+        }
+      }
+      final selectedMode = _Mode.values.byName(snapshot['mode'] as String);
+      setState(() {
+        _runs.addAll(restored);
+        if (modes.contains(selectedMode)) mode = selectedMode;
+        _typedAnswer.text = _runs[mode]?.selected ?? '';
+      });
+    } catch (_) {
+      // A stale or malformed draft should not prevent starting a new practice.
+    } finally {
+      if (mounted) setState(() => _restoring = false);
+    }
+  }
+
+  void _persist() {
+    final store = _store;
+    if (store == null || widget.retake != null) return;
+    final snapshot = {
+      'mode': mode.name,
+      'runs': {
+        for (final entry in _runs.entries) entry.key.name: entry.value.toJson(),
+      },
+    };
+    unawaited(
+      store.saveSession(_sessionIdentity, snapshot).catchError((Object _) {}),
+    );
+  }
+
+  @override
+  void dispose() {
+    _typedAnswer.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_restoring) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Luyện từ trong bài')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
     final retake = widget.retake;
     final run = _runs.putIfAbsent(
       mode,
@@ -215,7 +443,7 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 600),
             child: SingleChildScrollView(
-              key: ValueKey((mode, run.index, run.revealed)),
+              key: ValueKey((mode, run.index)),
               padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -242,7 +470,14 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
                                   : FontWeight.w500,
                             ),
                             onSelected: (selected) {
-                              if (selected) setState(() => mode = option);
+                              if (selected) {
+                                setState(() {
+                                  mode = option;
+                                  _typedAnswer.text =
+                                      _runs[mode]?.selected ?? '';
+                                });
+                                _persist();
+                              }
                             },
                           ),
                       ],
@@ -268,8 +503,119 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
                     const SizedBox(height: 16),
                     ...switch (mode) {
                       _Mode.flashcard => _flashcard(context, run),
-                      _Mode.listening || _Mode.meaning => _quiz(context, run),
+                      _Mode.listening ||
+                      _Mode.meaning ||
+                      _Mode.fill ||
+                      _Mode.image => _quiz(context, run),
+                      _Mode.matching => _matching(context, run),
+                      _Mode.sentence => _sentenceQuiz(context, run),
+                      _Mode.hanzi || _Mode.pinyin => _typedQuiz(context, run),
                     },
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _flipCard(_PracticeRun run) {
+    if (run.finished || mode != _Mode.flashcard) return;
+    if (run.revealed) {
+      setState(() => run.revisitingFront = !run.revisitingFront);
+      return;
+    }
+    setState(() => run.revealed = true);
+    _recordRecall(run.prompts[run.index].word, null);
+    _persist();
+  }
+
+  Widget _cardFace(BuildContext context, _PracticeRun run, bool revealed) {
+    final word = run.prompts[run.index].word;
+    final theme = Theme.of(context).textTheme;
+    final colors = context.hanyu;
+    return LearnerSurface(
+      color: revealed ? colors.soft : colors.brandPanel,
+      padding: EdgeInsets.zero,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Semantics(
+          button: true,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => _flipCard(run),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+              child: Column(
+                children: [
+                  Text(
+                    revealed ? 'Mặt đáp án' : 'Mặt trước',
+                    style: theme.labelLarge?.copyWith(
+                      color: revealed ? colors.interactive : onBrandMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  HanziFocus(word.hanzi, dark: !revealed, size: 58),
+                  const SizedBox(height: 12),
+                  if (revealed) ...[
+                    if (word.illustration case final Json image) ...[
+                      if (widget.offlineImages[image['media_id']]
+                          case final bytes?)
+                        Image.memory(bytes, height: 140, fit: BoxFit.contain)
+                      else if (widget.imageApi case final LearnerApi api)
+                        LearningIllustration(api: api, image: image),
+                      const SizedBox(height: 12),
+                    ],
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          word.pinyin,
+                          textAlign: TextAlign.center,
+                          style: theme.titleMedium?.copyWith(
+                            color: colors.interactive,
+                          ),
+                        ),
+                        PronunciationButton(
+                          hanzi: word.hanzi,
+                          soundEnabled: widget.soundEnabled,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      word.meaning,
+                      textAlign: TextAlign.center,
+                      style: theme.headlineSmall?.copyWith(
+                        color: colors.heading,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Chạm để xem lại mặt trước',
+                      style: theme.labelLarge?.copyWith(
+                        color: colors.interactive,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ] else ...[
+                    PronunciationButton(
+                      hanzi: word.hanzi,
+                      soundEnabled: widget.soundEnabled,
+                      showLabel: true,
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Chạm vào thẻ để xem nghĩa',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: onBrandMuted),
+                    ),
                   ],
                 ],
               ),
@@ -282,66 +628,29 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
 
   List<Widget> _flashcard(BuildContext context, _PracticeRun run) {
     final word = run.prompts[run.index].word;
-    final revealed = run.revealed;
     final theme = Theme.of(context).textTheme;
     final colors = context.hanyu;
+    final revealed = run.showingAnswer;
+    final side = revealed ? 1.0 : 0.0;
     return [
-      LearnerSurface(
-        color: revealed ? colors.soft : colors.brandPanel,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 26),
-        child: Column(
-          children: [
-            Text(
-              revealed ? 'Mặt đáp án' : 'Mặt trước',
-              style: theme.labelLarge?.copyWith(
-                color: revealed ? colors.interactive : onBrandMuted,
-              ),
-            ),
-            const SizedBox(height: 16),
-            HanziFocus(word.hanzi, dark: !revealed, size: 58),
-            const SizedBox(height: 12),
-            if (revealed) ...[
-              if (widget.imageApi case final LearnerApi api)
-                if (word.illustration case final Json image) ...[
-                  LearningIllustration(api: api, image: image),
-                  const SizedBox(height: 12),
-                ],
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  Text(
-                    word.pinyin,
-                    textAlign: TextAlign.center,
-                    style: theme.titleMedium?.copyWith(
-                      color: colors.interactive,
-                    ),
-                  ),
-                  PronunciationButton(
-                    hanzi: word.hanzi,
-                    soundEnabled: widget.soundEnabled,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                word.meaning,
-                textAlign: TextAlign.center,
-                style: theme.headlineSmall?.copyWith(
-                  color: colors.heading,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ] else
-              const Text(
-                'Thử nhớ nghĩa trước khi lật.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: onBrandMuted),
-              ),
-          ],
-        ),
+      TweenAnimationBuilder<double>(
+        key: ValueKey(word.id),
+        tween: Tween(begin: side, end: side),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        curve: Curves.easeInOut,
+        builder: (context, progress, _) {
+          final back = progress >= 0.5;
+          final angle = (back ? progress - 1 : progress) * pi;
+          return Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.001)
+              ..rotateY(angle),
+            child: _cardFace(context, run, back),
+          );
+        },
       ),
       if (revealed && word.example.isNotEmpty) ...[
         const SizedBox(height: 12),
@@ -374,14 +683,14 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
 
   Widget? _footer(BuildContext context, _PracticeRun run) {
     final flashcard = mode == _Mode.flashcard;
-    if (!run.finished && !flashcard && run.selected == null) return null;
+    if (!run.finished &&
+        (flashcard ? !run.showingAnswer : run.selected == null)) {
+      return null;
+    }
     final colors = context.hanyu;
-    final flip = flashcard && !run.revealed;
     final last = run.index == run.prompts.length - 1;
     final label = run.finished
         ? (run.mistakes.isEmpty ? 'Luyện lại' : 'Luyện câu sai')
-        : flip
-        ? 'Lật thẻ'
         : last
         ? 'Xem kết quả'
         : flashcard
@@ -417,7 +726,11 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
                           _practiceMistakes(run);
                         }
                       } else {
-                        setState(flip ? () => run.revealed = true : run.next);
+                        setState(() {
+                          run.next();
+                          _typedAnswer.clear();
+                        });
+                        _persist();
                       }
                     },
                     child: Text(label, textAlign: TextAlign.center),
@@ -445,26 +758,13 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
   void _selectAnswer(_PracticeRun run, String answer) {
     if (run.selected != null) return;
     final prompt = run.prompts[run.index];
+    final expected = prompt.correct;
+    final matched =
+        expected != null && mode.normalize(answer) == mode.normalize(expected);
+    if (matched) answer = expected;
     setState(() => run.choose(answer));
-    final store = LessonMistakeScope.maybeOf(context);
-    final correct = prompt.correct;
-    if (store != null && correct != null && correct != answer) {
-      unawaited(
-        _saveMistake(
-          store,
-          LessonMistake(
-            kind: mode == _Mode.listening
-                ? LessonMistakeKind.listening
-                : LessonMistakeKind.meaning,
-            word: prompt.word,
-            options: prompt.options,
-            chosen: answer,
-            correct: correct,
-            at: DateTime.now().toUtc(),
-          ),
-        ),
-      );
-    }
+    _persist();
+    _recordAnswer(prompt, answer);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final target = _feedbackKey.currentContext;
       if (mounted && target != null && identical(_runs[mode], run)) {
@@ -474,6 +774,68 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
         );
       }
     });
+  }
+
+  String? _revision(PathWord word) =>
+      widget.revisionByWord[word] ?? widget.lessonRevisionKey;
+
+  void _recordRecall(PathWord word, String? answer) {
+    final store = _store;
+    if (store == null) return;
+    unawaited(
+      store.recall
+          .record(_revision(word), word.id, mode.name, answer)
+          .catchError((Object _) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Chưa lưu được lượt luyện trên thiết bị.'),
+              ),
+            );
+          }),
+    );
+  }
+
+  void _recordAnswer(_Prompt prompt, String answer) {
+    final store = LessonMistakeScope.maybeOf(context);
+    final correct = prompt.correct;
+    if (correct != null) {
+      _recordRecall(prompt.word, answer);
+    }
+    if (store != null &&
+        correct != null &&
+        correct == answer &&
+        widget.retake != null) {
+      unawaited(
+        store.resolve(
+          LessonMistake(
+            revisionKey: _revision(prompt.word),
+            kind: LessonMistakeKind.values.byName(mode.name),
+            word: prompt.word,
+            options: prompt.options,
+            chosen: answer,
+            correct: correct,
+            at: DateTime.now().toUtc(),
+          ),
+        ),
+      );
+    }
+    if (store != null && correct != null && correct != answer) {
+      unawaited(
+        _saveMistake(
+          store,
+          LessonMistake(
+            revisionKey: _revision(prompt.word),
+            kind: LessonMistakeKind.values.byName(mode.name),
+            word: prompt.word,
+            options: prompt.options,
+            chosen: answer,
+            correct: correct,
+            at: DateTime.now().toUtc(),
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _saveMistake(
@@ -496,9 +858,294 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
     }
   }
 
+  List<Widget> _typedQuiz(BuildContext context, _PracticeRun run) {
+    final prompt = run.prompts[run.index];
+    final answered = run.selected != null;
+    final theme = Theme.of(context).textTheme;
+    final colors = context.hanyu;
+    final hanzi = mode == _Mode.hanzi;
+    return [
+      LearnerSurface(
+        color: colors.soft,
+        child: Column(
+          children: [
+            Text(
+              hanzi ? 'Nhìn nghĩa, nhớ Hán tự' : 'Nhìn chữ, nhập Pinyin có dấu',
+              style: theme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            if (hanzi)
+              Text(
+                prompt.word.meaning,
+                style: theme.headlineSmall,
+                textAlign: TextAlign.center,
+              )
+            else
+              HanziFocus(prompt.word.hanzi, size: 52),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      TextField(
+        controller: _typedAnswer,
+        maxLength: 300,
+        enabled: !answered,
+        onChanged: (_) => setState(() {}),
+        textInputAction: TextInputAction.done,
+        decoration: InputDecoration(
+          labelText: hanzi ? 'Nhập Hán tự' : 'Nhập Pinyin có dấu',
+        ),
+        onSubmitted: (value) {
+          if (value.trim().isNotEmpty) _selectAnswer(run, value);
+        },
+      ),
+      const SizedBox(height: 12),
+      if (!answered)
+        FilledButton(
+          onPressed: _typedAnswer.text.trim().isEmpty
+              ? null
+              : () => _selectAnswer(run, _typedAnswer.text),
+          child: const Text('Kiểm tra đáp án'),
+        ),
+      if (answered)
+        LearnerSurface(
+          key: _feedbackKey,
+          child: Semantics(
+            liveRegion: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  run.selected == prompt.correct
+                      ? 'Chính xác'
+                      : 'Chưa đúng. Đáp án là ${prompt.correct}.',
+                  style: theme.titleMedium?.copyWith(
+                    color: run.selected == prompt.correct
+                        ? colors.success
+                        : colors.danger,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${prompt.word.hanzi} · ${prompt.word.pinyin} · ${prompt.word.meaning}',
+                ),
+                if (prompt.word.example.isNotEmpty) Text(prompt.word.example),
+                PronunciationButton(
+                  hanzi: prompt.word.hanzi,
+                  soundEnabled: widget.soundEnabled,
+                ),
+              ],
+            ),
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _sentenceQuiz(BuildContext context, _PracticeRun run) {
+    final prompt = run.prompts[run.index];
+    final answered = run.selected != null;
+    return [
+      LearnerSurface(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Sắp xếp các cụm từ thành câu'),
+            const SizedBox(height: 12),
+            Text(
+              prompt.word.translation,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (run.sentenceSelection.isEmpty && !answered)
+                  const Text('Chạm các từ bên dưới'),
+                if (answered) Text(run.selected!),
+                for (final index in run.sentenceSelection)
+                  if (!answered)
+                    ActionChip(
+                      label: Text(prompt.options[index]),
+                      onPressed: () {
+                        setState(() => run.sentenceSelection.remove(index));
+                        _persist();
+                      },
+                    ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      if (!answered)
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (index, token) in prompt.options.indexed)
+              OutlinedButton(
+                onPressed: run.sentenceSelection.contains(index)
+                    ? null
+                    : () {
+                        setState(() => run.sentenceSelection.add(index));
+                        _persist();
+                      },
+                child: Text(token),
+              ),
+          ],
+        ),
+      const SizedBox(height: 16),
+      if (!answered)
+        FilledButton(
+          onPressed: run.sentenceSelection.length != prompt.options.length
+              ? null
+              : () => _selectAnswer(
+                  run,
+                  run.sentenceSelection.map((i) => prompt.options[i]).join(),
+                ),
+          child: const Text('Kiểm tra đáp án'),
+        ),
+      if (answered)
+        LearnerSurface(
+          key: _feedbackKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                run.selected == prompt.correct
+                    ? 'Chính xác'
+                    : 'Chưa đúng. Đáp án là ${prompt.correct}.',
+              ),
+              Text(prompt.word.translation),
+              PronunciationButton(
+                hanzi: prompt.word.example,
+                soundEnabled: widget.soundEnabled,
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _matching(BuildContext context, _PracticeRun run) {
+    // Keep a group unambiguous even if two words share the same translation.
+    final group = <int>[];
+    final meanings = <String>{};
+    final characters = <String>{};
+    for (var i = run.index; i < run.prompts.length && group.length < 4; i++) {
+      final prompt = run.prompts[i];
+      if (!meanings.add(prompt.correct!) ||
+          !characters.add(prompt.word.hanzi)) {
+        break;
+      }
+      group.add(i);
+    }
+    // Retakes may have a single remaining pair; retain the original choices.
+    if (group.length < 2 || run.selected != null) return _quiz(context, run);
+    // Existing option permutations were randomized when the run started and
+    // persist with its snapshot, so group order stays stable across resumes.
+    final options = {
+      ...run.prompts[group.first].options.where(
+        (option) => group.any((i) => run.prompts[i].correct == option),
+      ),
+      ...group.map((i) => run.prompts[i].correct!),
+    }.toList(growable: false);
+    final complete = group.every(run.matchingPairs.containsKey);
+    return [
+      LearnerSurface(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Ghép Hán tự với nghĩa',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            const Text('Chọn một chữ, rồi chọn nghĩa tương ứng.'),
+            const SizedBox(height: 16),
+            for (final i in group) ...[
+              OutlinedButton(
+                key: ValueKey('matching-word-$i'),
+                onPressed: () => setState(() => run.matchingLeft = i),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 52),
+                  backgroundColor: run.matchingLeft == i
+                      ? context.hanyu.soft
+                      : null,
+                ),
+                child: Text(
+                  run.matchingPairs.containsKey(i)
+                      ? '${run.prompts[i].word.hanzi} · ${run.matchingPairs[i]}'
+                      : run.prompts[i].word.hanzi,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            const Divider(),
+            for (final option in options) ...[
+              OutlinedButton(
+                key: ValueKey('matching-meaning-$option'),
+                onPressed: run.matchingLeft == null
+                    ? null
+                    : () {
+                        setState(() {
+                          run.matchingPairs.removeWhere(
+                            (_, value) => value == option,
+                          );
+                          run.matchingPairs[run.matchingLeft!] = option;
+                          run.matchingLeft = null;
+                        });
+                        _persist();
+                      },
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                ),
+                child: Text(option),
+              ),
+              const SizedBox(height: 8),
+            ],
+            FilledButton(
+              onPressed: !complete
+                  ? null
+                  : () {
+                      setState(() {
+                        if (!group.every(run.matchingPairs.containsKey)) return;
+                        for (final i in group) {
+                          final prompt = run.prompts[i];
+                          final answer = run.matchingPairs[i]!;
+                          run.choose(answer);
+                          _recordAnswer((
+                            word: prompt.word,
+                            options: options,
+                            correct: prompt.correct,
+                          ), answer);
+                          run.next();
+                        }
+                        run.matchingPairs.clear();
+                        run.matchingLeft = null;
+                      });
+                      _persist();
+                    },
+              child: const Text('Kiểm tra cặp từ'),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
   List<Widget> _quiz(BuildContext context, _PracticeRun run) {
     final prompt = run.prompts[run.index];
     final listening = mode == _Mode.listening;
+    final mediaId = prompt.word.illustration?['media_id'];
+    final imageAvailable =
+        mode != _Mode.image ||
+        (mediaId is String &&
+            (_readyImages.contains(mediaId) ||
+                widget.offlineImages.containsKey(mediaId)));
     final answered = run.selected != null;
     final colors = context.hanyu;
     final theme = Theme.of(context).textTheme;
@@ -509,12 +1156,52 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
         child: Column(
           children: [
             Text(
-              listening ? 'Nghe và chọn chữ đúng' : 'Chọn nghĩa tiếng Việt',
+              listening
+                  ? 'Nghe và chọn chữ đúng'
+                  : mode == _Mode.fill
+                  ? 'Điền từ vào câu'
+                  : mode == _Mode.matching
+                  ? 'Ghép Hán tự với nghĩa'
+                  : mode == _Mode.image
+                  ? 'Nhìn hình và chọn từ'
+                  : 'Chọn nghĩa tiếng Việt',
               textAlign: TextAlign.center,
               style: theme.titleMedium?.copyWith(color: colors.interactive),
             ),
             const SizedBox(height: 12),
-            if (!listening)
+            if (mode == _Mode.image && prompt.word.illustration != null)
+              if (widget.offlineImages[prompt.word.illustration!['media_id']]
+                  case final bytes?)
+                Image.memory(bytes, height: 180, fit: BoxFit.contain)
+              else if (widget.imageApi != null)
+                LearningIllustration(
+                  api: widget.imageApi!,
+                  image: prompt.word.illustration!,
+                  zoom: false,
+                  showCaption: false,
+                  onAvailabilityChanged: (ready) {
+                    final id = prompt.word.illustration!['media_id'] as String;
+                    if (!mounted || _readyImages.contains(id) == ready) return;
+                    setState(() {
+                      if (ready) {
+                        _readyImages.add(id);
+                      } else {
+                        _readyImages.remove(id);
+                      }
+                    });
+                  },
+                )
+              else
+                const Text('Ảnh chưa được tải. Hãy cập nhật gói khi có mạng.')
+            else if (mode == _Mode.fill) ...[
+              Text(
+                prompt.word.example.replaceAll(prompt.word.hanzi, '＿＿'),
+                style: theme.headlineSmall,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(prompt.word.translation, textAlign: TextAlign.center),
+            ] else if (!listening)
               HanziFocus(prompt.word.hanzi, size: 52)
             else if (widget.soundEnabled)
               PronunciationButton(
@@ -532,13 +1219,13 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
           ],
         ),
       ),
-      if (!listening || widget.soundEnabled)
+      if ((!listening || widget.soundEnabled) && imageAvailable)
         for (final (index, option) in prompt.options.indexed) ...[
           const SizedBox(height: 8),
           _QuizOption(
             position: index,
             label: option,
-            hanzi: listening,
+            hanzi: listening || mode == _Mode.fill || mode == _Mode.image,
             correct: answered && option == prompt.correct,
             incorrect:
                 answered && option == run.selected && option != prompt.correct,
@@ -577,13 +1264,17 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
     ];
   }
 
-  void _restart(_PracticeRun run) => setState(() {
-    if (widget.retake == null) {
-      _runs.remove(mode);
-    } else {
-      _runs[mode] = _PracticeRun.retake(run.prompts);
-    }
-  });
+  void _restart(_PracticeRun run) {
+    setState(() {
+      _typedAnswer.clear();
+      if (widget.retake == null) {
+        _runs.remove(mode);
+      } else {
+        _runs[mode] = _PracticeRun.retake(run.prompts);
+      }
+    });
+    _persist();
+  }
 
   void _practiceMistakes(_PracticeRun run) {
     final prompts = [for (final mistake in run.mistakes) mistake.prompt];
@@ -597,6 +1288,10 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
         builder: (_) => _LessonWordPractice(
           words: widget.words,
           soundEnabled: widget.soundEnabled,
+          imageApi: widget.imageApi,
+          offlineImages: widget.offlineImages,
+          lessonRevisionKey: widget.lessonRevisionKey,
+          revisionByWord: widget.revisionByWord,
           retake: retry,
         ),
       ),
@@ -680,6 +1375,8 @@ class _LessonWordPracticeState extends State<_LessonWordPractice> {
             ],
           ),
         ),
+        if (widget.lessonRevisionKey case final revision?)
+          WordProgressPanel(revisionKey: revision, words: widget.words),
         if (missed > 0) ...[
           const SizedBox(height: 20),
           Semantics(

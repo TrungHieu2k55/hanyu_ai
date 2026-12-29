@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../core/network/learner_api.dart';
-import 'online_widgets.dart';
 
 class LearningIllustration extends StatefulWidget {
   const LearningIllustration({
@@ -9,13 +8,16 @@ class LearningIllustration extends StatefulWidget {
     required this.image,
     this.admin = false,
     this.zoom = false,
+    this.showCaption = true,
+    this.onAvailabilityChanged,
     super.key,
   });
 
   final LearnerApi api;
   final Json image;
   final bool admin;
-  final bool zoom;
+  final bool zoom, showCaption;
+  final ValueChanged<bool>? onAvailabilityChanged;
 
   @override
   State<LearningIllustration> createState() => _LearningIllustrationState();
@@ -24,6 +26,18 @@ class LearningIllustration extends StatefulWidget {
 class _LearningIllustrationState extends State<LearningIllustration> {
   late Future<({String? url, String? error})> link = _load();
   bool retried = false;
+  bool? _availability;
+
+  void _notifyAvailability(bool ready) {
+    if (widget.onAvailabilityChanged == null || _availability == ready) return;
+    _availability = ready;
+    final currentLink = link;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(currentLink, link) && _availability == ready) {
+        widget.onAvailabilityChanged?.call(ready);
+      }
+    });
+  }
 
   Future<({String? url, String? error})> _load() async {
     final scope = widget.admin
@@ -44,21 +58,26 @@ class _LearningIllustrationState extends State<LearningIllustration> {
         oldWidget.admin != widget.admin ||
         oldWidget.api != widget.api) {
       retried = false;
+      _availability = null;
       link = _load();
     }
   }
 
   void _retry() => setState(() {
     retried = false;
+    _availability = null;
     link = _load();
   });
 
-  Widget _failed(String message) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(message, textAlign: TextAlign.center),
-      TextButton(onPressed: _retry, child: const Text('Tải lại ảnh')),
-    ],
+  Widget _failed(String message) => SingleChildScrollView(
+    padding: const EdgeInsets.all(8),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(message, textAlign: TextAlign.center),
+        TextButton(onPressed: _retry, child: const Text('Tải lại ảnh')),
+      ],
+    ),
   );
 
   @override
@@ -77,6 +96,7 @@ class _LearningIllustrationState extends State<LearningIllustration> {
                 future: link,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState != ConnectionState.done) {
+                    _notifyAvailability(false);
                     return const Center(
                       child: CircularProgressIndicator(
                         semanticsLabel: 'Đang tải ảnh',
@@ -86,6 +106,7 @@ class _LearningIllustrationState extends State<LearningIllustration> {
                   final result = snapshot.requireData;
                   final url = result.url;
                   if (url == null) {
+                    _notifyAvailability(false);
                     return Center(
                       child: _failed(result.error ?? 'Ảnh chưa tải được.'),
                     );
@@ -94,7 +115,12 @@ class _LearningIllustrationState extends State<LearningIllustration> {
                     url,
                     fit: BoxFit.contain,
                     excludeFromSemantics: true,
+                    frameBuilder: (context, child, frame, synchronouslyLoaded) {
+                      _notifyAvailability(frame != null || synchronouslyLoaded);
+                      return child;
+                    },
                     errorBuilder: (context, error, _) {
+                      _notifyAvailability(false);
                       if (!retried) {
                         retried = true;
                         final failedLink = link;
@@ -114,7 +140,7 @@ class _LearningIllustrationState extends State<LearningIllustration> {
             ),
           ),
         ),
-        if (alt.isNotEmpty) ...[
+        if (widget.showCaption && alt.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text(alt, style: Theme.of(context).textTheme.bodySmall),
         ],

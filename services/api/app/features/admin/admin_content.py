@@ -40,7 +40,8 @@ FROM app.tests t JOIN app.test_revisions r ON r.test_id = t.id
 """
 _QUESTION = """
 SELECT q.id AS question_id, r.test_id, q.test_revision_id, q.created_at, q.position,
-       q.kind, q.prompt, q.options, q.audio_media_id, q.illustration, q.illustration_required, k.correct_index, k.explanation
+       q.kind, q.prompt, q.options, q.audio_media_id, q.illustration, q.illustration_required, k.correct_index, k.explanation,
+       t.title AS test_title, t.hsk_level
 FROM app.questions q JOIN app.test_revisions r ON r.id = q.test_revision_id
 JOIN app_private.answer_keys k ON k.question_id = q.id
 JOIN app.tests t ON t.id = r.test_id
@@ -76,14 +77,15 @@ def word(row):
         "published_revision_id": uuid_str(row["published_revision_id"]),
         "published_revision": row["published_revision"],
         "latest": meta(row),
-        "content": {k: row[k] for k in _WORD_FIELDS} | {"illustration": row.get("illustration")},
+        "content": {k: row[k] for k in _WORD_FIELDS} | {"illustration": row.get("illustration")}
+                    | ({"study_details": row["study_details"]} if row.get("study_details") else {}),
     }
 
 
 def question_summary(row):
     return {
         **{k: str(row[k]) for k in ("question_id", "test_id", "test_revision_id")},
-        **{k: row[k] for k in ("position", "kind", "prompt")},
+        **{k: row[k] for k in ("position", "kind", "prompt", "test_title", "hsk_level")},
     }
 
 
@@ -111,7 +113,7 @@ class AdminContent:
         self.db = db
         self.accounts = accounts
 
-    async def _catalog(self, call, name, sql, root, search, level, encode):
+    async def _catalog(self, call, name, sql, root, search, level, encode_page):
         query = call.query
         status, term = query.get("status"), clean_text(query.get("q")) or ""
         hsk, limit = query.get("hsk_level"), query.get("limit", 20)
@@ -137,14 +139,14 @@ class AdminContent:
                 tx, sql + " ORDER BY r.created_at DESC, r.id DESC LIMIT %s",
                 (*args, limit + 1),
             )
-            items = [await encode(tx, row) for row in rows[:limit]]
+            items = await encode_page(tx, rows[:limit])
         return Result(200, {"items": items, "next_cursor": self.db.cursor(
             scope, rows[limit - 1]
         ) if len(rows) > limit else None})
 
     async def words(self, call: Call) -> Result:
-        async def encode(_tx, row):
-            return word(row)
+        async def encode(_tx, rows):
+            return [word(row) for row in rows]
 
         return await self._catalog(
             call, "admin-words", _WORD + " WHERE " + _LATEST_WORD, "v",
@@ -253,8 +255,49 @@ class AdminContent:
         }
         content["hsk_level"] = body.get("hsk_level")
         content["examples"] = [
-            {k: clean_text(v) for k, v in e.items()} for e in body.get("examples", [])
+            {**{k: clean_text(e[k]) for k in ("hanzi", "pinyin", "vietnamese")},
+             **({"provenance": e["provenance"]} if "provenance" in e else {}),
+             **({"tokens": e["tokens"]} if "tokens" in e else {})}
+            for e in body.get("examples", [])
         ]
+        for example in content["examples"]:
+            if "tokens" in example and "".join(example["tokens"]) != example["hanzi"]:
+                raise invalid_input()
+        details = body.get("study_details")
+        if details:
+            available = await one(
+                tx,
+                """SELECT 1 AS ready FROM information_schema.columns
+                WHERE table_schema='app' AND table_name='vocabulary_revisions'
+                  AND column_name='study_details'
+                  AND has_column_privilege(current_user, 'app.vocabulary_revisions', column_name, 'INSERT')""",
+            )
+            if not available:
+                raise ApiError(
+                    503, "CONTENT_UNAVAILABLE",
+                    "Máy chủ chưa có quyền lưu cấu tạo và từ liên quan. Bản nhập vẫn được giữ.",
+                    retryable=True,
+                )
+            relations = details.get("related", [])
+            keys = {(r["kind"], r["entry_id"].lower()) for r in relations}
+            ids = {r["entry_id"].lower() for r in relations}
+            if len(keys) != len(relations) or str(entry).lower() in ids:
+                raise invalid_input()
+            if ids:
+                count = await one(
+                    tx,
+                    """SELECT count(*) AS n FROM app.vocabulary v
+                    JOIN app.vocabulary_revisions r ON r.id=v.published_revision_id
+                    WHERE v.id=ANY(%s::uuid[]) AND r.status='published' AND v.archived_at IS NULL""",
+                    (list(ids),),
+                )
+                if count["n"] != len(ids):
+                    raise invalid_input()
+                details = {
+                    **details,
+                    "related": [{**rel, "entry_id": rel["entry_id"].lower()} for rel in relations],
+                }
+            content["study_details"] = details
         illustration = await edition_illustration(tx, body.get("illustration"))
         if illustration is not None:
             content["illustration"] = illustration.obj
@@ -263,10 +306,10 @@ class AdminContent:
         ).hexdigest()
         row = await one(
             tx,
-            """INSERT INTO app.vocabulary_revisions
+            f"""INSERT INTO app.vocabulary_revisions
           (author_id, entry_id, revision, pinyin_display, vietnamese, hsk_level, part_of_speech, examples,
-           source_name, source_external_id, source_version, license, content_hash, source_snapshot, illustration)
-          VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+           source_name, source_external_id, source_version, license, content_hash, source_snapshot, illustration{',study_details' if details else ''})
+          VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s{',%s' if details else ''})
           ON CONFLICT (entry_id,source_name,source_external_id,source_version)
           WHERE source_snapshot DO NOTHING RETURNING id""",
             (
@@ -280,6 +323,7 @@ class AdminContent:
                 digest,
                 source_snapshot,
                 illustration,
+                *((Jsonb(details),) if details else ()),
             ),
         )
         if row is None:
@@ -291,7 +335,7 @@ class AdminContent:
     async def tests(self, call: Call) -> Result:
         return await self._catalog(
             call, "admin-tests", _TEST + " WHERE " + _LATEST_TEST, "t",
-            "t.title", "t.hsk_level", self._test_dto,
+            "t.title", "t.hsk_level", self._test_page,
         )
 
     async def get_test(self, call: Call) -> Result:
@@ -307,12 +351,27 @@ class AdminContent:
             return Result(200, await self._test_dto(tx, row))
 
     @staticmethod
-    async def _test_dto(tx, row):
+    async def _test_page(tx, rows):
+        if not rows:
+            return []
+        # Load only the displayed revisions, not the extra pagination sentinel.
         questions = await many(
             tx,
-            _QUESTION + " WHERE q.test_revision_id = %s ORDER BY q.position",
-            (row["id"],),
+            _QUESTION + " WHERE q.test_revision_id = ANY(%s::uuid[])"
+            " ORDER BY q.test_revision_id, q.position",
+            ([row["id"] for row in rows],),
         )
+        groups = {}
+        for question in questions:
+            groups.setdefault(question["test_revision_id"], []).append(question)
+        return [AdminContent._test_summary(row, groups.get(row["id"], ())) for row in rows]
+
+    @staticmethod
+    async def _test_dto(tx, row):
+        return (await AdminContent._test_page(tx, [row]))[0]
+
+    @staticmethod
+    def _test_summary(row, questions):
         return {
             "test_id": str(row["test_id"]),
             "hsk_level": row["hsk_level"],
@@ -505,8 +564,8 @@ class AdminContent:
             else "r.id = s.published_revision_id AND r.status = 'published'"
         )
         if admin and key is None:
-            async def encode(_tx, row):
-                return self._scenario_dto(row, True)
+            async def encode(_tx, rows):
+                return [self._scenario_dto(row, True) for row in rows]
 
             return await self._catalog(
                 call, "admin-scenarios", sql, "s",
@@ -560,7 +619,7 @@ class AdminContent:
             k: clean_text(v) if isinstance(v, str) else v
             for k, v in body["content"].items() if k != "illustration"
         }
-        content["opening"] = {k: clean_text(v) for k, v in content["opening"].items()}
+        content["opening"] = {k: clean_text(v) if isinstance(v, str) else v for k, v in content["opening"].items()}
         if "reference_turns" in content:
             for reference in content["reference_turns"].values():
                 reference["prompt_vi"] = clean_text(reference["prompt_vi"])
@@ -635,27 +694,51 @@ class AdminContent:
             return Result(201, self._scenario_dto({**row, **root}, True))
 
     async def overview(self, call: Call) -> Result:
-        counts = {"draft": 0, "in_review": 0}
+        by_kind = {
+            kind: {"draft": 0, "in_review": 0}
+            for kind in ("vocabulary", "tests", "scenarios", "lessons")
+        }
         async with self.db.transaction(call.identity) as tx:
             await self.accounts.require_access(tx, call.identity, admin=True)
+            # Static table names only. Count the latest revision for each
+            # resource in one snapshot, even on an empty dashboard.
+            counts = []
             for root, table, field in (
                 ("vocabulary", "vocabulary_revisions", "entry_id"),
                 ("tests", "test_revisions", "test_id"),
                 ("scenarios", "scenario_revisions", "scenario_id"),
             ):
-                rows = await many(tx, f"""
-                    SELECT r.status, count(*) AS total FROM app.{root} x
+                counts.append(f"""
+                    SELECT '{root}' AS kind, r.status, count(*) AS total FROM app.{root} x
                     JOIN LATERAL (SELECT status FROM app.{table}
                        WHERE {field} = x.id ORDER BY revision DESC LIMIT 1) r ON true
                     WHERE x.archived_at IS NULL AND r.status IN ('draft','in_review')
                     GROUP BY r.status
                 """)
-                for row in rows:
-                    counts[row["status"]] += row["total"]
-            row = await one(tx, """SELECT count(*) AS total FROM app.feedback_reports
+            # to_jsonb keeps this readable before the lesson editorial migration.
+            counts.append("""
+                SELECT 'lessons' AS kind, status, count(*) AS total FROM (
+                    SELECT DISTINCT ON (l.id) to_jsonb(l)->>'editorial_status' AS status
+                    FROM app.vocabulary_path_lessons l ORDER BY l.id, l.revision DESC
+                ) latest WHERE status IN ('draft','in_review') GROUP BY status
+            """)
+            counts.append("""SELECT 'reports' AS kind, 'open' AS status, count(*) AS total FROM app.feedback_reports
                  WHERE status NOT IN ('resolved','no_change')""")
-            counts["open_reports"] = row["total"]
-        return Result(200, counts)
+            rows = await many(tx, " UNION ALL ".join(counts))
+        open_reports = 0
+        for row in rows:
+            if row["kind"] == "reports":
+                open_reports = row["total"]
+            else:
+                by_kind[row["kind"]][row["status"]] = row["total"]
+        return Result(200, {
+            **{
+                status: sum(counts[status] for counts in by_kind.values())
+                for status in ("draft", "in_review")
+            },
+            "open_reports": open_reports,
+            "by_kind": by_kind,
+        })
 
     async def archive(self, call: Call) -> Result:
         owner, kind = call.identity.user_id, call.path["kind"]
@@ -748,6 +831,8 @@ class AdminContent:
                 content = (await self._test_dto(tx, row))["content"]
             elif kind == "vocabulary":
                 content = {field: row[field] for field in _WORD_FIELDS} | {"illustration": row.get("illustration")}
+                if row.get("study_details"):
+                    content["study_details"] = row["study_details"]
             else:
                 content = {**row["content"], "illustration": row.get("illustration")}
         return Result(200, {"revision": meta(row), "content": content})

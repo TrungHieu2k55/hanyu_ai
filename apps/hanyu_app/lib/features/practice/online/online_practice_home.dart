@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_learner_menu.dart';
 import '../../../shared/ui_tokens.dart';
-import '../../../shared/widgets/figma_icon.dart';
 import '../../../shared/widgets/learner_surface.dart';
 import '../../exam/online/online_exams.dart';
 import '../../extended_learning/online/online_study.dart';
@@ -34,22 +33,19 @@ class OnlinePracticeHome extends StatelessWidget {
           title: 'Viết và tra chữ',
           items: [
             (
-              FigmaIcon(
-                FigmaGlyph.navPractice,
-                color: context.hanyu.interactive,
-              ),
+              const ToneIcon(Icons.draw_rounded),
               'Viết chữ',
               'Luyện thứ tự nét hoặc viết tay để tra chữ',
-              OnlineWriting(api: api),
+              OnlineWriting(api: api, soundEnabled: soundEnabled),
             ),
             (
-              FigmaIcon(
-                FigmaGlyph.cameraOutline,
-                color: context.hanyu.interactive,
+              const ToneIcon(
+                Icons.photo_camera_rounded,
+                tone: HanyuTone.indigo,
               ),
               onlinePhotoWritingTitle,
               'Tra chữ Hán từ ảnh',
-              OnlineOcr(api: api),
+              OnlineOcr(api: api, soundEnabled: soundEnabled),
             ),
           ],
         ),
@@ -57,7 +53,7 @@ class OnlinePracticeHome extends StatelessWidget {
           title: 'Hội thoại và thi thử',
           items: [
             (
-              const FigmaIcon(FigmaGlyph.conversation, size: 22),
+              const ToneIcon(Icons.forum_rounded, tone: HanyuTone.rose),
               'Hội thoại',
               'Luyện nói theo tình huống',
               OnlineRoleplay(
@@ -67,7 +63,7 @@ class OnlinePracticeHome extends StatelessWidget {
               ),
             ),
             (
-              const FigmaIcon(FigmaGlyph.exam, size: 22),
+              const ToneIcon(Icons.assignment_rounded, tone: HanyuTone.amber),
               'Thi thử',
               'Làm bài thi thử HSK',
               OnlineExams(api: api, soundEnabled: soundEnabled),
@@ -76,12 +72,12 @@ class OnlinePracticeHome extends StatelessWidget {
         ),
       ),
       if (userId case final String owner) ...[
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
         OnlineLearnerMenu(
           title: 'Công cụ học',
           items: [
             (
-              const FigmaIcon(FigmaGlyph.library, size: 22),
+              const ToneIcon(Icons.menu_book_rounded, tone: HanyuTone.green),
               'Bài học và công cụ',
               'Mở bài học, bộ từ và sổ lỗi',
               OnlineStudy(api: api, userId: owner, soundEnabled: soundEnabled),

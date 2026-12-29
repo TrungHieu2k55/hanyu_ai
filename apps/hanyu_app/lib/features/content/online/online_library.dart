@@ -4,8 +4,8 @@ import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_navigation.dart';
 import '../../../shared/online/online_widgets.dart';
 import '../../../shared/ui_tokens.dart';
-import '../../../shared/widgets/figma_icon.dart';
 import '../../../shared/widgets/learner_surface.dart';
+import '../../extended_learning/online/online_lesson.dart';
 import '../../extended_learning/online/online_study.dart';
 import '../../extended_learning/online/online_study_word.dart';
 
@@ -28,6 +28,8 @@ class OnlineLibraryEntry extends StatelessWidget {
   Widget build(BuildContext context) => _LibraryLink(
     title: 'Học liệu',
     detail: 'Bài đọc nhanh và bài tập',
+    icon: Icons.local_library_rounded,
+    tone: HanyuTone.indigo,
     onTap: () {
       final origin = ModalRoute.of(context);
       final navigator = Navigator.of(context);
@@ -86,6 +88,8 @@ class _Library extends StatelessWidget {
         _LibraryLink(
           title: article.title,
           detail: article.category,
+          icon: article.icon,
+          tone: article.tone,
           onTap: () => openOnlinePage(
             context,
             'Học liệu',
@@ -104,6 +108,8 @@ class _Library extends StatelessWidget {
       _LibraryLink(
         title: 'Bài tập theo cấp HSK',
         detail: 'Mở danh mục bài tập tương tác',
+        icon: Icons.checklist_rounded,
+        tone: HanyuTone.green,
         onTap: () => openOnlinePage(
           context,
           'Bài tập theo cấp HSK',
@@ -119,53 +125,56 @@ class _LibraryLink extends StatelessWidget {
     required this.title,
     required this.detail,
     required this.onTap,
+    required this.icon,
+    this.tone = HanyuTone.teal,
   });
 
   final String title, detail;
+  final IconData icon;
+  final HanyuTone tone;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final colors = context.hanyu;
-    final border = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: BorderSide(color: colors.border),
-    );
-    return Material(
-      color: colors.surface,
-      shape: border,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              const ExcludeSemantics(
-                child: FigmaIcon(FigmaGlyph.library, size: 24),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: theme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: colors.ink,
+    return LearnerSurface(
+      padding: EdgeInsets.zero,
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                ToneIcon(icon, tone: tone),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: colors.ink,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      detail,
-                      style: theme.bodyMedium?.copyWith(color: colors.muted),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        detail,
+                        style: theme.bodyMedium?.copyWith(color: colors.muted),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Icon(Icons.chevron_right, color: colors.muted),
+              ],
+            ),
           ),
         ),
       ),
@@ -279,6 +288,8 @@ class _ArticleState extends State<_Article> {
 }
 
 typedef _Reading = ({
+  IconData icon,
+  HanyuTone tone,
   String title,
   String category,
   String rule,
@@ -290,6 +301,8 @@ typedef _Reading = ({
 
 const List<_Reading> _articles = [
   (
+    icon: Icons.graphic_eq_rounded,
+    tone: HanyuTone.rose,
     title: 'Pinyin và bốn thanh điệu',
     category: 'Phát âm cơ bản',
     rule: 'Cùng một âm tiết có thể đổi nghĩa khi đổi thanh. Thanh 1 cao và đều. Thanh 2 đi lên. Thanh 3 thường hạ rồi lên khi đọc riêng. Thanh 4 hạ nhanh.',
@@ -305,6 +318,8 @@ const List<_Reading> _articles = [
     reviewWord: ('马', 'mǎ', 'ngựa'),
   ),
   (
+    icon: Icons.help_center_rounded,
+    tone: HanyuTone.indigo,
     title: 'Đặt câu hỏi với 吗',
     category: 'Ngữ pháp cơ bản',
     rule: 'Thêm 吗 (ma, thanh nhẹ) vào cuối một câu kể để tạo câu hỏi có hoặc không.',
@@ -317,6 +332,8 @@ const List<_Reading> _articles = [
     reviewWord: ('学生', 'xuéshēng', 'học sinh'),
   ),
   (
+    icon: Icons.extension_rounded,
+    tone: HanyuTone.amber,
     title: 'Nhìn bộ thủ khi học chữ',
     category: 'Cấu tạo chữ Hán',
     rule: 'Bộ Nhân 人 thường viết thành 亻 khi đứng bên trái. Nhận ra phần chung giúp bạn nhớ hình dạng của chữ.',

@@ -30,10 +30,27 @@ async def token_page(
     rows = await many(
         tx,
         """
-        SELECT t.id,t.position,t.hanzi,t.pinyin,t.vietnamese,t.confidence,t.entry_id,t.lookup_state,
+        SELECT t.id,t.position,t.hanzi,
+               coalesce(live.pinyin,t.pinyin) AS pinyin,
+               coalesce(t.vietnamese,live.vietnamese) AS vietnamese,
+               t.confidence,coalesce(t.entry_id,live.entry_id) AS entry_id,
+               CASE WHEN live.entry_id IS NOT NULL THEN 'matched' ELSE t.lookup_state END AS lookup_state,
                coalesce(t.saved_item_id,i.id) AS saved_item_id
-        FROM app.ocr_tokens t LEFT JOIN app.learning_items i
-          ON i.owner_id=t.owner_id AND i.entry_id=t.entry_id AND i.status='active'
+        FROM app.ocr_tokens t
+        LEFT JOIN LATERAL (
+          SELECT v.id AS entry_id,r.pinyin_display AS pinyin,r.vietnamese
+          FROM app.vocabulary v JOIN app.vocabulary_revisions r
+            ON r.id=v.published_revision_id AND r.status='published'
+          WHERE t.entry_id IS NULL AND v.hanzi=t.hanzi
+          AND NOT EXISTS (
+            SELECT 1 FROM app.vocabulary other JOIN app.vocabulary_revisions rev
+              ON rev.id=other.published_revision_id AND rev.status='published'
+            WHERE other.hanzi=v.hanzi AND other.id<>v.id
+          )
+          LIMIT 1
+        ) live ON true
+        LEFT JOIN app.learning_items i
+          ON i.owner_id=t.owner_id AND i.entry_id=coalesce(t.entry_id,live.entry_id) AND i.status='active'
         WHERE t.owner_id = %s AND t.revision_id = %s AND t.position > %s
         ORDER BY t.position LIMIT %s
         """,

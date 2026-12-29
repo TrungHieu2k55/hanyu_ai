@@ -2,9 +2,11 @@ import asyncio
 import unittest
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from unittest.mock import patch
 from uuid import uuid4
 
 import psycopg
+from psycopg.types.json import Jsonb
 from fastapi.testclient import TestClient
 from test_accounts_postgres import POLICIES
 from test_ocr_postgres import DSN, TERMS, FixtureImages, TestTokens
@@ -19,14 +21,21 @@ from app.features.review.sm2 import next_schedule
 class Sm2Tests(unittest.TestCase):
     def test_reference_vectors(self):
         cases = (
-            (0, 0, "2.5", 4, 1, 1, "2.5"),
+            (0, 0, "2.5", 0, 0, 1, "1.7"),
+            (0, 0, "2.5", 3, 1, 1, "2.36"),
+            (0, 0, "2.5", 4, 1, 2, "2.5"),
+            (0, 0, "2.5", 5, 1, 4, "2.6"),
+            (1, 2, "2.5", 3, 2, 3, "2.36"),
             (1, 1, "2.5", 4, 2, 6, "2.5"),
+            (1, 4, "2.5", 3, 2, 4, "2.36"),
+            (1, 4, "2.5", 5, 2, 9, "2.6"),
             (2, 6, "2.5", 4, 3, 15, "2.5"),
-            (2, 6, "2.5", 3, 3, 15, "2.36"),
-            (2, 6, "2.5", 5, 3, 15, "2.6"),
+            (2, 6, "2.5", 3, 3, 7, "2.36"),
+            (2, 6, "2.5", 5, 3, 20, "2.6"),
             (3, 15, "2.5", 0, 0, 1, "1.7"),
             (2, 5, "2.5", 4, 3, 13, "2.5"),
-            (2, 6, "1.3", 3, 3, 8, "1.3"),
+            (2, 6, "1.3", 3, 3, 7, "1.3"),
+            (2, 6, "1.3", 4, 3, 8, "1.3"),
         )
         accepted = datetime(2026, 11, 25, 15, tzinfo=UTC)
         for n, interval, ease, quality, next_n, next_interval, next_ease in cases:
@@ -142,6 +151,11 @@ class ReviewTests(unittest.TestCase):
         revealed = self.client.post(card_path + "/reveal", headers=self.headers())
         self.assertEqual(revealed.status_code, 200, revealed.text)
         self.assertIsNotNone(revealed.json()["revealed_at"])
+        days = {"0": 1, "3": 1, "4": 2, "5": 4}
+        self.assertIsNone(card["rating_days"])
+        self.assertEqual(revealed.json()["rating_days"], days)
+        reopened = self.client.get(session_path, headers=self.headers()).json()
+        self.assertEqual(reopened["cards"][0]["rating_days"], days)
         stale = self.client.post(
             ratings,
             headers=self.headers(),
@@ -155,6 +169,11 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(rated["session"]["status"], "completed")
         self.assertEqual(rated["session"]["reviewed_count"], 1)
         self.assertEqual(rated["schedule"]["version"], 2)
+        self.assertIsNone(card["quality"])
+        done = rated["session"]["cards"][0]
+        self.assertEqual(done["quality"], 4)
+        self.assertIsNone(done["rating_days"])
+        self.assertEqual(done["next_due_at"], rated["schedule"]["due_at"])
         replay = self.client.post(ratings, headers=headers, json=body)
         self.assertEqual(replay.headers["Idempotency-Replayed"], "true")
         self.assertEqual(replay.json(), rated)
@@ -176,10 +195,98 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(count, 1)
         self.assertEqual(
             datetime.fromisoformat(rated["schedule"]["due_at"]),
-            accepted + timedelta(days=1),
+            accepted + timedelta(days=days["4"]),
         )
         queue = self.client.get("/v1/reviews/queue", headers=self.headers()).json()
         self.assertEqual(queue["due_count"], 1)
+
+    def test_example_stays_hidden_until_the_card_is_flipped(self):
+        entry, revision = uuid4(), uuid4()
+        self.conn.execute(
+            "INSERT INTO app.vocabulary (id, hanzi, reading_key, sense_id) VALUES (%s, '按时', 'an4shi2', %s)",
+            (entry, uuid4()),
+        )
+        example = {"hanzi": "请按时吃药。", "pinyin": "Qǐng ànshí chī yào.", "vietnamese": "Hãy uống thuốc đúng giờ."}
+        self.conn.execute(
+            """INSERT INTO app.vocabulary_revisions
+                   (id, entry_id, revision, status, pinyin_display, vietnamese, hsk_level, examples, source_name,
+                    source_external_id, source_version, license, content_hash, reviewed_at, published_at)
+               VALUES (%s, %s, 1, 'published', 'ànshí', 'đúng giờ', 4, %s, 'fixture', %s, 'v1', 'test', %s, now(), now())""",
+            (revision, entry, Jsonb([example]), str(entry), "0" * 64),
+        )
+        self.conn.execute(
+            "UPDATE app.vocabulary SET published_revision_id = %s WHERE id = %s",
+            (revision, entry),
+        )
+        saved = self.client.post(
+            "/v1/learning-items",
+            headers=self.headers(),
+            json={"source": {"kind": "canonical", "entry_id": str(entry)}},
+        )
+        self.assertEqual(saved.status_code, 201, saved.text)
+        card = self.start().json()["cards"][0]
+        self.assertIsNone(card["example"])
+        flipped = self.client.post(
+            f"/v1/reviews/session-items/{card['session_item_id']}/reveal",
+            headers=self.headers(),
+        )
+        self.assertEqual(flipped.status_code, 200, flipped.text)
+        self.assertEqual(
+            flipped.json()["example"],
+            {"hanzi": example["hanzi"], "vietnamese": example["vietnamese"]},
+        )
+
+    def test_today_shows_a_forgotten_word_only_to_its_owner(self):
+        saved = self.client.post(
+            "/v1/learning-items",
+            headers=self.headers(),
+            json={
+                "source": {
+                    "kind": "personal_new",
+                    "personal": {
+                        "hanzi": "朋友",
+                        "vietnamese": "bạn bè",
+                        "source": {"kind": "manual"},
+                    },
+                }
+            },
+        )
+        self.assertEqual(saved.status_code, 201, saved.text)
+        card = self.start().json()["cards"][0]
+        path = f"/v1/reviews/session-items/{card['session_item_id']}"
+        self.client.post(path + "/reveal", headers=self.headers())
+        rated = self.client.post(
+            path + "/ratings",
+            headers=self.headers(),
+            json={"expected_schedule_version": card["schedule_version"], "quality": 0},
+        )
+        self.assertEqual(rated.status_code, 201, rated.text)
+
+        def today(actor):
+            response = self.client.get("/v1/study/today", headers=self.headers(actor))
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()["card"]
+
+        kinds = []
+
+        def kind(day, has_hard_word):
+            kinds.append(has_hard_word)
+            return "hard_word" if has_hard_word else "word"
+
+        with patch("app.features.vocabulary.today.card_kind", kind):
+            mine, other = today("a"), today("b")
+        self.assertEqual(kinds, [True, False])
+        self.assertEqual(
+            {k: mine[k] for k in ("kind", "hanzi", "vietnamese", "entry_id", "misses")},
+            {
+                "kind": "hard_word",
+                "hanzi": "朋友",
+                "vietnamese": "bạn bè",
+                "entry_id": None,
+                "misses": 1,
+            },
+        )
+        self.assertNotEqual((other or {}).get("kind"), "hard_word")
 
     def test_pause_resume_skips_archived_item_and_can_abandon(self):
         item = self.save("朋友")

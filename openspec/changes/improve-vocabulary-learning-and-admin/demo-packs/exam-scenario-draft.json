@@ -1,0 +1,58 @@
+{
+  "package_key": "demo-exam-scenario",
+  "version": "1",
+  "items": [
+    {
+      "kind": "exam",
+      "external_id": "demo-reading",
+      "content": {
+        "title": "Demo đọc HSK 1",
+        "hsk_level": 1,
+        "content": {
+          "duration_seconds": 1200,
+          "source": "Hanyu AI dev lesson samples",
+          "license": "Internal draft learning sample; editorial review required before publication.",
+          "questions": [
+            {
+              "position": 1,
+              "kind": "reading",
+              "prompt": "你好 có nghĩa là gì?",
+              "options": [
+                "xin chào",
+                "cảm ơn",
+                "tạm biệt",
+                "xin lỗi"
+              ],
+              "correct_index": 0,
+              "explanation": "你好 là lời chào.",
+              "audio_media_id": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "scenario",
+      "external_id": "demo-cafe",
+      "content": {
+        "scenario_id": "demo-cafe-admin",
+        "title": "Gọi cà phê",
+        "content": {
+          "learner_role": "Khách hàng",
+          "ai_role": "Nhân viên quán",
+          "goal": "Gọi một ly cà phê và hỏi giá.",
+          "opening": {
+            "hanzi": "你好，您想喝什么？",
+            "pinyin": "Nǐ hǎo, nín xiǎng hē shénme?",
+            "vietnamese": "Xin chào, bạn muốn uống gì?"
+          },
+          "system_prompt": "Role-play a cafe server. Speak simple Mandarin. Keep the price fixed at 15 yuan.",
+          "source": "Hanyu AI dev lesson samples",
+          "license": "Internal draft learning sample; editorial review required before publication.",
+          "vocabulary_entry_ids": [],
+          "hsk_level": 1
+        }
+      }
+    }
+  ]
+}

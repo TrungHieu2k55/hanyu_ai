@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+<rect x="0" y="0" width="390" height="844" rx="0" fill="#F5F8F9"/>
+<text x="24" y="25" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="12" font-weight="600" fill="#163D46" text-anchor="start">9:41</text>
+<text x="365" y="25" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="12" font-weight="600" fill="#163D46" text-anchor="end">•••  ▰</text>
+<text x="20" y="65" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="28" font-weight="500" fill="#163D46" text-anchor="start">‹</text>
+<text x="54" y="64" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="21" font-weight="700" fill="#163D46" text-anchor="start">Luyện từ</text>
+<text x="20" y="99" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#516B73" text-anchor="start">Nhìn hình đoán từ</text>
+<text x="20" y="125" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="600" fill="#516B73" text-anchor="start">Câu 3/10</text>
+<rect x="20" y="139" width="350" height="6" rx="3" fill="#D8E3E7"/>
+<rect x="20" y="139" width="105.0" height="6" rx="3" fill="#006F79"/>
+<text x="20" y="186" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="19" font-weight="700" fill="#163D46" text-anchor="start">Chọn từ phù hợp</text>
+<rect x="20" y="209" width="350" height="174" rx="18" fill="#E2F3F0"/>
+<text x="195" y="280" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="48" font-weight="700" fill="#163D46" text-anchor="middle">会议</text>
+<text x="195" y="329" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#516B73" text-anchor="middle">Ảnh minh họa cuộc họp</text>
+<rect x="20" y="404" width="350" height="51" rx="11" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="35" y="436" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#006F79" text-anchor="start">A</text>
+<text x="76" y="436" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="16" font-weight="500" fill="#163D46" text-anchor="start">会议</text>
+<rect x="20" y="465" width="350" height="51" rx="11" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="35" y="497" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#006F79" text-anchor="start">B</text>
+<text x="76" y="497" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="16" font-weight="500" fill="#163D46" text-anchor="start">计划</text>
+<rect x="20" y="526" width="350" height="51" rx="11" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="35" y="558" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#006F79" text-anchor="start">C</text>
+<text x="76" y="558" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="16" font-weight="500" fill="#163D46" text-anchor="start">安排</text>
+<rect x="20" y="587" width="350" height="51" rx="11" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="35" y="619" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#006F79" text-anchor="start">D</text>
+<text x="76" y="619" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="16" font-weight="500" fill="#163D46" text-anchor="start">完成</text>
+<rect x="0" y="724" width="390" height="120" rx="0" fill="#FFFFFF"/>
+<path d="M 0 724 L 390 724" stroke="#D8E3E7" fill="none"/>
+<rect x="20" y="756" width="350" height="48" rx="12" fill="#006F79"/>
+<text x="195.0" y="786" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#FFFFFF" text-anchor="middle">Kiểm tra đáp án</text>
+<rect x="48" y="225" width="294" height="143" rx="16" fill="#FFFFFF"/>
+<rect x="111" y="274" width="168" height="54" rx="12" fill="#006F79"/>
+<rect x="122" y="244" width="38" height="22" rx="7" fill="#E2F3F0" stroke="#D8E3E7"/>
+<rect x="235" y="244" width="38" height="22" rx="7" fill="#E2F3F0" stroke="#D8E3E7"/>
+<rect x="122" y="337" width="38" height="22" rx="7" fill="#E2F3F0" stroke="#D8E3E7"/>
+<rect x="235" y="337" width="38" height="22" rx="7" fill="#E2F3F0" stroke="#D8E3E7"/>
+<rect x="176" y="282" width="39" height="29" rx="3" fill="#FFFFFF"/>
+<path d="M 183 290 L 208 290" stroke="#D8E3E7" fill="none"/>
+<path d="M 183 298 L 208 298" stroke="#D8E3E7" fill="none"/>
+</svg>

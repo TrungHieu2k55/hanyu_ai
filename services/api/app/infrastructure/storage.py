@@ -6,6 +6,7 @@ import httpx
 from app.core.errors import ApiError, unavailable
 from app.core.media import MIB
 from app.core.ports import Media
+from app.infrastructure.http_client import provider_client
 
 BUCKET = "hanyu-ocr-private"
 LEARNING_IMAGE_BUCKET = "hanyu-learning-images-private"
@@ -23,7 +24,7 @@ class ImageStorage(Protocol):
 
 
 class SupabaseImageStorage:
-    def __init__(self, project_url: str, api_key: str, *, bucket: str = BUCKET):
+    def __init__(self, project_url: str, api_key: str, *, bucket: str = BUCKET, client: httpx.AsyncClient | None = None):
         origin = urlsplit(project_url)
         if (
             origin.scheme != "https"
@@ -34,6 +35,7 @@ class SupabaseImageStorage:
             or origin.fragment
         ):
             raise ValueError("SUPABASE_URL must be an HTTPS origin")
+        self.client = client
         self.bucket = bucket
         self.base_url = f"{project_url.rstrip('/')}/storage/v1"
         self.headers = {"apikey": api_key}
@@ -42,11 +44,12 @@ class SupabaseImageStorage:
 
     async def request(self, method: str, path: str, **kwargs) -> httpx.Response:
         try:
-            async with httpx.AsyncClient(timeout=8, follow_redirects=False) as client:
+            async with provider_client(self.client, 8) as client:
                 return await client.request(
                     method,
                     f"{self.base_url}{path}",
                     headers={**self.headers, **kwargs.pop("headers", {})},
+                    timeout=8,
                     **kwargs,
                 )
         except httpx.HTTPError as exc:
@@ -94,11 +97,12 @@ class SupabaseImageStorage:
         path = self.object_path(object_key)
         try:
             async with (
-                httpx.AsyncClient(timeout=8, follow_redirects=False) as client,
+                provider_client(self.client, 8) as client,
                 client.stream(
                     "GET",
                     f"{self.base_url}/object/authenticated/{path}",
                     headers=self.headers,
+                    timeout=8,
                 ) as response,
             ):
                 if response.status_code == 404:

@@ -122,11 +122,7 @@ class StatusPanel extends StatelessWidget {
             child: CircularProgressIndicator(),
           )
         else if (!highlighted)
-          ExcludeSemantics(
-            child:
-                illustration ??
-                Icon(icon, size: 28, color: context.hanyu.interactive),
-          ),
+          ExcludeSemantics(child: illustration ?? ToneIcon(icon)),
         if (!highlighted) const SizedBox(height: 12),
         Text(title, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 6),

@@ -5,8 +5,10 @@ import '../../../shared/online/learning_illustration.dart';
 import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_navigation.dart';
 import '../../../shared/online/online_widgets.dart';
+import '../../../shared/ui_tokens.dart';
+import '../../../shared/widgets/learner_surface.dart';
 import '../../../shared/widgets/pronunciation_button.dart';
-import '../../profile/online/online_profile.dart';
+import '../../profile/online/online_feedback.dart';
 
 class OnlineWordDetail extends StatelessWidget {
   const OnlineWordDetail({
@@ -34,24 +36,26 @@ class OnlineWordDetail extends StatelessWidget {
     (word, reload) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          word['hanzi'] as String,
-          style: Theme.of(context).textTheme.headlineLarge,
+        WordHeading(
+          hanzi: word['hanzi'] as String,
+          pinyin: word['pinyin'] as String? ?? '',
+          meaning: word['vietnamese'] as String? ?? '',
+          action: soundEnabled
+              ? null
+              : PronunciationButton(
+                  hanzi: word['hanzi'] as String,
+                  soundEnabled: false,
+                  label: 'Nghe phát âm',
+                  soundSettingsLabel: 'Sửa hồ sơ và âm thanh',
+                ),
         ),
-        Text("${word['pinyin']} · ${word['vietnamese']}"),
+        const SizedBox(height: 14),
         if (word['illustration'] case final Json image) ...[
           const SizedBox(height: 12),
           LearningIllustration(api: api, image: image),
           const SizedBox(height: 12),
         ],
-        if (!soundEnabled)
-          PronunciationButton(
-            hanzi: word['hanzi'] as String,
-            soundEnabled: false,
-            label: 'Nghe phát âm',
-            soundSettingsLabel: 'Sửa hồ sơ và âm thanh',
-          )
-        else
+        if (soundEnabled)
           OnlineAudio(
             label: 'Nghe phát âm',
             load: (key) async =>
@@ -61,27 +65,35 @@ class OnlineWordDetail extends StatelessWidget {
                     }))['url']
                     as String,
           ),
-        for (final sentence in jsonRows(word, 'examples'))
-          ListTile(
-            title: Text("${sentence['hanzi']} · ${sentence['pinyin']}"),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(sentence['vietnamese'] as String),
-                if ((sentence['hanzi'] as String).trim().isNotEmpty)
-                  PronunciationButton(
-                    hanzi: sentence['hanzi'] as String,
-                    soundEnabled: soundEnabled,
-                    label: 'Nghe câu ví dụ',
-                    soundSettingsLabel: 'Sửa hồ sơ và âm thanh',
-                  ),
-              ],
-            ),
+        if (jsonRows(word, 'examples') case final examples
+            when examples.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          LearnerGroup(
+            title: 'Câu ví dụ',
+            children: [
+              for (final sentence in examples)
+                ListTile(
+                  title: Text("${sentence['hanzi']} · ${sentence['pinyin']}"),
+                  subtitle: Text(sentence['vietnamese'] as String),
+                  trailing: (sentence['hanzi'] as String).trim().isEmpty
+                      ? null
+                      : PronunciationButton(
+                          hanzi: sentence['hanzi'] as String,
+                          soundEnabled: soundEnabled,
+                          label: 'Nghe câu ví dụ',
+                          soundSettingsLabel: 'Sửa hồ sơ và âm thanh',
+                        ),
+                ),
+            ],
           ),
+          const SizedBox(height: 16),
+        ] else
+          const SizedBox(height: 12),
         if (word['learning_item_id'] case final String saved)
           OnlineLink(
+            leading: const ToneIcon(Icons.bookmark_rounded),
             'Mở trong bộ ôn',
-            _LearningItem(
+            OnlineLearningItem(
               api: api,
               id: saved,
               onStatusChanged: (active) {
@@ -102,7 +114,12 @@ class OnlineWordDetail extends StatelessWidget {
               reload();
             },
           ),
+        const SizedBox(height: 6),
         OnlineLink(
+          leading: const ToneIcon(
+            Icons.outlined_flag_rounded,
+            tone: HanyuTone.amber,
+          ),
           'Báo lỗi mục từ',
           OnlineFeedback(api: api, targetKind: 'vocabulary', targetId: id),
         ),
@@ -138,9 +155,9 @@ class _OnlineSavedWordsState extends State<OnlineSavedWords> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      ListTile(
-        title: const Text('Thêm từ riêng'),
-        trailing: const Icon(Icons.chevron_right),
+      LearnerTile(
+        leading: const ToneIcon(Icons.add_rounded, tone: HanyuTone.green),
+        title: 'Thêm từ riêng',
         onTap: () => openOnlinePage(
           context,
           'Thêm từ riêng',
@@ -152,6 +169,7 @@ class _OnlineSavedWordsState extends State<OnlineSavedWords> {
           ),
         ),
       ),
+      const SizedBox(height: 8),
       Wrap(
         spacing: 8,
         children: [
@@ -166,23 +184,23 @@ class _OnlineSavedWordsState extends State<OnlineSavedWords> {
             ),
         ],
       ),
+      const SizedBox(height: 8),
       OnlineData(
         future: data,
         retry: () => select(status, cursor),
         content: (page) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (jsonRows(page).isEmpty) const Text('Chưa có từ trong mục này.'),
             for (final row in jsonRows(page))
-              ListTile(
-                title: Text("${row['hanzi']} · ${row['pinyin'] ?? ''}"),
-                subtitle: Text(
-                  row['vietnamese'] as String? ?? 'Chưa có nghĩa Việt',
-                ),
+              LearnerTile(
+                title: "${row['hanzi']} · ${row['pinyin'] ?? ''}",
+                subtitle: row['vietnamese'] as String? ?? 'Chưa có nghĩa Việt',
                 onTap: () async {
                   await openOnlinePage(
                     context,
                     'Từ đã lưu',
-                    _LearningItem(
+                    OnlineLearningItem(
                       api: widget.api,
                       id: row['id'] as String,
                       onStatusChanged: (active) {
@@ -212,8 +230,9 @@ class _OnlineSavedWordsState extends State<OnlineSavedWords> {
   );
 }
 
-class _LearningItem extends StatelessWidget {
-  const _LearningItem({
+class OnlineLearningItem extends StatelessWidget {
+  const OnlineLearningItem({
+    super.key,
     required this.api,
     required this.id,
     this.onStatusChanged,
@@ -224,102 +243,102 @@ class _LearningItem extends StatelessWidget {
   String get path => '/v1/learning-items/$id';
 
   @override
-  Widget build(BuildContext context) => OnlineResource(() => api.get(path), (
-    item,
-    reload,
-  ) {
-    final active = item['status'] == 'active';
-    final personalId = item['personal_entry_id'] as String?;
-    final version = item['version'];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          item['hanzi'] as String,
-          style: Theme.of(context).textTheme.headlineLarge,
-        ),
-        Text(
-          "${item['pinyin'] ?? ''} · ${item['vietnamese'] ?? 'Chưa có nghĩa Việt'}",
-        ),
-        if (personalId != null)
-          ListTile(
-            title: const Text('Sửa từ riêng'),
-            onTap: () async {
-              await openOnlinePage(
-                context,
-                'Sửa từ riêng',
-                OnlinePersonalWord(api: api, item: item),
-              );
-              reload();
-            },
-          ),
-        ListTile(
-          title: const Text('Thêm ghi chú'),
-          onTap: () async {
-            await openOnlinePage(
-              context,
-              'Ghi chú',
-              _NoteForm(api: api, itemPath: path),
-            );
-            reload();
-          },
-        ),
-        for (final note in jsonRows(item, 'notes')) ...[
-          ListTile(
-            title: Text(note['text'] as String),
-            subtitle: Text(
-              item['selected_note_id'] == note['id']
-                  ? 'Ghi chú khi ôn'
-                  : 'Ghi chú riêng',
+  Widget build(BuildContext context) =>
+      OnlineResource(() => api.get(path), (item, reload) {
+        final active = item['status'] == 'active';
+        final personalId = item['personal_entry_id'] as String?;
+        final version = item['version'];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            WordHeading(
+              hanzi: item['hanzi'] as String,
+              pinyin: item['pinyin'] as String? ?? '',
+              meaning: item['vietnamese'] as String? ?? 'Chưa có nghĩa Việt',
             ),
-            onTap: () async {
-              await openOnlinePage(
-                context,
-                'Sửa ghi chú',
-                _NoteForm(api: api, itemPath: path, note: note),
-              );
-              reload();
-            },
-          ),
-          if (item['selected_note_id'] != note['id'])
-            OnlineAction(
-              label: 'Dùng ghi chú này khi ôn',
-              intent: "note:${note['id']}:$version",
-              submit: (key) async {
-                await api.write('$path/default-note', key, {
-                  'expected_version': version,
-                  'note_id': note['id'],
-                }, method: 'PATCH');
+            const SizedBox(height: 12),
+            if (personalId != null)
+              LearnerTile(
+                leading: const ToneIcon(Icons.edit_rounded),
+                title: 'Sửa từ riêng',
+                onTap: () async {
+                  await openOnlinePage(
+                    context,
+                    'Sửa từ riêng',
+                    OnlinePersonalWord(api: api, item: item),
+                  );
+                  reload();
+                },
+              ),
+            LearnerTile(
+              leading: const ToneIcon(
+                Icons.sticky_note_2_rounded,
+                tone: HanyuTone.amber,
+              ),
+              title: 'Thêm ghi chú',
+              onTap: () async {
+                await openOnlinePage(
+                  context,
+                  'Ghi chú',
+                  _NoteForm(api: api, itemPath: path),
+                );
                 reload();
               },
             ),
-        ],
-        if (item['status'] != 'merged') ...[
-          const SizedBox(height: 12),
-          OnlineAction(
-            label: active ? 'Bỏ khỏi ôn tập' : 'Khôi phục vào bộ ôn',
-            intent: 'item:$id:$version:$active',
-            submit: (key) async {
-              if (active &&
-                  !await confirmOnline(
+            for (final note in jsonRows(item, 'notes')) ...[
+              LearnerTile(
+                title: note['text'] as String,
+                subtitle: item['selected_note_id'] == note['id']
+                    ? 'Ghi chú khi ôn'
+                    : 'Ghi chú riêng',
+                onTap: () async {
+                  await openOnlinePage(
                     context,
-                    'Bỏ khỏi ôn tập?',
-                    'Ghi chú và lịch đã lưu vẫn có khi khôi phục từ.',
-                  )) {
-                return;
-              }
-              await api.write(path, key, {
-                'status': active ? 'archived' : 'active',
-                'expected_version': version,
-              }, method: 'PATCH');
-              onStatusChanged?.call(!active);
-              reload();
-            },
-          ),
-        ],
-      ],
-    );
-  });
+                    'Sửa ghi chú',
+                    _NoteForm(api: api, itemPath: path, note: note),
+                  );
+                  reload();
+                },
+              ),
+              if (item['selected_note_id'] != note['id'])
+                OnlineAction(
+                  label: 'Dùng ghi chú này khi ôn',
+                  intent: "note:${note['id']}:$version",
+                  submit: (key) async {
+                    await api.write('$path/default-note', key, {
+                      'expected_version': version,
+                      'note_id': note['id'],
+                    }, method: 'PATCH');
+                    reload();
+                  },
+                ),
+            ],
+            if (item['status'] != 'merged') ...[
+              const SizedBox(height: 12),
+              OnlineAction(
+                label: active ? 'Bỏ khỏi ôn tập' : 'Khôi phục vào bộ ôn',
+                intent: 'item:$id:$version:$active',
+                submit: (key) async {
+                  if (active &&
+                      !await confirmOnline(
+                        context,
+                        'Bỏ khỏi ôn tập?',
+                        'Ghi chú và lịch đã lưu vẫn có khi khôi phục từ.',
+                      )) {
+                    return;
+                  }
+                  await api.write(path, key, {
+                    'status': active ? 'archived' : 'active',
+                    'expected_version': version,
+                  }, method: 'PATCH');
+                  onStatusChanged?.call(!active);
+                  reload();
+                },
+              ),
+            ],
+          ],
+        );
+      });
 }
 
 class OnlinePersonalWord extends StatefulWidget {

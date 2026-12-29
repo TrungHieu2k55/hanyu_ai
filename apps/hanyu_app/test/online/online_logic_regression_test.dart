@@ -507,7 +507,7 @@ void main() {
           await tester.pumpAndSettle();
         }
 
-        final examSection = find.widgetWithText(TextButton, 'Đề thi').first;
+        final examSection = find.byKey(const ValueKey('queue:tests:draft'));
         await tester.ensureVisible(examSection);
         await tester.tap(examSection);
         await tester.pumpAndSettle();
@@ -714,7 +714,7 @@ void main() {
   };
 
   Future<void> openVocabularyDraft(WidgetTester tester) async {
-    final section = find.widgetWithText(TextButton, 'Từ vựng').first;
+    final section = find.byKey(const ValueKey('queue:vocabulary:draft'));
     await tester.ensureVisible(section);
     await tester.tap(section);
     await tester.pumpAndSettle();
@@ -1096,6 +1096,16 @@ void main() {
               'reply_pinyin': 'huānyíng guānglín',
               'reply_vietnamese': 'Chào mừng',
               'content_score': 100,
+              'feedback': {
+                'summary_vi': 'Thiếu lượng từ.',
+                'issues': [
+                  {
+                    'original': '一衣服',
+                    'suggestion': '一件衣服',
+                    'explanation_vi': 'Áo dùng lượng từ 件.',
+                  },
+                ],
+              },
             },
           ],
         },
@@ -1134,6 +1144,9 @@ void main() {
 
     await tap('Lịch sử hội thoại');
     await tap('Hỏi giá');
+    expect(find.text('Tổng kết hội thoại'), findsOneWidget);
+    expect(find.text('Bạn đã nói 1 câu, 1 chỗ nên nói lại:'), findsOneWidget);
+    expect(find.text('一件衣服'), findsOneWidget);
     final reply = tester.widget<SelectableText>(find.byType(SelectableText));
     reply.onSelectionChanged!(
       const TextSelection(baseOffset: 0, extentOffset: 2),

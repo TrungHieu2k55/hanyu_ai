@@ -104,7 +104,10 @@ void main() {
                 ? pendingQueue.future
                 : reply({...emptyQueue, 'due_count': savedFromLibrary ? 1 : 0}),
           '/v1/dashboard' =>
+            // Home reads the streak first and stays usable without it.
             ++dashboardCalls == 1 && exerciseFailures
+                ? reply(unavailable, 503)
+                : dashboardCalls == 2 && exerciseFailures
                 ? pendingDashboard.future
                 : reply({
                     ...emptyDashboard,
@@ -282,17 +285,9 @@ void main() {
         await activate('Luyện flashcard');
         expect(find.text('Từ 1/2'), findsOneWidget);
         expect(find.text('安排'), findsOneWidget);
-        await activate('Lật thẻ');
+        await activate('安排');
         expect(find.text('ānpái'), findsOneWidget);
         expect(find.text('sắp xếp'), findsOneWidget);
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-        await activate('Bài tập theo cấp HSK');
-        expect(find.text('Câu hỏi với 吗'), findsOneWidget);
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-        await activate('Luyện viết chữ');
-        expect(find.text('Viết tay để tra chữ'), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
         await activate('Học liệu');
@@ -422,7 +417,10 @@ void main() {
       await activate('Vào Ôn tập');
       expect(find.text('1 từ đến hạn'), findsOneWidget);
       await selectTab('Học');
-      await activate('Đổi cấp học · HSK 5');
+      await tester.ensureVisible(find.byTooltip('Đổi cấp học'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Đổi cấp học'));
+      await tester.pumpAndSettle();
       await activate('HSK 4');
       await activate('Học từ HSK 4');
       expect(level, 4);

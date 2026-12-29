@@ -50,7 +50,9 @@ class _OnlineActivityHistoryState extends State<OnlineActivityHistory> {
   @override
   Widget build(BuildContext context) => OnlineData(
     future: first,
-    retry: () => setState(() => first = widget.api.get('/v1/activities')),
+    retry: () => setState(() {
+      first = widget.api.get('/v1/activities');
+    }),
     content: (data) {
       final groups = <String, List<Json>>{};
       for (final row in [...jsonRows(data), ...extra]) {
@@ -138,13 +140,21 @@ class _ActivityRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (title, icon) = switch (row['kind']) {
-      'review' => ('Ôn từ vựng', Icons.style_outlined),
-      'quiz' => ('Luyện thứ tự nét', Icons.edit_outlined),
-      'prediction' => ('Nhận diện chữ viết', Icons.draw_outlined),
-      'roleplay' => ('Hội thoại', Icons.chat_bubble_outline_rounded),
-      'test' => ('Thi thử', Icons.assignment_outlined),
-      _ => ('Hoạt động học', Icons.school_outlined),
+    final (title, icon, tone) = switch (row['kind']) {
+      'review' => ('Ôn từ vựng', Icons.style_outlined, HanyuTone.teal),
+      'quiz' => ('Luyện thứ tự nét', Icons.edit_outlined, HanyuTone.green),
+      'prediction' => (
+        'Nhận diện chữ viết',
+        Icons.draw_outlined,
+        HanyuTone.indigo,
+      ),
+      'roleplay' => (
+        'Hội thoại',
+        Icons.chat_bubble_outline_rounded,
+        HanyuTone.rose,
+      ),
+      'test' => ('Thi thử', Icons.assignment_outlined, HanyuTone.amber),
+      _ => ('Hoạt động học', Icons.school_outlined, HanyuTone.teal),
     };
     // The activities API groups dates by Asia/Ho_Chi_Minh.
     final instant = DateTime.tryParse(row['occurred_at'] as String? ?? '');
@@ -152,20 +162,10 @@ class _ActivityRow extends StatelessWidget {
     final time = local == null
         ? null
         : '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-    final colors = context.hanyu;
     return ListTile(
       minTileHeight: 60,
       contentPadding: const EdgeInsets.symmetric(vertical: 4),
-      leading: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.soft,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(9),
-          child: Icon(icon, color: colors.interactive, size: 20),
-        ),
-      ),
+      leading: ToneIcon(icon, tone: tone),
       title: Text(title, style: Theme.of(context).textTheme.titleSmall),
       subtitle: time == null ? null : Text(time),
     );

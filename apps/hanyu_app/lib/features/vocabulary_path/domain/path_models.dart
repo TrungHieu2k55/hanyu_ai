@@ -18,7 +18,12 @@ class PathDraft {
 }
 
 class PathProgress {
-  const PathProgress({this.version = 0, this.draft, this.score});
+  const PathProgress({
+    this.version = 0,
+    this.draft,
+    this.score,
+    this.assessment = const [],
+  });
 
   factory PathProgress.fromJson(PathJson json) => PathProgress(
     version: json['version'] as int? ?? 0,
@@ -26,11 +31,43 @@ class PathProgress {
         ? PathDraft.fromJson(json['draft'] as PathJson)
         : null,
     score: json['score'] as int?,
+    assessment:
+        ((json['assessment'] as PathJson?)?['items'] as List? ?? const [])
+            .cast<PathJson>()
+            .map(PathAssessmentItem.fromJson)
+            .toList(),
   );
 
   final int version;
   final PathDraft? draft;
   final int? score;
+  final List<PathAssessmentItem> assessment;
+}
+
+class PathAssessmentItem {
+  const PathAssessmentItem(
+    this.entryId,
+    this.hanzi,
+    this.options,
+    this.selected,
+    this.correct, {
+    this.kind,
+    this.prompt,
+  });
+  factory PathAssessmentItem.fromJson(PathJson json) => PathAssessmentItem(
+    json['entry_id'] as String,
+    json['hanzi'] as String,
+    List<String>.from(json['options'] as List),
+    json['selected'] as int,
+    json['correct'] as int,
+    kind: json['kind'] as String?,
+    prompt: json['prompt'] as String?,
+  );
+  final String entryId, hanzi;
+  final String? kind, prompt;
+  final List<String> options;
+  final int selected, correct;
+  bool get isCorrect => selected == correct;
 }
 
 class PathWord {
@@ -42,6 +79,9 @@ class PathWord {
     this.example,
     this.translation, {
     this.illustration,
+    this.exampleTokens = const [],
+    this.partOfSpeech,
+    this.studyDetails,
   });
 
   factory PathWord.fromJson(PathJson v) => PathWord(
@@ -52,21 +92,42 @@ class PathWord {
     v['example_hanzi'] as String,
     v['example_vietnamese'] as String,
     illustration: v['illustration'] as PathJson?,
+    exampleTokens: List<String>.from(v['example_tokens'] as List? ?? const []),
+    partOfSpeech: v['part_of_speech'] as String?,
+    studyDetails: v['study_details'] as PathJson?,
   );
 
   final String id, hanzi, pinyin, meaning, example, translation;
-  final PathJson? illustration;
+  final PathJson? illustration, studyDetails;
+  final List<String> exampleTokens;
+  final String? partOfSpeech;
+
+  PathJson toJson() => {
+    'entry_id': id,
+    'hanzi': hanzi,
+    'pinyin': pinyin,
+    'vietnamese': meaning,
+    'example_hanzi': example,
+    'example_vietnamese': translation,
+    if (illustration != null) 'illustration': illustration,
+    if (exampleTokens.isNotEmpty) 'example_tokens': exampleTokens,
+    if (partOfSpeech != null) 'part_of_speech': partOfSpeech,
+    if (studyDetails != null) 'study_details': studyDetails,
+  };
 }
 
 class PathQuestion {
-  const PathQuestion(this.hanzi, this.options);
+  const PathQuestion(this.hanzi, this.options, {this.kind, this.prompt});
 
   factory PathQuestion.fromJson(PathJson v) => PathQuestion(
     v['hanzi'] as String,
     List<String>.from(v['options'] as List),
+    kind: v['kind'] as String?,
+    prompt: v['prompt'] as String?,
   );
 
   final String hanzi;
+  final String? kind, prompt;
   final List<String> options;
 }
 

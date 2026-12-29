@@ -290,7 +290,8 @@ void main() {
         expect((await f.repo.load()).review.events, hasLength(1));
         expect(find.text('Đã hoàn thành phiên ôn'), findsOneWidget);
         await tapText(tester, 'Về lịch ôn');
-        expect(find.text('0 từ đến hạn'), findsOneWidget);
+        expect(find.text('Chưa có từ đến hạn'), findsOneWidget);
+        expect((await f.repo.load()).review.dueCount, 0);
       },
     );
   }

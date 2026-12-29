@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -51,4 +53,16 @@ dependencies {
 
 flutter {
     source = "../.."
+}
+
+// The recorded sample exams (13 MB) only play in the offline app. The online app
+// gets its exam audio from the server.
+val dartDefines = (findProperty("dart-defines") as String?).orEmpty()
+    .split(",")
+    .filter(String::isNotEmpty)
+    .map { String(Base64.getDecoder().decode(it)) }
+if ("APP_MODE=online" in dartDefines) {
+    tasks.withType<Copy>().matching { it.name.startsWith("copyFlutterAssets") }.configureEach {
+        exclude("**/dev_exam_audio/**")
+    }
 }

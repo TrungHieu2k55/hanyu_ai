@@ -5,6 +5,7 @@ import 'package:just_audio/just_audio.dart';
 
 import '../../core/network/learner_api.dart';
 
+import '../widgets/learner_surface.dart';
 import 'online_widgets.dart';
 
 Future<void> openOnlinePage(BuildContext context, String title, Widget child) =>
@@ -52,22 +53,26 @@ Future<bool> confirmOnline(
     false;
 
 class OnlineLink extends StatelessWidget {
-  const OnlineLink(this.label, this.child, {super.key});
+  const OnlineLink(this.label, this.child, {this.leading, super.key});
   final String label;
   final Widget child;
+  final Widget? leading;
   @override
-  Widget build(BuildContext context) => Material(
-    type: MaterialType.transparency,
-    child: ListTile(
-      title: Text(label),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => openOnlinePage(context, label, child),
-    ),
+  Widget build(BuildContext context) => LearnerTile(
+    leading: leading,
+    title: label,
+    onTap: () => openOnlinePage(context, label, child),
   );
 }
 
 class OnlineResource extends StatefulWidget {
-  const OnlineResource(this.load, this.content, {super.key});
+  const OnlineResource(
+    this.load,
+    this.content, {
+    super.key,
+    this.statusPadding = EdgeInsets.zero,
+  });
+  final EdgeInsetsGeometry statusPadding;
   final Future<Json> Function() load;
   final Widget Function(Json, VoidCallback) content;
   @override
@@ -88,6 +93,7 @@ class _OnlineResourceState extends State<OnlineResource> {
   Widget build(BuildContext context) => OnlineData(
     future: future,
     retry: reload,
+    statusPadding: widget.statusPadding,
     content: (data) => widget.content(data, reload),
   );
 }
@@ -197,10 +203,11 @@ class OnlineAudio extends StatefulWidget {
     required this.load,
     this.label = 'Nghe audio',
     this.secondary = false,
+    this.compact = false,
   });
   final Future<String> Function(String) load;
   final String label;
-  final bool secondary;
+  final bool secondary, compact;
   @override
   State<OnlineAudio> createState() => _OnlineAudioState();
 }
@@ -220,6 +227,7 @@ class _OnlineAudioState extends State<OnlineAudio> {
     label: widget.label,
     intent: widget.label,
     secondary: widget.secondary,
+    compact: widget.compact,
     busyLabel: playing ? 'Đang phát…' : 'Đang tải âm thanh…',
     submit: (key) async {
       final url = Uri.parse(await widget.load(key));

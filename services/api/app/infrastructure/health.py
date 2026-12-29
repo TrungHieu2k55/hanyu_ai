@@ -15,6 +15,10 @@ SCHEMAS = {
     "study": "study_lessons study_attempts study_decks study_deck_items study_reminders study_lookups study_lookup_receipts study_speech_requests study_speech_quota",
     "exams": "tests test_revisions questions test_attempts test_answers test_answer_saves",
     "admin": "import_batches import_rows admin_media_uploads",
+    "path_admin": "path_admin_requests",
+    "vocabulary_sync": "vocabulary_practice_state vocabulary_learning_preferences",
+    "vocabulary_coach": "vocabulary_coach_requests",
+    "content_packages": "admin_content_packages",
     "jobs": "ai_jobs operations",
     "media": "media_assets learning_audio learning_items",
     "writing": "characters character_revisions model_versions model_classes prediction_attempts quiz_attempts",
@@ -43,17 +47,24 @@ class HealthProbe:
     async def _read(self):
         checks = {k: "configured" if v else "missing" for k, v in self.settings.items()}
         checks.update({f"{key}_schema": "unknown" for key in SCHEMAS})
-        checks.update(database="failed", ocr_lexicon="unknown", cnn_registry="unknown")
+        checks.update(database="failed", ocr_lexicon="unknown", cnn_registry="unknown", vocabulary_details_insert="unknown")
         step = "database"
         try:
             async with asyncio.timeout(8), self.db.transaction(receipt=True) as tx:
                 row = await one(tx, """
                     SELECT array_agg(relname::text) AS names,
-                           to_regprocedure('app_private.ocr_lexicon()') IS NOT NULL AS lexicon
+                           to_regprocedure('app_private.ocr_lexicon()') IS NOT NULL AS lexicon,
+                           EXISTS (
+                               SELECT 1 FROM pg_attribute a
+                               WHERE a.attrelid=to_regclass('app.vocabulary_revisions')
+                                 AND a.attname='study_details' AND NOT a.attisdropped
+                                 AND has_column_privilege('app_api',a.attrelid,a.attnum,'INSERT')
+                           ) AS details_insert
                     FROM pg_class WHERE relnamespace = to_regnamespace('app')
                     AND relkind IN ('r','p','v','m')
                 """)
                 checks["database"] = "ok"
+                checks["vocabulary_details_insert"] = "ok" if row["details_insert"] else "missing"
                 tables = set(row["names"] or [])
                 for key, names in SCHEMAS.items():
                     present = tables.issuperset(names.split())

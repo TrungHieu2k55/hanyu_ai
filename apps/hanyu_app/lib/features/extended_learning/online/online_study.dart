@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../../core/network/learner_api.dart';
 import '../../../core/utils/search_normalizer.dart';
@@ -10,27 +9,17 @@ import '../../../shared/online/online_learner_menu.dart';
 import '../../../shared/online/online_navigation.dart';
 import '../../../shared/online/online_widgets.dart';
 import '../../../shared/ui_tokens.dart';
-import '../../../shared/widgets/figma_icon.dart';
 import '../../../shared/widgets/learner_surface.dart';
-import '../../../shared/widgets/pronunciation_button.dart';
 import '../../../shared/widgets/status_panel.dart';
 import '../../exam/online/offline_attempt_queue.dart';
 import '../../exam/online/online_exam_mistakes.dart';
-import '../../practice/domain/local_practice.dart';
-import '../../practice/presentation/recording_controls.dart';
 import '../../vocabulary/online/online_saved_words.dart';
 import '../../vocabulary_path/presentation/lesson_mistake_book.dart';
 
-import 'online_reminder_notifications.dart';
-
-const _lessonTypes = {
-  'pinyin': 'Pinyin và thanh điệu',
-  'radical': 'Bộ thủ',
-  'grammar': 'Ngữ pháp',
-  'sentence_order': 'Ghép câu',
-  'pronunciation': 'Luyện nói',
-  'dictation': 'Chính tả',
-};
+import '../domain/lesson_types.dart';
+import 'online_decks.dart';
+import 'online_lesson.dart';
+import 'online_reminder.dart';
 
 String _studySoundKey(String userId) => 'hanyu.online.$userId.study.sound';
 
@@ -55,14 +44,12 @@ class OnlineStudy extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.hanyu;
     const lessonTitle = 'Danh mục bài học';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LearnerSurface(
-          color: palette.soft,
-          padding: const EdgeInsets.all(20),
+        LearnerHero(
+          glyph: '书',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -79,7 +66,7 @@ class OnlineStudy extends StatelessWidget {
                             lessonTitle,
                             style: Theme.of(context).textTheme.headlineSmall
                                 ?.copyWith(
-                                  color: palette.heading,
+                                  color: onBrand,
                                   fontWeight: FontWeight.w700,
                                 ),
                           ),
@@ -88,26 +75,19 @@ class OnlineStudy extends StatelessWidget {
                         Text(
                           'Chọn bài theo cấp HSK hoặc dạng luyện tập.',
                           style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: palette.ink),
+                              ?.copyWith(color: onBrandMuted),
                         ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Padding(
-                      padding: EdgeInsets.all(10),
-                      child: FigmaIcon(FigmaGlyph.library, size: 26),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 16),
               FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: onBrand,
+                  foregroundColor: brandTeal,
+                ),
                 onPressed: () => openOnlinePage(
                   context,
                   lessonTitle,
@@ -124,22 +104,22 @@ class OnlineStudy extends StatelessWidget {
             title: 'Ôn lại và tra cứu',
             items: [
               (
-                const Icon(Icons.rate_review_outlined, size: 20),
+                const ToneIcon(Icons.rate_review_rounded, tone: HanyuTone.rose),
                 'Sổ lỗi cá nhân',
                 'Luyện lại câu sai trong bài học và đề thi',
                 OnlineStudyMistakes(api: api, soundEnabled: soundEnabled),
               ),
               (
-                const Icon(Icons.bookmarks_outlined, size: 20),
+                const ToneIcon(Icons.bookmarks_rounded, tone: HanyuTone.teal),
                 'Bộ từ của tôi',
                 'Mở bộ từ đã lưu để học lại',
-                _Decks(api: api),
+                OnlineDecks(api: api, soundEnabled: soundEnabled),
               ),
               (
-                const Icon(Icons.history, size: 20),
+                const ToneIcon(Icons.history_rounded, tone: HanyuTone.indigo),
                 'Lịch sử tra từ',
                 'Tìm lại những từ đã tra',
-                _Lookups(api: api),
+                _Lookups(api: api, soundEnabled: soundEnabled),
               ),
             ],
           ),
@@ -147,22 +127,28 @@ class OnlineStudy extends StatelessWidget {
             title: 'Duy trì việc học',
             items: [
               (
-                const Icon(Icons.emoji_events_outlined, size: 20),
+                const ToneIcon(
+                  Icons.emoji_events_rounded,
+                  tone: HanyuTone.amber,
+                ),
                 'Thử thách và huy hiệu',
                 'Xem mục tiêu hôm nay và thành tích',
                 _StudyGoals(api: api),
               ),
               (
-                const Icon(Icons.notifications_none, size: 20),
+                const ToneIcon(
+                  Icons.notifications_rounded,
+                  tone: HanyuTone.rose,
+                ),
                 'Nhắc lịch học',
                 'Chọn giờ nhận nhắc nhở',
                 OnlineResource(
                   () => api.get('/v1/study/reminder'),
-                  (data, _) => _Reminder(api: api, data: data),
+                  (data, _) => OnlineReminder(api: api, data: data),
                 ),
               ),
               (
-                const Icon(Icons.download_for_offline_outlined, size: 20),
+                const ToneIcon(Icons.download_rounded, tone: HanyuTone.green),
                 'Gói bài học offline',
                 'Tải bài để học khi mất mạng',
                 OnlineOffline(
@@ -188,29 +174,46 @@ class _StudyGoals extends StatelessWidget {
   Widget build(BuildContext context) => OnlineResource(
     () => api.get('/v1/study/goals'),
     (data, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text("Hôm nay: ${data['completed']}/${data['target']} hoạt động"),
+        LearnerHero(
+          glyph: '赢',
+          child: Text(
+            data['achieved'] == true
+                ? "Đã đạt mục tiêu hôm nay · ${data['completed']} hoạt động"
+                : "Hôm nay: ${data['completed']}/${data['target']} hoạt động",
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(color: onBrand),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const SectionTitle('Huy hiệu'),
+        const SizedBox(height: 5),
         for (final badge in jsonRows(data, 'achievements'))
-          ListTile(
-            leading: Icon(
-              badge['unlocked'] == true
-                  ? Icons.emoji_events
-                  : Icons.emoji_events_outlined,
-            ),
-            title: Text(switch (badge['id']) {
-              'first_lesson' => 'Bài học đầu tiên',
-              'first_review' => 'Lượt ôn đầu tiên',
-              _ =>
-                badge['unlocked'] == true
-                    ? 'Đã mở huy hiệu'
-                    : 'Huy hiệu đang luyện',
-            }),
-            subtitle: Text("${badge['progress']}/${badge['target']}"),
+          LearnerTile(
+            leading: badge['unlocked'] == true
+                ? const ToneIcon(
+                    Icons.emoji_events_rounded,
+                    tone: HanyuTone.amber,
+                  )
+                : const ToneIcon(Icons.lock_outline_rounded),
+            title: _badge(badge).$1,
+            subtitle: badge['unlocked'] == true
+                ? 'Đã mở · ${_badge(badge).$2}'
+                : "${_badge(badge).$2} · ${badge['progress']}/${badge['target']}",
           ),
       ],
     ),
   );
 }
+
+/// Name of a badge and what earns it. The server owns these ids.
+(String, String) _badge(Json badge) => switch (badge['id']) {
+  'review-first' => ('Bước đầu tiên', 'Ôn từ hoặc luyện viết 1 lượt'),
+  'review-ten' => ('Chăm luyện', 'Ôn từ hoặc luyện viết 10 lượt'),
+  'lesson-three' => ('Ba bài học', 'Làm đúng 3 bài học khác nhau'),
+  _ => ('Huy hiệu mới', 'Hoàn thành ${badge['target']} hoạt động'),
+};
 
 enum _MistakeView { all, words, exams }
 
@@ -265,7 +268,10 @@ class _OnlineStudyMistakesState extends State<OnlineStudyMistakes> {
         ),
         const SizedBox(height: 16),
       ],
-      OnlineResource(() => widget.api.get('/v1/study/mistakes'), (data, _) {
+      OnlineResource(() => widget.api.get('/v1/study/mistakes'), (
+        data,
+        reload,
+      ) {
         final rows = jsonRows(data);
         final other = rows.where((row) => row['source'] != 'exam');
         final seen = <(Object?, Object?)>{};
@@ -278,6 +284,8 @@ class _OnlineStudyMistakesState extends State<OnlineStudyMistakes> {
               const SizedBox(height: 16),
               OnlineLearnerMenu(
                 title: 'Bài học và lượt ôn cần xem lại',
+                // A lesson answered correctly leaves the list.
+                onReturn: reload,
                 items: [
                   for (final row in other)
                     if (seen.add((row['source'], row['reference'])))
@@ -299,12 +307,12 @@ class _OnlineStudyMistakesState extends State<OnlineStudyMistakes> {
     if (row['source'] == 'lesson') {
       final lessonId = row['reference'] as String;
       return (
-        const Icon(Icons.assignment_outlined, size: 20),
-        'Làm lại bài học',
-        date,
+        const ToneIcon(Icons.menu_book_rounded, tone: HanyuTone.indigo),
+        row['title'] as String? ?? 'Làm lại bài học',
+        'Bài học làm sai · $date',
         OnlineResource(
           () => widget.api.get('/v1/study/lessons/$lessonId'),
-          (data, _) => _Lesson(
+          (data, _) => OnlineLesson(
             api: widget.api,
             data: data,
             soundEnabled: widget.soundEnabled,
@@ -313,10 +321,10 @@ class _OnlineStudyMistakesState extends State<OnlineStudyMistakes> {
       );
     }
     return (
-      const Icon(Icons.bookmarks_outlined, size: 20),
-      'Xem lại từ đã lưu',
-      date,
-      OnlineSavedWords(api: widget.api),
+      const ToneIcon(Icons.bookmarks_rounded, tone: HanyuTone.teal),
+      row['title'] as String? ?? 'Từ đã lưu',
+      'Từ chưa nhớ khi ôn · $date',
+      OnlineLearningItem(api: widget.api, id: row['reference'] as String),
     );
   }
 }
@@ -350,6 +358,23 @@ class _LessonCatalogState extends State<OnlineLessonCatalog> {
     kind = '';
     search.clear();
   });
+
+  void _open(List<Json> lessons, int index) {
+    final lesson = lessons[index];
+    openOnlineLesson(
+      context,
+      api: widget.api,
+      lessonId: lesson['id'] as String,
+      title: lesson['title'] as String,
+      soundEnabled: widget.soundEnabled,
+      onNext: index + 1 == lessons.length
+          ? null
+          : () {
+              Navigator.of(context).pop();
+              _open(lessons, index + 1);
+            },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -390,7 +415,7 @@ class _LessonCatalogState extends State<OnlineLessonCatalog> {
                 decoration: const InputDecoration(labelText: 'Cấp HSK'),
                 items: [
                   const DropdownMenuItem(value: 0, child: Text('Tất cả cấp')),
-                  for (final level in [1, 2, 3])
+                  for (final level in [1, 2, 3, 4, 5, 6])
                     DropdownMenuItem(value: level, child: Text('HSK $level')),
                 ],
                 onChanged: (value) => setState(() => level = value!),
@@ -406,7 +431,7 @@ class _LessonCatalogState extends State<OnlineLessonCatalog> {
                     value: '',
                     child: Text('Tất cả dạng bài'),
                   ),
-                  for (final entry in _lessonTypes.entries)
+                  for (final entry in studyLessonTypes.entries)
                     DropdownMenuItem(
                       value: entry.key,
                       child: Text(entry.value),
@@ -428,7 +453,7 @@ class _LessonCatalogState extends State<OnlineLessonCatalog> {
           ),
           (data, _) {
             final lessons = jsonRows(data).where((lesson) {
-              final type = _lessonTypes[lesson['kind']] ?? '';
+              final type = studyLessonTypes[lesson['kind']] ?? '';
               return normalizeSearch('${lesson['title']} $type')
                   .contains(queryText);
             }).toList();
@@ -451,36 +476,12 @@ class _LessonCatalogState extends State<OnlineLessonCatalog> {
                   style: theme.textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                for (final lesson in lessons)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Material(
-                      color: palette.surface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                        side: BorderSide(color: palette.border),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        minTileHeight: 64,
-                        leading: Icon(
-                          Icons.menu_book_outlined,
-                          color: palette.interactive,
-                        ),
-                        title: Text(lesson['title'] as String),
-                        subtitle: Text(
-                          "HSK ${lesson['hsk_level']} · ${_lessonTypes[lesson['kind']] ?? lesson['kind']}",
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => openOnlineLesson(
-                          context,
-                          api: widget.api,
-                          lessonId: lesson['id'] as String,
-                          title: lesson['title'] as String,
-                          soundEnabled: widget.soundEnabled,
-                        ),
-                      ),
-                    ),
+                for (final (index, lesson) in lessons.indexed)
+                  LearnerTile(
+                    leading: lessonIcon(lesson['kind']),
+                    title: lesson['title'] as String,
+                    subtitle: lessonLabel(lesson),
+                    onTap: () => _open(lessons, index),
                   ),
               ],
             );
@@ -492,375 +493,38 @@ class _LessonCatalogState extends State<OnlineLessonCatalog> {
   }
 }
 
-Future<void> openOnlineLesson(
-  BuildContext context, {
-  required LearnerApi api,
-  required String lessonId,
-  required String title,
-  required bool soundEnabled,
-}) => openOnlinePage(
-  context,
-  title,
-  OnlineResource(
-    () => api.get('/v1/study/lessons/$lessonId'),
-    (detail, _) => _Lesson(api: api, data: detail, soundEnabled: soundEnabled),
-  ),
-);
-
-class _Lesson extends StatefulWidget {
-  const _Lesson({
-    required this.api,
-    required this.data,
-    required this.soundEnabled,
-    this.enqueue,
-  });
-  final bool soundEnabled;
-  final LearnerApi api;
-  final Json data;
-  final Future<void> Function(String, Json)? enqueue;
-  @override
-  State<_Lesson> createState() => _LessonState();
-}
-
-class _LessonState extends State<_Lesson> {
-  final answer = TextEditingController();
-  final sequence = <String>[];
-  String? option;
-  Json? result;
-  LocalMediaInput? audio;
-  bool recording = false;
-  @override
-  void dispose() {
-    answer.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final data = widget.data;
-    final kind = data['kind'];
-    final exercise = data['exercise'] as Json;
-    final options = exercise['options'] == null
-        ? <Json>[]
-        : jsonRows(exercise, 'options');
-    final path = '/v1/study/lessons/${data['id']}';
-    final submission = kind == 'sentence_order'
-        ? (sequence.length == options.length && sequence.isNotEmpty
-              ? List.of(sequence)
-              : null)
-        : (options.isEmpty
-              ? answer.text.trim().isEmpty
-                    ? null
-                    : answer.text.trim()
-              : option);
-    final recorded = audio;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          data['title'] as String,
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        Text(data['explanation'] as String),
-        const SizedBox(height: 12),
-        Text(
-          exercise['prompt'] as String,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        if (exercise['reference_text'] case final String reference)
-          Text(reference),
-        if (exercise['reference_pinyin'] case final String pinyin) Text(pinyin),
-        if (['pinyin', 'pronunciation', 'dictation'].contains(kind))
-          if (widget.enqueue == null && (kind != 'pinyin' || options.isEmpty))
-            OnlineAudio(
-              label: 'Nghe bài học',
-              load: (key) async =>
-                  (await widget.api.write('$path/audio', key, {
-                        'revision': data['revision'],
-                      }))['url']
-                      as String,
-            )
-          else if (widget.enqueue != null && exercise['audio_text'] is String)
-            PronunciationButton(
-              hanzi: exercise['audio_text'] as String,
-              soundEnabled: widget.soundEnabled,
-              soundSettingsLabel: 'Sửa hồ sơ và âm thanh',
-              label: 'Nghe bài học',
-            ),
-        if (kind == 'pronunciation' && widget.enqueue == null) ...[
-          RecordingControls(
-            onRecording: (value) => setState(() => recording = value),
-            onRecorded: (value) => setState(() => audio = value),
-          ),
-          if (recorded != null && !recording)
-            OnlineAction(
-              label: 'Chép lời bản thu',
-              intent: recorded.id,
-              submit: (key) async {
-                final reply = await widget.api.upload(
-                  '$path/transcriptions',
-                  key,
-                  field: 'audio',
-                  bytes: recorded.bytes,
-                  mime: recorded.mime,
-                  filename: 'speech.wav',
-                  fields: {'revision': '${data['revision']}'},
-                );
-                if (mounted) {
-                  setState(() => answer.text = reply['transcript'] as String);
-                }
-              },
-            ),
-        ],
-        if (options.isEmpty)
-          TextField(
-            controller: answer,
-            maxLines: 2,
-            maxLength: 400,
-            decoration: const InputDecoration(labelText: 'Câu trả lời'),
-            onChanged: (_) => setState(() => result = null),
-          )
-        else ...[
-          if (kind == 'sentence_order') ...[
-            Text(
-              sequence
-                  .map(
-                    (id) =>
-                        options.firstWhere((row) => row['id'] == id)['text'],
-                  )
-                  .join(' '),
-            ),
-            TextButton(
-              onPressed: sequence.isEmpty
-                  ? null
-                  : () => setState(() {
-                      sequence.removeLast();
-                      result = null;
-                    }),
-              child: const Text('Bỏ từ cuối'),
-            ),
-          ],
-          for (final row in options)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ChoiceChip(
-                  label: Text(row['text'] as String),
-                  selected: kind == 'sentence_order'
-                      ? sequence.contains(row['id'])
-                      : option == row['id'],
-                  onSelected: (selected) => setState(() {
-                    result = null;
-                    if (kind == 'sentence_order') {
-                      if (selected) {
-                        sequence.add(row['id'] as String);
-                      } else {
-                        sequence.remove(row['id']);
-                      }
-                    } else {
-                      option = selected ? row['id'] as String : null;
-                    }
-                  }),
-                ),
-                if (kind == 'pinyin' && widget.enqueue == null)
-                  OnlineAudio(
-                    key: ValueKey(row['id']),
-                    label: 'Nghe ${row['text']}',
-                    load: (key) async =>
-                        (await widget.api.write('$path/audio', key, {
-                              'revision': data['revision'],
-                              'option_id': row['id'],
-                            }))['url']
-                            as String,
-                  )
-                else if (kind == 'pinyin' &&
-                    widget.enqueue != null &&
-                    (exercise['tone_audio'] as Json?)?[row['id']] is String)
-                  PronunciationButton(
-                    hanzi:
-                        (exercise['tone_audio'] as Json)[row['id']] as String,
-                    soundEnabled: widget.soundEnabled,
-                    soundSettingsLabel: 'Sửa hồ sơ và âm thanh',
-                    label: 'Nghe ${row['text']}',
-                  ),
-              ],
-            ),
-        ],
-        const SizedBox(height: 12),
-        OnlineAction(
-          label: widget.enqueue == null
-              ? 'Nộp câu trả lời'
-              : 'Lưu lượt học offline',
-          intent:
-              'lesson:${data['id']}:${data['revision']}:${jsonEncode(submission)}',
-          enabled: submission != null && !recording && result == null,
-          submit: (key) async {
-            final payload = {
-              'revision': data['revision'],
-              'answer': submission,
-            };
-            final Json saved;
-            if (widget.enqueue case final enqueue?) {
-              await enqueue(key, payload);
-              saved = {
-                'feedback':
-                    'Đã lưu trên thiết bị. Chờ đồng bộ để nhận kết quả.',
-              };
-            } else {
-              saved = await widget.api.write('$path/attempts', key, payload);
-            }
-            if (mounted) setState(() => result = saved);
-          },
-        ),
-        if (result case final Json saved) ...[
-          if (saved['correct'] != null)
-            Text(saved['correct'] == true ? 'Đúng' : 'Chưa đúng'),
-          Text(saved['feedback'] as String),
-        ],
-      ],
-    );
-  }
-}
-
-class _Decks extends StatefulWidget {
-  const _Decks({required this.api});
-  final LearnerApi api;
-  @override
-  State<_Decks> createState() => _DecksState();
-}
-
-class _DecksState extends State<_Decks> {
-  final name = TextEditingController();
-  String newId = const Uuid().v4();
-
-  @override
-  void dispose() {
-    name.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => OnlineResource(
-    () => widget.api.get('/v1/study/decks'),
-    (data, reload) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: name,
-          maxLength: 80,
-          decoration: const InputDecoration(labelText: 'Tên bộ từ mới'),
-          onChanged: (_) => setState(() {}),
-        ),
-        OnlineAction(
-          label: 'Tạo bộ từ',
-          intent: '$newId:${name.text}',
-          enabled: name.text.trim().isNotEmpty,
-          submit: (key) async {
-            await widget.api.write('/v1/study/decks/$newId', key, {
-              'name': name.text.trim(),
-            }, method: 'PUT');
-            if (mounted) {
-              name.clear();
-              newId = const Uuid().v4();
-              reload();
-            }
-          },
-        ),
-        for (final row in jsonRows(data))
-          ListTile(
-            title: Text(row['name'] as String),
-            onTap: () async {
-              await openOnlinePage(
-                context,
-                row['name'] as String,
-                _Deck(api: widget.api, id: row['id'] as String),
-              );
-              if (mounted) reload();
-            },
-          ),
-      ],
-    ),
-  );
-}
-
-class _Deck extends StatelessWidget {
-  const _Deck({required this.api, required this.id});
-  final LearnerApi api;
-  final String id;
-  String get path => '/v1/study/decks/$id';
-
-  @override
-  Widget build(BuildContext context) => OnlineResource(
-    () async {
-      final deck = await api.get(path);
-      final vocabulary = await api.get(
-        '/v1/learning-items',
-        query: {'status': 'active', 'limit': '100'},
-      );
-      return {...deck, 'words': jsonRows(vocabulary)};
-    },
-    (deck, reload) {
-      final ids = jsonRows(deck).map((item) => item['item_id']).toSet();
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            deck['name'] as String,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          if (jsonRows(deck, 'words').isEmpty)
-            const Text('Lưu từ vào bộ ôn trước khi thêm vào bộ riêng.'),
-          for (final word in jsonRows(deck, 'words'))
-            OnlineAction(
-              key: ValueKey(word['id']),
-              label:
-                  "${ids.contains(word['id']) ? 'Bỏ' : 'Thêm'} ${word['hanzi']} · ${word['vietnamese'] ?? ''}",
-              intent: "deck:${word['id']}:${ids.contains(word['id'])}",
-              submit: (key) async {
-                await api.change(
-                  ids.contains(word['id']) ? 'DELETE' : 'PUT',
-                  '$path/items/${word['id']}',
-                  key,
-                );
-                reload();
-              },
-            ),
-          const SizedBox(height: 12),
-          OnlineAction(
-            label: 'Xóa bộ từ',
-            intent: 'delete:$id',
-            submit: (key) async {
-              if (!await confirmOnline(
-                context,
-                'Xóa bộ từ?',
-                'Các từ đã lưu vẫn có trong bộ ôn.',
-              )) {
-                return;
-              }
-              await api.change('DELETE', path, key);
-              if (context.mounted) Navigator.pop(context);
-            },
-          ),
-        ],
-      );
-    },
-  );
-}
-
 class _Lookups extends StatelessWidget {
-  const _Lookups({required this.api});
+  const _Lookups({required this.api, required this.soundEnabled});
   final LearnerApi api;
+  final bool soundEnabled;
   @override
   Widget build(BuildContext context) => OnlineResource(
     () => api.get('/v1/study/lookups'),
     (data, reload) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (jsonRows(data).isEmpty) const Text('Chưa có từ đã tra.'),
+        if (jsonRows(data).isEmpty)
+          const StatusPanel(
+            icon: Icons.history_rounded,
+            title: 'Chưa có từ đã tra',
+            message: 'Từ bạn mở trong từ điển sẽ hiện ở đây.',
+          ),
         for (final row in jsonRows(data))
-          ListTile(
-            title: Text("${row['hanzi']} · ${row['pinyin']}"),
-            subtitle: Text(row['vietnamese'] as String),
+          LearnerTile(
+            title: "${row['hanzi']} · ${row['pinyin']}",
+            subtitle: row['vietnamese'] as String,
+            onTap: () async {
+              await openOnlinePage(
+                context,
+                'Chi tiết từ',
+                OnlineWordDetail(
+                  api: api,
+                  id: row['entry_id'] as String,
+                  soundEnabled: soundEnabled,
+                ),
+              );
+              reload();
+            },
           ),
         if (jsonRows(data).isNotEmpty)
           OnlineAction(
@@ -880,89 +544,6 @@ class _Lookups extends StatelessWidget {
           ),
       ],
     ),
-  );
-}
-
-class _Reminder extends StatefulWidget {
-  const _Reminder({required this.api, required this.data});
-  final LearnerApi api;
-  final Json data;
-  @override
-  State<_Reminder> createState() => _ReminderState();
-}
-
-class _ReminderState extends State<_Reminder> {
-  late bool enabled = widget.data['enabled'] as bool;
-  late final hours = (widget.data['local_time'] as String).split(':');
-  late TimeOfDay time = TimeOfDay(
-    hour: int.parse(hours.first),
-    minute: int.parse(hours[1]),
-  );
-  late final days = (widget.data['weekdays'] as List).cast<int>().toSet();
-  late Json current = widget.data;
-  String? notice;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const Text(
-        'Lịch được lưu theo tài khoản. Điện thoại sẽ xin quyền gửi thông báo khi bạn lưu lịch.',
-      ),
-      SwitchListTile(
-        title: const Text('Bật lịch học'),
-        value: enabled,
-        onChanged: (value) => setState(() => enabled = value),
-      ),
-      OutlinedButton(
-        onPressed: () async {
-          final picked = await showTimePicker(
-            context: context,
-            initialTime: time,
-          );
-          if (mounted && picked != null) setState(() => time = picked);
-        },
-        child: Text(time.format(context)),
-      ),
-      Wrap(
-        spacing: 8,
-        children: [
-          for (var day = 1; day <= 7; day++)
-            FilterChip(
-              label: Text(day == 7 ? 'Chủ nhật' : 'Thứ ${day + 1}'),
-              selected: days.contains(day),
-              onSelected: (value) => setState(() {
-                value ? days.add(day) : days.remove(day);
-              }),
-            ),
-        ],
-      ),
-      if (current['next_at'] case final String next)
-        Text('Lịch tiếp theo: $next'),
-      if (notice case final String message)
-        Semantics(liveRegion: true, child: Text(message)),
-      OnlineAction(
-        label: 'Lưu lịch học',
-        intent: '$enabled:$time:$days',
-        enabled: days.isNotEmpty,
-        submit: (key) async {
-          final saved = await widget.api.write('/v1/study/reminder', key, {
-            'enabled': enabled,
-            'local_time':
-                '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
-            'timezone': widget.data['timezone'] ?? 'Asia/Ho_Chi_Minh',
-            'weekdays': days.toList()..sort(),
-          }, method: 'PUT');
-          final message = await LearnerReminderNotifications.apply(saved);
-          if (mounted) {
-            setState(() {
-              current = saved;
-              notice = message;
-            });
-          }
-        },
-      ),
-    ],
   );
 }
 
@@ -991,7 +572,7 @@ class _OnlineOfflineState extends State<OnlineOffline> {
   String? syncNotice;
   Future<Json> read() async => {
     'levels': [
-      for (final level in [1, 2, 3])
+      for (final level in [1, 2, 3, 4, 5, 6])
         if (await storage.getString(packKey(level)) != null) level,
     ],
     'pending': (await pendingAttempts.pending()).length,
@@ -1070,7 +651,7 @@ class _OnlineOfflineState extends State<OnlineOffline> {
               ),
             ),
         ],
-        for (final level in [1, 2, 3]) ...[
+        for (final level in [1, 2, 3, 4, 5, 6]) ...[
           OnlineAction(
             label: (data['levels'] as List).contains(level)
                 ? 'Cập nhật gói HSK $level'
@@ -1153,12 +734,13 @@ class _OnlineOfflineState extends State<OnlineOffline> {
                         for (final lesson in jsonRows(pack))
                           OnlineLink(
                             lesson['title'] as String,
-                            _Lesson(
+                            OnlineLesson(
                               api: widget.api,
                               data: lesson,
                               soundEnabled: data['sound_enabled'] as bool,
                               enqueue: (key, body) => queue(lesson, key, body),
                             ),
+                            leading: lessonIcon(lesson['kind']),
                           ),
                       ],
                     ),

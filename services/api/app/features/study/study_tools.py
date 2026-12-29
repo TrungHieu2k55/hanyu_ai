@@ -261,13 +261,24 @@ class StudyTools:
                   WHERE owner_id=%s AND status IN ('submitted','timed_out') ORDER BY submitted_at DESC,id LIMIT 20
                 )
                 SELECT * FROM (
-                  SELECT 'lesson' AS source,id AS event_id,lesson_id AS reference,created_at AS happened_at
-                  FROM app.study_attempts WHERE owner_id=%s AND NOT correct
+                  -- Only the latest try counts, so a corrected mistake leaves the list.
+                  SELECT 'lesson' AS source,a.id AS event_id,a.lesson_id AS reference,
+                    a.created_at AS happened_at,l.title
+                  FROM (SELECT DISTINCT ON (lesson_id) id,lesson_id,created_at,correct
+                    FROM app.study_attempts WHERE owner_id=%s
+                    ORDER BY lesson_id,created_at DESC,id DESC) a
+                  JOIN app.study_lessons l ON l.id=a.lesson_id AND l.published
+                  WHERE NOT a.correct
                   UNION ALL
-                  SELECT 'review',id,item_id::text,accepted_at
-                  FROM app.review_events WHERE owner_id=%s AND quality=0
+                  SELECT 'review',v.id,v.item_id::text,v.accepted_at,c.content_snapshot->>'hanzi'
+                  FROM (SELECT DISTINCT ON (item_id) id,owner_id,item_id,session_item_id,accepted_at,quality
+                    FROM app.review_events WHERE owner_id=%s
+                    ORDER BY item_id,accepted_at DESC,id DESC) v
+                  JOIN app.learning_items i ON i.id=v.item_id AND i.owner_id=v.owner_id AND i.status='active'
+                  JOIN app.review_session_items c ON c.id=v.session_item_id AND c.owner_id=v.owner_id
+                  WHERE v.quality=0
                   UNION ALL
-                  SELECT 'exam',e.id,q.question_id::text,e.submitted_at
+                  SELECT 'exam',e.id,q.question_id::text,e.submitted_at,NULL
                   FROM recent_exams e CROSS JOIN LATERAL app_private.exam_explanations(e.id) q
                   WHERE q.selected_index IS NOT NULL AND NOT q.is_correct
                 ) mistakes ORDER BY happened_at DESC,event_id,reference LIMIT 100""",
@@ -282,6 +293,7 @@ class StudyTools:
                         "event_id": str(row["event_id"]),
                         "reference": row["reference"],
                         "happened_at": row["happened_at"].isoformat(),
+                        "title": row["title"],
                     }
                     for row in rows
                 ]

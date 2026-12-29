@@ -7,6 +7,7 @@ import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_navigation.dart';
 import '../../../shared/online/online_widgets.dart';
 import '../../../shared/ui_tokens.dart';
+import '../../../shared/widgets/learner_surface.dart';
 import '../../../shared/widgets/status_panel.dart';
 import '../../extended_learning/online/online_study.dart';
 
@@ -63,8 +64,9 @@ class OnlineExams extends StatelessWidget {
           ],
         );
       }),
-      const Divider(height: 24),
+      const SizedBox(height: 8),
       OnlineLink(
+        leading: const ToneIcon(Icons.history_rounded, tone: HanyuTone.indigo),
         'Lịch sử thi',
         OnlineResource(
           () => api.get('/v1/test-attempts'),
@@ -116,28 +118,41 @@ class _ExamCatalogCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
+          Row(
             children: [
-              Text(title, style: theme.textTheme.titleLarge),
-              if (!titleShowsLevel)
-                _ExamTag(
-                  label: 'HSK $level',
-                  foreground: palette.heading,
-                  background: activeId == null ? palette.soft : palette.surface,
+              ToneIcon(
+                Icons.assignment_rounded,
+                tone: entry == null ? HanyuTone.teal : HanyuTone.amber,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    Text(title, style: theme.textTheme.titleLarge),
+                    if (!titleShowsLevel)
+                      _ExamTag(
+                        label: 'HSK $level',
+                        foreground: palette.heading,
+                        background: activeId == null
+                            ? palette.soft
+                            : palette.surface,
+                      ),
+                    if (activeId != null)
+                      _ExamDetail(
+                        icon: Icons.pending_actions_outlined,
+                        label: 'Đang làm',
+                        color: palette.heading,
+                      ),
+                  ],
                 ),
-              if (activeId != null)
-                _ExamDetail(
-                  icon: Icons.pending_actions_outlined,
-                  label: 'Đang làm',
-                  color: palette.heading,
-                ),
+              ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           if (entry == null)
             Text(
               'Chưa công bố đề nghe–đọc',
@@ -258,14 +273,9 @@ class _ExamPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.hanyu;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: highlighted ? palette.soft : palette.surface,
-        border: highlighted ? null : Border.all(color: palette.border),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Padding(padding: const EdgeInsets.all(16), child: child),
+    return LearnerSurface(
+      color: highlighted ? context.hanyu.soft : null,
+      child: child,
     );
   }
 }
@@ -346,7 +356,9 @@ class _AttemptState extends State<_Attempt> {
 
   void reload() {
     _scrollToQuestionStart(animate: false);
-    setState(() => data = load());
+    setState(() {
+      data = load();
+    });
   }
 
   String get clock =>
@@ -405,9 +417,12 @@ class _AttemptState extends State<_Attempt> {
               children: [
                 Semantics(
                   header: true,
-                  child: Text(
-                    question['prompt'] as String,
-                    style: theme.textTheme.titleLarge,
+                  child: Text.rich(
+                    _examText(
+                      context,
+                      question['prompt'] as String,
+                      theme.textTheme.titleLarge,
+                    ),
                   ),
                 ),
                 if (question['illustration'] case final Json image) ...[
@@ -750,6 +765,35 @@ class _ExamProgress extends StatelessWidget {
   }
 }
 
+final _hanzi = RegExp(r'[\u4e00-\u9fff]');
+
+/// Longer lines are passages to read, so they are not set as headings.
+const _passageLength = 40;
+
+/// HSK 1 and 2 questions carry pinyin on the line below the characters.
+TextSpan _examText(BuildContext context, String text, TextStyle? style) {
+  final theme = Theme.of(context).textTheme;
+  final lines = text.split('\n');
+  return TextSpan(
+    children: [
+      for (final (index, line) in lines.indexed)
+        TextSpan(
+          text: index == lines.length - 1 ? line : '$line\n',
+          style:
+              index > 0 &&
+                  !line.contains(_hanzi) &&
+                  lines[index - 1].contains(_hanzi)
+              ? theme.bodyMedium?.copyWith(color: context.hanyu.muted)
+              : lines.length > 1 && line.length > _passageLength
+              ? theme.bodyLarge?.copyWith(height: 1.7)
+              : style,
+        ),
+    ],
+  );
+}
+
+String _oneLine(Object? option) => '$option'.replaceAll('\n', ' · ');
+
 class _ExamChoice extends StatelessWidget {
   const _ExamChoice({
     required this.label,
@@ -787,11 +831,14 @@ class _ExamChoice extends StatelessWidget {
             size: 20,
           ),
         ),
-        title: Text(
-          label,
-          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-            color: palette.ink,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+        title: Text.rich(
+          _examText(
+            context,
+            label,
+            Theme.of(context).textTheme.bodyLarge?.copyWith(
+              color: palette.ink,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
           ),
         ),
       ),
@@ -1047,7 +1094,7 @@ class _ExamAnswerReview extends StatelessWidget {
           ),
           children: [
             if (answer['prompt'] case final String prompt) ...[
-              Text(prompt, style: theme.textTheme.bodyLarge),
+              Text.rich(_examText(context, prompt, theme.textTheme.bodyLarge)),
               const SizedBox(height: 8),
             ],
             if (answer['illustration'] case final Json image) ...[
@@ -1055,8 +1102,10 @@ class _ExamAnswerReview extends StatelessWidget {
               const SizedBox(height: 8),
             ],
             if (options != null) ...[
-              if (chosen != null) Text('Bạn chọn: ${options[chosen]}'),
-              if (expected != null) Text('Đáp án đúng: ${options[expected]}'),
+              if (chosen != null)
+                Text('Bạn chọn: ${_oneLine(options[chosen])}'),
+              if (expected != null)
+                Text('Đáp án đúng: ${_oneLine(options[expected])}'),
             ],
             if (answer['explanation'] case final String explanation)
               Padding(

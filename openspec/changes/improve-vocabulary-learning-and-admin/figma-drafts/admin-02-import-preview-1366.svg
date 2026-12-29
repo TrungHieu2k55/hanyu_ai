@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1366" height="768" viewBox="0 0 1366 768">
+<rect x="0" y="0" width="1366" height="768" rx="0" fill="#F5F8F9"/>
+<rect x="0" y="0" width="246" height="768" rx="0" fill="#FFFFFF"/>
+<path d="M 246 0 L 246 768" stroke="#D8E3E7" fill="none"/>
+<rect x="24" y="25" width="42" height="42" rx="11" fill="#006F79"/>
+<text x="45" y="53" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle">HA</text>
+<text x="80" y="45" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="20" font-weight="700" fill="#163D46" text-anchor="start">Hanyu AI</text>
+<text x="80" y="65" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="12" font-weight="400" fill="#516B73" text-anchor="start">Quản trị học liệu</text>
+<text x="27" y="132" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="600" fill="#516B73" text-anchor="start">•</text>
+<text x="52" y="132" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="400" fill="#163D46" text-anchor="start">Tổng quan</text>
+<text x="27" y="180" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="600" fill="#516B73" text-anchor="start">•</text>
+<text x="52" y="180" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="400" fill="#163D46" text-anchor="start">Học liệu</text>
+<text x="27" y="228" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="600" fill="#516B73" text-anchor="start">•</text>
+<text x="52" y="228" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="400" fill="#163D46" text-anchor="start">Bài học HSK</text>
+<text x="27" y="276" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="600" fill="#516B73" text-anchor="start">•</text>
+<text x="52" y="276" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="400" fill="#163D46" text-anchor="start">Đề thi</text>
+<text x="27" y="324" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="600" fill="#516B73" text-anchor="start">•</text>
+<text x="52" y="324" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="400" fill="#163D46" text-anchor="start">Kịch bản</text>
+<text x="27" y="372" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="600" fill="#516B73" text-anchor="start">•</text>
+<text x="52" y="372" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="400" fill="#163D46" text-anchor="start">Thư viện media</text>
+<rect x="14" y="393" width="218" height="42" rx="8" fill="#E2F3F0"/>
+<text x="27" y="420" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="600" fill="#006F79" text-anchor="start">•</text>
+<text x="52" y="420" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="600" fill="#163D46" text-anchor="start">Nhập hàng loạt</text>
+<text x="27" y="468" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="600" fill="#516B73" text-anchor="start">•</text>
+<text x="52" y="468" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="15" font-weight="400" fill="#163D46" text-anchor="start">Báo lỗi</text>
+<text x="24" y="718" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#163D46" text-anchor="start">Quản trị viên</text>
+<text x="24" y="739" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="12" font-weight="400" fill="#516B73" text-anchor="start">Môi trường dev</text>
+<text x="278" y="44" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="500" fill="#516B73" text-anchor="start">Quản trị  /  Nhập hàng loạt</text>
+<text x="278" y="91" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="29" font-weight="700" fill="#163D46" text-anchor="start">Nhập bộ học liệu</text>
+<text x="278" y="120" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#516B73" text-anchor="start">Tải dữ liệu theo mẫu, kiểm tra và lưu bản nháp trước khi duyệt.</text>
+<rect x="278" y="151" width="200" height="44" rx="9" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="294" y="178" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#516B73" text-anchor="start">1. Chọn tệp</text>
+<rect x="488" y="151" width="200" height="44" rx="9" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="504" y="178" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#516B73" text-anchor="start">2. Ánh xạ</text>
+<rect x="698" y="151" width="200" height="44" rx="9" fill="#E2F3F0" stroke="#D8E3E7"/>
+<text x="714" y="178" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#006F79" text-anchor="start">3. Kiểm tra &amp; sửa</text>
+<rect x="908" y="151" width="200" height="44" rx="9" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="924" y="178" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#516B73" text-anchor="start">4. Xác nhận</text>
+<rect x="1118" y="151" width="200" height="44" rx="9" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="1134" y="178" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#516B73" text-anchor="start">5. Kết quả</text>
+<rect x="278" y="216" width="1060" height="445" rx="12" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="300" y="246" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="19" font-weight="700" fill="#163D46" text-anchor="start">hsk4_cong_viec.xlsx</text>
+<text x="300" y="270" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="400" fill="#516B73" text-anchor="start">48 từ · 4 bài · 12 bài tập · 10 audio</text>
+<text x="300" y="307" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="24" font-weight="700" fill="#006F79" text-anchor="start">68</text>
+<text x="300" y="327" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="12" font-weight="400" fill="#516B73" text-anchor="start">Hợp lệ</text>
+<text x="485" y="307" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="24" font-weight="700" fill="#A32937" text-anchor="start">4</text>
+<text x="485" y="327" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="12" font-weight="400" fill="#516B73" text-anchor="start">Thiếu thông tin</text>
+<text x="670" y="307" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="24" font-weight="700" fill="#516B73" text-anchor="start">2</text>
+<text x="670" y="327" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="12" font-weight="400" fill="#516B73" text-anchor="start">Có thể trùng</text>
+<text x="855" y="307" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="24" font-weight="700" fill="#163D46" text-anchor="start">74</text>
+<text x="855" y="327" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="12" font-weight="400" fill="#516B73" text-anchor="start">Tổng dòng</text>
+<rect x="300" y="345" width="85" height="34" rx="8" fill="#E2F3F0" stroke="#D8E3E7"/>
+<text x="342.5" y="367" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="600" fill="#006F79" text-anchor="middle">Tất cả</text>
+<rect x="396" y="345" width="112" height="34" rx="8" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="452.0" y="367" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="400" fill="#516B73" text-anchor="middle">Chỉ lỗi (4)</text>
+<rect x="518" y="345" width="130" height="34" rx="8" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="583.0" y="367" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="400" fill="#516B73" text-anchor="middle">Trùng (2)</text>
+<rect x="278" y="395" width="1060" height="39" rx="0" fill="#F5F8F9"/>
+<text x="300" y="420" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="600" fill="#516B73" text-anchor="start">Dòng</text>
+<text x="382" y="420" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="600" fill="#516B73" text-anchor="start">Loại / Mã</text>
+<text x="580" y="420" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="600" fill="#516B73" text-anchor="start">Nội dung</text>
+<text x="898" y="420" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="600" fill="#516B73" text-anchor="start">Kết quả</text>
+<text x="1190" y="420" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="600" fill="#516B73" text-anchor="start">Thao tác</text>
+<path d="M 278 483 L 1338 483" stroke="#D8E3E7" fill="none"/>
+<text x="300" y="464" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">12</text>
+<text x="382" y="464" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">Từ · work-011</text>
+<text x="580" y="464" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">安排 / ānpái / sắp xếp</text>
+<text x="898" y="464" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">Hợp lệ</text>
+<text x="1190" y="464" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#006F79" text-anchor="start">Sửa</text>
+<path d="M 278 532 L 1338 532" stroke="#D8E3E7" fill="none"/>
+<text x="300" y="513" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">13</text>
+<text x="382" y="513" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">Từ · work-012</text>
+<text x="580" y="513" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">建议 / jiànyì / …</text>
+<text x="898" y="513" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#A32937" text-anchor="start">Thiếu nghĩa Việt</text>
+<text x="1190" y="513" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#006F79" text-anchor="start">Sửa dòng</text>
+<path d="M 278 581 L 1338 581" stroke="#D8E3E7" fill="none"/>
+<text x="300" y="562" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">27</text>
+<text x="382" y="562" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">Bài · work-001</text>
+<text x="580" y="562" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">Sắp xếp công việc</text>
+<text x="898" y="562" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">Hợp lệ</text>
+<text x="1190" y="562" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#006F79" text-anchor="start">Xem</text>
+<path d="M 278 630 L 1338 630" stroke="#D8E3E7" fill="none"/>
+<text x="300" y="611" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">74</text>
+<text x="382" y="611" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">Audio · work-012</text>
+<text x="580" y="611" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#163D46" text-anchor="start">work-012.mp3</text>
+<text x="898" y="611" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="400" fill="#A32937" text-anchor="start">Thiếu tệp audio</text>
+<text x="1190" y="611" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#006F79" text-anchor="start">Chọn tệp</text>
+<text x="300" y="640" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="13" font-weight="500" fill="#A32937" text-anchor="start">Sửa 4 lỗi trước khi nhập. 2 bản trùng cần chọn cách xử lý.</text>
+<rect x="278" y="682" width="148" height="48" rx="12" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="352.0" y="712" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#006F79" text-anchor="middle">Quay lại</text>
+<rect x="994" y="682" width="160" height="48" rx="12" fill="#FFFFFF" stroke="#D8E3E7"/>
+<text x="1074.0" y="712" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#006F79" text-anchor="middle">Kiểm tra lại</text>
+<rect x="1166" y="682" width="172" height="48" rx="12" fill="#D8E3E7"/>
+<text x="1252" y="712" font-family="Inter, Noto Sans SC, Arial, sans-serif" font-size="14" font-weight="600" fill="#516B73" text-anchor="middle">Xác nhận nhập</text>
+</svg>

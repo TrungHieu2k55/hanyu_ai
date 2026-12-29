@@ -375,9 +375,10 @@ class VocabularyTests(unittest.TestCase):
         meaning = self.add_word(3, "海", "hǎi", "Nghĩa khác 龙", reading_key="hai3")
         prefix = self.add_word(3, "龙虾", "lóngxiā", "tôm hùm", reading_key="long2xia1")
         exact = self.add_word(3, "龙", "lóng", "rồng", reading_key="long2")
+        inside = self.add_word(3, "恐龙", "kǒnglóng", "khủng long", reading_key="kong3long2")
         params = {"q": "龙", "hsk_level": 3, "limit": 1}
         ids = []
-        for expected in (exact, prefix, meaning):
+        for expected in (exact, prefix, inside, meaning):
             response = self.client.get(
                 "/v1/vocabulary", params=params, headers=self.headers()
             )

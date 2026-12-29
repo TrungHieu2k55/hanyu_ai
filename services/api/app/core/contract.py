@@ -146,9 +146,11 @@ async def multipart_body(
         if body["kind"] == "import_file":
             if len(media.data) > 5 * MIB:
                 raise too_large()
-            if media.content_type not in {"text/csv", "text/plain", "application/csv"}:
+            excel = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            if media.content_type not in {"text/csv", "text/plain", "application/csv", excel}:
                 raise invalid_type()
-            media = Media(data=media.data, content_type="text/csv")
+            if media.content_type != excel:
+                media = Media(data=media.data, content_type="text/csv")
         else:
             await verify_audio(media, learning=True)
     elif field == "audio":

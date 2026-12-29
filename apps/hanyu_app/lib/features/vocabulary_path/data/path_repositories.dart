@@ -49,10 +49,23 @@ class OnlinePathRepository implements PathRepository {
         .map(PathLesson.fromJson)
         .toList();
     final pending = <({String id, int time})>[];
-    if (owner != null) {
+    if (owner != null && lessons.isNotEmpty) {
+      Map<String, Object?>? stored;
+      try {
+        stored = await _prefs.getAll(
+          allowList: {for (final lesson in lessons) _key(lesson.id)},
+        );
+      } catch (_) {
+        // A platform storage failure can still leave individual keys readable.
+      }
       for (final lesson in lessons) {
         try {
-          final data = await _read(lesson.id);
+          final raw = stored?[_key(lesson.id)];
+          final data = stored == null
+              ? await _read(lesson.id)
+              : raw is String
+              ? jsonDecode(raw) as PathJson
+              : null;
           if (data != null &&
               (data['body'] as PathJson)['revision'] == lesson.revision) {
             pending.add((id: lesson.id, time: data['time'] as int));
@@ -286,6 +299,20 @@ abstract class _SamplePathRepository implements PathRepository {
       'score': answers.indexed
           .where((entry) => entry.$2 == _answer(entry.$1))
           .length,
+      'assessment': {
+        'lesson_id': lesson.id,
+        'revision': lesson.revision,
+        'items': [
+          for (final (index, answer) in answers.indexed)
+            {
+              'entry_id': lesson.words[index].id,
+              'hanzi': lesson.questions[index].hanzi,
+              'options': lesson.questions[index].options,
+              'selected': answer,
+              'correct': _answer(index),
+            },
+        ],
+      },
     };
   });
 

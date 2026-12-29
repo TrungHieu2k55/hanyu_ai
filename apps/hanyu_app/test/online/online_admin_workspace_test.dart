@@ -9,57 +9,56 @@ import 'package:http/testing.dart';
 
 void main() {
   for (final width in [390.0, 768.0, 1366.0]) {
-    testWidgets(
-      'Admin opens real workspace sections at width ' + width.toString(),
-      (tester) async {
-        final requests = <Uri>[];
-        final client = MockClient((request) async {
-          requests.add(request.url);
-          final Json body = switch (request.url.path) {
-            '/v1/admin/overview' => {
-              'draft': 602,
-              'in_review': 0,
-              'open_reports': 0,
-            },
-            '/v1/admin/tests' => {'items': [], 'next_cursor': null},
-            _ => throw StateError('Unexpected request path'),
-          };
-          return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
-        });
-        addTearDown(client.close);
-        final api = LearnerApi(
-          origin: Uri.parse('https://api.example.test'),
-          client: client,
-          accessToken: () => 'fixture',
-          refreshToken: (_) async => null,
-        );
-        await tester.binding.setSurfaceSize(Size(width, 820));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-        await tester.pumpWidget(MaterialApp(home: OnlineAdminPage(api: api)));
-        await tester.pumpAndSettle();
-        expect(find.text('602'), findsOneWidget);
-        expect(tester.takeException(), isNull);
+    testWidgets('Admin opens real workspace sections at width $width', (
+      tester,
+    ) async {
+      final requests = <Uri>[];
+      final client = MockClient((request) async {
+        requests.add(request.url);
+        final Json body = switch (request.url.path) {
+          '/v1/admin/overview' => {
+            'draft': 602,
+            'in_review': 0,
+            'open_reports': 0,
+          },
+          '/v1/admin/tests' => {'items': [], 'next_cursor': null},
+          _ => throw StateError('Unexpected request path'),
+        };
+        return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+      });
+      addTearDown(client.close);
+      final api = LearnerApi(
+        origin: Uri.parse('https://api.example.test'),
+        client: client,
+        accessToken: () => 'fixture',
+        refreshToken: (_) async => null,
+      );
+      await tester.binding.setSurfaceSize(Size(width, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: OnlineAdminPage(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('602'), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
-        final examLink = find.widgetWithText(TextButton, 'Đề thi').first;
-        await tester.ensureVisible(examLink);
-        await tester.tap(examLink);
-        await tester.pumpAndSettle();
-        expect(requests.last.path, '/v1/admin/tests');
-        expect(requests.last.queryParameters['status'], 'draft');
-        expect(find.text('Thêm đề thi'), findsOneWidget);
-        expect(tester.takeException(), isNull);
+      final examLink = find.byKey(const ValueKey('queue:tests:draft'));
+      await tester.ensureVisible(examLink);
+      await tester.tap(examLink);
+      await tester.pumpAndSettle();
+      expect(requests.last.path, '/v1/admin/tests');
+      expect(requests.last.queryParameters['status'], 'draft');
+      expect(find.text('Thêm đề thi'), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
-        await tester.tap(find.text('Thêm đề thi'));
-        await tester.pumpAndSettle();
-        expect(find.text('Tên đề thi'), findsOneWidget);
-        expect(find.text('Nguồn đề'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      },
-    );
+      await tester.tap(find.text('Thêm đề thi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tên đề thi'), findsOneWidget);
+      expect(find.text('Nguồn đề'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   }
   for (final width in [390.0, 1366.0]) {
     testWidgets(
-      'Admin edits, archives and restores with spaced pagination at $width',
+      'Admin edits, deletes and restores with spaced pagination at $width',
       (tester) async {
         var archived = false;
         final writes = <bool>[];
@@ -82,6 +81,11 @@ void main() {
             archived = (jsonDecode(request.body) as Json)['archived'] as bool;
             writes.add(archived);
           }
+          if (path == '/v1/admin/catalog/tests/exam') {
+            expect(request.method, 'DELETE');
+            archived = true;
+            writes.add(archived);
+          }
           final Json body = switch (path) {
             '/v1/admin/overview' => {
               'draft': 1,
@@ -96,6 +100,7 @@ void main() {
             },
             '/v1/admin/tests/exam' => exam(),
             '/v1/admin/catalog/tests/exam/archive' => {'archived': archived},
+            '/v1/admin/catalog/tests/exam' => {'result': 'archived'},
             _ => throw StateError('Unexpected request $path'),
           };
           return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
@@ -118,7 +123,7 @@ void main() {
           await tester.pumpAndSettle();
         }
 
-        await tap(find.widgetWithText(TextButton, 'Đề thi').first);
+        await tap(find.byKey(const ValueKey('queue:tests:draft')));
         final next = find.widgetWithText(OutlinedButton, 'Trang sau');
         expect(
           tester.getTopLeft(next).dy -
@@ -133,11 +138,18 @@ void main() {
         await tester.pumpAndSettle();
 
         final menu = find.byTooltip('Quản lý Đề luyện thử');
-        await tap(menu);
-        await tap(find.text('Lưu trữ'));
-        expect(find.text('Lưu trữ học liệu?'), findsOneWidget);
-        await tap(find.widgetWithText(FilledButton, 'Lưu trữ'));
+        final trash = find.byTooltip('Xóa Đề luyện thử');
+        await tap(trash);
+        expect(find.text('Xóa “Đề luyện thử”?'), findsOneWidget);
+        await tap(find.widgetWithText(TextButton, 'Hủy'));
+        expect(writes, isEmpty);
+        await tap(trash);
+        await tap(find.widgetWithText(FilledButton, 'Xóa'));
         expect(writes, [true]);
+        expect(
+          find.text('Đã chuyển “Đề luyện thử” vào Đã xóa.'),
+          findsOneWidget,
+        );
         expect(find.widgetWithText(TextButton, 'Xem'), findsOneWidget);
         await tap(menu);
         await tap(find.text('Khôi phục'));
@@ -149,27 +161,22 @@ void main() {
     );
   }
 
-  for (final (kind, section, add, idKey, fields, editLabel) in [
+  for (final (kind, add, idKey, fields, editLabel) in [
     (
       'vocabulary',
-      'Từ vựng',
       'Thêm từ vựng',
       'entry_id',
       {
         'Hán tự': '测试',
-        'Cách đọc dùng để tra': 'ce4shi4',
-        'Pinyin có dấu': 'cèshì',
+        'Pinyin': 'ce4shi4',
         'Nghĩa tiếng Việt': 'Kiểm thử',
         'Tên nguồn': 'Hanyu QA',
-        'Mã mục từ tại nguồn': 'qa-vocabulary',
-        'Phiên bản nguồn': '1',
         'Quyền sử dụng': 'Nội bộ',
       },
       'Nghĩa tiếng Việt',
     ),
     (
       'tests',
-      'Đề thi',
       'Thêm đề thi',
       'test_id',
       {
@@ -181,12 +188,10 @@ void main() {
     ),
     (
       'scenarios',
-      'Kịch bản',
       'Thêm kịch bản',
       'scenario_id',
       {
         'Tên kịch bản': 'Kịch bản thử QA',
-        'Mã kịch bản': 'qa-scenario',
         'Vai người học': 'Khách',
         'Vai trợ giảng': 'Nhân viên',
         'Mục tiêu hội thoại': 'Chào hỏi',
@@ -200,12 +205,13 @@ void main() {
       'Mục tiêu hội thoại',
     ),
   ]) {
-    testWidgets('Admin creates, edits, archives and restores $kind', (
+    testWidgets('Admin creates, edits, deletes and restores $kind', (
       tester,
     ) async {
       final listPath = '/v1/admin/$kind';
       final detailPath = '$listPath/qa';
-      final archivePath = '/v1/admin/catalog/$kind/qa/archive';
+      final deletePath = '/v1/admin/catalog/$kind/qa';
+      final archivePath = '$deletePath/archive';
       final title = fields['Hán tự'] ?? '';
       final itemTitle = kind == 'vocabulary'
           ? title
@@ -216,10 +222,27 @@ void main() {
       final client = MockClient((request) async {
         final path = request.url.path;
         Json response;
-        if (request.method == 'POST') {
+        if (request.method == 'DELETE') {
+          expect(path, deletePath);
+          writes.add(path);
+          item = {...item!, 'archived': true};
+          response = {'result': 'archived'};
+        } else if (request.method == 'POST') {
           writes.add(path);
           final body = jsonDecode(utf8.decode(request.bodyBytes)) as Json;
           if (path == listPath) {
+            final content = body['content'] as Json;
+            if (kind == 'vocabulary') {
+              expect(body['reading_key'], 'ce4shi4');
+              expect(content['pinyin_display'], 'cèshì');
+              expect(content['source_external_id'], 'word:测试:ce4shi4');
+              expect(content['source_version'], '1');
+            } else if (kind == 'scenarios') {
+              expect(
+                body['scenario_id'],
+                matches(RegExp(r'^kich-ban-thu-qa-[0-9a-f]{6}$')),
+              );
+            }
             item = {
               ...body,
               idKey: 'qa',
@@ -317,7 +340,7 @@ void main() {
         );
       }
 
-      await tap(find.widgetWithText(TextButton, section).first);
+      await tap(find.byKey(ValueKey('queue:$kind:draft')));
       await tap(find.text(add));
       for (final entry in fields.entries) {
         await fill(entry.key, entry.value);
@@ -333,11 +356,11 @@ void main() {
       await back();
 
       final menu = find.byTooltip('Quản lý $itemTitle');
-      await tap(menu);
-      await tap(find.text('Lưu trữ'));
-      await tap(find.widgetWithText(FilledButton, 'Lưu trữ'));
+      await tap(find.widgetWithText(TextButton, 'Sửa'));
+      await tap(find.widgetWithText(OutlinedButton, 'Xóa'));
+      await tap(find.widgetWithText(FilledButton, 'Xóa'));
       expect(menu, findsNothing);
-      await filter('Đã lưu trữ');
+      await filter('Đã xóa');
       await tap(find.widgetWithText(TextButton, 'Xem'));
       expect(find.text('Lưu phiên bản mới'), findsNothing);
       await back();
@@ -352,7 +375,7 @@ void main() {
       expect(writes, [
         listPath,
         '$detailPath/revisions',
-        archivePath,
+        deletePath,
         archivePath,
       ]);
       expect(tester.takeException(), isNull);
@@ -451,7 +474,7 @@ void main() {
             'content': question,
           },
           previewPath => {'code': 'NOT_FOUND', 'message': 'Tệp thử chưa có.'},
-          _ => throw StateError('Unexpected request ' + path),
+          _ => throw StateError('Unexpected request $path'),
         };
         return http.Response.bytes(
           utf8.encode(jsonEncode(body)),
@@ -479,7 +502,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tap(find.widgetWithText(TextButton, 'Đề thi').first);
+      await tap(find.byKey(const ValueKey('queue:tests:draft')));
       expect(find.text('Trạng thái và phiên bản'), findsOneWidget);
       expect(find.text('Đang công bố · v2'), findsOneWidget);
       expect(find.text('Bản nháp mới · v3'), findsOneWidget);
@@ -524,7 +547,7 @@ void main() {
       expect(requests, contains('/v1/admin/questions/question-from-live'));
       expect(requests, isNot(contains('/v1/admin/tests/exam')));
       await tap(find.text('Nghe thử audio'));
-      expect(requests, contains('/v1/admin/media/' + audioId + '/preview'));
+      expect(requests, contains('/v1/admin/media/$audioId/preview'));
       expect(find.text('Tệp thử chưa có.'), findsOneWidget);
       await tap(find.text('Mở câu tương ứng trong bản mới nhất'));
       expect(find.text('Sửa câu hỏi').hitTestable(), findsOneWidget);

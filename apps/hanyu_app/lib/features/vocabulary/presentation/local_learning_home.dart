@@ -89,26 +89,31 @@ class LocalLearningHome extends ConsumerWidget {
               'Học hôm nay',
               style: Theme.of(context).textTheme.headlineMedium,
             ),
-            if (stats.currentStreak > 0) StudyStreak(stats.currentStreak),
-          ],
-        ),
-        const SizedBox(height: 8),
-        StudyLevelButton(
-          level: data.preferences.level,
-          save: (level, id) => ref
-              .read(localControllerProvider.notifier)
-              .commit(
-                (repository) => repository.savePreferences(
-                  LocalPreferences(
-                    name: data.preferences.name,
-                    level: level,
-                    minutes: data.preferences.minutes,
-                    sound: data.preferences.sound,
-                  ),
-                  revision: data.revision,
-                  operationId: id,
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (stats.currentStreak > 0) StudyStreak(stats.currentStreak),
+                StudyLevelButton(
+                  level: data.preferences.level,
+                  save: (level, id) => ref
+                      .read(localControllerProvider.notifier)
+                      .commit(
+                        (repository) => repository.savePreferences(
+                          LocalPreferences(
+                            name: data.preferences.name,
+                            level: level,
+                            minutes: data.preferences.minutes,
+                            sound: data.preferences.sound,
+                          ),
+                          revision: data.revision,
+                          operationId: id,
+                        ),
+                      ),
                 ),
-              ),
+              ],
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         if (wide && featuredCard != null)

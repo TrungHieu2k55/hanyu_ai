@@ -7,7 +7,13 @@ from app.infrastructure.postgres import Database, many, one
 
 _TIMEZONE = "Asia/Ho_Chi_Minh"
 _DASHBOARD = """
-WITH active_items AS (
+WITH local_clock AS (
+    SELECT (clock_timestamp() AT TIME ZONE %(tz)s)::date AS today
+), bounds AS (
+    SELECT today, coalesce(%(end)s::date, today) AS last_day FROM local_clock
+), window_dates AS (
+    SELECT today, last_day, coalesce(%(start)s::date, last_day - 29) AS first_day FROM bounds
+), active_items AS (
     SELECT id FROM app.learning_items WHERE owner_id = %(owner)s AND status = 'active'
 ), latest_review AS (
     SELECT DISTINCT ON (active.id) active.id, e.quality
@@ -25,11 +31,11 @@ WITH active_items AS (
            count(*) FILTER (WHERE e.quality >= 3) AS remembered_review_count
     FROM app.activity_events a
     JOIN app.review_events e ON e.owner_id = a.owner_id AND e.id = a.review_event_id
-    WHERE a.owner_id = %(owner)s AND a.local_day BETWEEN %(start)s AND %(end)s
+    WHERE a.owner_id = %(owner)s AND a.local_day BETWEEN (SELECT first_day FROM window_dates) AND (SELECT last_day FROM window_dates)
 ), attended_days AS (
     SELECT DISTINCT local_day
     FROM app.activity_events
-    WHERE owner_id = %(owner)s AND local_day <= %(today)s
+    WHERE owner_id = %(owner)s AND local_day <= (SELECT today FROM window_dates)
 ), numbered_days AS (
     SELECT local_day, local_day - row_number() OVER (ORDER BY local_day)::integer AS run
     FROM attended_days
@@ -37,17 +43,17 @@ WITH active_items AS (
     SELECT max(local_day) AS last_day, count(*) AS days FROM numbered_days GROUP BY run
 ), streak AS (
     SELECT coalesce(max(days) FILTER (
-               WHERE last_day IN (%(today)s, %(today)s::date - 1)
+               WHERE last_day IN ((SELECT today FROM window_dates), (SELECT today - 1 FROM window_dates))
            ), 0) AS current_streak,
            coalesce(max(days), 0) AS longest_streak
     FROM runs
 )
-SELECT membership.*, review_counts.*, streak.*,
+SELECT membership.*, review_counts.*, streak.*, window_dates.first_day, window_dates.last_day,
        ARRAY(SELECT local_day::text FROM attended_days
-             WHERE local_day BETWEEN %(end)s::date - 6 AND %(end)s
+             WHERE local_day BETWEEN window_dates.last_day - 6 AND window_dates.last_day
              ORDER BY local_day) AS active_days,
        round(100.0 * remembered_review_count / nullif(review_count, 0), 2) AS review_accuracy_percent
-FROM membership CROSS JOIN review_counts CROSS JOIN streak
+FROM membership CROSS JOIN review_counts CROSS JOIN streak CROSS JOIN window_dates
 """
 
 
@@ -97,18 +103,22 @@ class Progress:
     async def dashboard(self, call: Call) -> Result:
         async with self.db.transaction(call.identity) as tx:
             await self.accounts.require_access(tx, call.identity)
-            today = await self._today(tx)
-            start, end = date_range(call.query, today)
+            # The tab uses the default range. Read the local date and its
+            # statistics together, even if the request crosses midnight.
+            start = end = None
+            if "from" in call.query or "to" in call.query:
+                start, end = date_range(call.query, await self._today(tx))
             row = await one(
                 tx,
                 _DASHBOARD,
                 {
                     "owner": call.identity.user_id,
-                    "today": today,
+                    "tz": _TIMEZONE,
                     "start": start,
                     "end": end,
                 },
             )
+        start, end = row.pop("first_day"), row.pop("last_day")
         accuracy = row["review_accuracy_percent"]
         return Result(
             200,

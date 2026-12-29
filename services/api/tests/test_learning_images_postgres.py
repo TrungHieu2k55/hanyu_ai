@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import asyncio
 import os
 import unittest
@@ -104,6 +106,81 @@ class LearningImagePostgresTests(unittest.TestCase):
             route, {"expected_status": "in_review", "target_status": "published"}, 200
         )
 
+    def test_package_checks_media_and_preserves_word_revision(self):
+        url = "/v1/admin/content-packages"
+        slug = "media-" + uuid4().hex
+        content = {
+            "pinyin_display": "túhuà",
+            "vietnamese": "tranh",
+            "hsk_level": 1,
+            "source_name": "QA",
+            "source_external_id": slug,
+            "source_version": "1",
+            "license": "fixture",
+            "study_details": {"topic": "Hội họa", "radical": "囗"},
+            "illustration": {
+                "media_id": str(uuid4()),
+                "alt": "tranh",
+                "source": "fixture",
+            },
+        }
+        item = {
+            "kind": "word",
+            "external_id": slug,
+            "content": {
+                "hanzi": "图画",
+                "reading_key": "tu2hua4",
+                "content": content,
+            },
+        }
+        body = {"package_key": slug, "version": "1", "items": [item]}
+        self.assertEqual(self.post(url, body, 200)["status"], "invalid")
+        content["illustration"] = self.upload("purple")
+        ready = self.post(url, body, 200)
+        self.assertEqual(ready["status"], "validated")
+        result = self.post(
+            url + "/" + ready["id"] + "/commit", {"hash": ready["hash"]}, 200
+        )
+        revision = result["items"][0]["revision_id"]
+        stored = self.conn.execute(
+            "SELECT illustration,study_details,status FROM app.vocabulary_revisions WHERE id=%s",
+            (revision,),
+        ).fetchone()
+        self.assertEqual(
+            stored, (content["illustration"], content["study_details"], "draft")
+        )
+        self.publish("vocabulary", {"id": revision})
+        related = {"kind": "confusable", "entry_id": result["items"][0]["entry_id"]}
+        content["source_external_id"] = slug + "-related"
+        content["study_details"]["related"] = [related]
+        item["content"].update(hanzi="图书", reading_key="tu2shu1")
+        content.update(pinyin_display="túshū", vietnamese="sách")
+        linked = self.post("/v1/admin/vocabulary", item["content"])
+        self.assertEqual(linked["content"]["study_details"]["related"], [related])
+        self.assertEqual(linked["latest"]["status"], "draft")
+        content["study_details"]["related"] = [related, related]
+        self.post(
+            "/v1/admin/vocabulary/" + linked["entry_id"] + "/revisions",
+            {"expected_latest_revision": 1, "content": content},
+            422,
+        )
+        content["study_details"]["related"] = [
+            {**related, "entry_id": linked["entry_id"]}
+        ]
+        self.post(
+            "/v1/admin/vocabulary/" + linked["entry_id"] + "/revisions",
+            {"expected_latest_revision": 1, "content": content},
+            422,
+        )
+        content["study_details"].pop("related")
+        content.update(
+            pinyin_display="túhuà", vietnamese="tranh", source_external_id=slug
+        )
+        item["content"].update(hanzi="图画", reading_key="tu2hua4")
+        body["version"] = "2"
+        content["illustration"] = self.upload("green")
+        self.assertEqual(self.post(url, body, 200)["status"], "invalid")
+
     def test_vocabulary_scenario_and_attempt_images_follow_revisions(self):
         key = uuid4()
         first = self.upload("red", key)
@@ -115,6 +192,7 @@ class LearningImagePostgresTests(unittest.TestCase):
             return "/v1/learning-images/" + image["media_id"]
 
         self.get(signed(first), 404)
+        self.get(signed(first) + "/offline", 404)
         self.get("/v1/admin/learning-images/" + first["media_id"], 403)
         self.get("/v1/admin/learning-images/" + first["media_id"], role="admin")
 
@@ -140,6 +218,12 @@ class LearningImagePostgresTests(unittest.TestCase):
         first_revision = word["latest"]
         self.publish("vocabulary", first_revision)
         self.get(signed(first))
+        offline = self.get(signed(first) + "/offline")
+        self.assertEqual(offline["mime"], "image/webp")
+        self.assertEqual(
+            hashlib.sha256(base64.b64decode(offline["data"])).hexdigest(),
+            offline["sha256"],
+        )
         draft = self.post(
             f"/v1/admin/vocabulary/{word_id}/revisions",
             {

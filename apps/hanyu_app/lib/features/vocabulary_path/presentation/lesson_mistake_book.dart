@@ -69,7 +69,7 @@ class _LessonMistakeBookState extends State<LessonMistakeBook> {
             const SizedBox(height: 4),
             Text(
               entries.isEmpty
-                  ? 'Câu sai khi luyện nghe hoặc đoán nghĩa sẽ tự lưu ở đây.'
+                  ? 'Câu sai trong các lượt luyện từ sẽ tự lưu ở đây.'
                   : 'Đã lưu trên thiết bị này.',
               style: theme.bodyMedium?.copyWith(color: colors.muted),
             ),
@@ -85,14 +85,18 @@ class _LessonMistakeBookState extends State<LessonMistakeBook> {
                       children: [
                         Text(kind.label, style: theme.titleMedium),
                         Text(
-                          '${group.length} câu đã lưu',
+                          '${group.where((item) => !item.resolved).length} cần luyện · ${group.where((item) => item.resolved).length} đã sửa',
                           style: theme.bodyMedium?.copyWith(
                             color: colors.muted,
                           ),
                         ),
                         const SizedBox(height: 8),
                         FilledButton.tonalIcon(
-                          onPressed: () => _practice(group),
+                          onPressed: () => _practice(
+                            group.where((item) => !item.resolved).isNotEmpty
+                                ? group.where((item) => !item.resolved).toList()
+                                : group,
+                          ),
                           icon: const Icon(Icons.replay_outlined),
                           label: Text('Luyện lỗi ${kind.label.toLowerCase()}'),
                         ),
@@ -112,9 +116,11 @@ class _LessonMistakeBookState extends State<LessonMistakeBook> {
                               ),
                             ),
                             subtitle: Text(
-                              '${entry.word.pinyin} · ${entry.word.meaning}',
+                              '${entry.word.pinyin} · ${entry.word.meaning}${entry.resolved ? ' · Đã sửa' : ''}',
                             ),
                             children: [
+                              if (entry.revisionKey case final revision?)
+                                Text('Bài học · $revision'),
                               Text('Bạn chọn ${entry.chosen}'),
                               Text('Đáp án ${entry.correct}'),
                               const SizedBox(height: 8),

@@ -15,6 +15,7 @@ class RecordingControls extends ConsumerStatefulWidget {
     required this.onRecorded,
     this.enabled = true,
     this.voiceTurn = false,
+    this.maxRecordingSeconds = 60,
     this.recordedMessage =
         'Bản thu tạm đã sẵn sàng. Nghe lại rồi lưu bản nháp.',
     super.key,
@@ -23,6 +24,7 @@ class RecordingControls extends ConsumerStatefulWidget {
   final ValueChanged<LocalMediaInput> onRecorded;
   final bool enabled;
   final bool voiceTurn;
+  final int maxRecordingSeconds;
   final String recordedMessage;
   @override
   ConsumerState<RecordingControls> createState() => _RecordingControlsState();
@@ -89,7 +91,8 @@ class _RecordingControlsState extends ConsumerState<RecordingControls>
             speech?.speechDetected == false &&
             watch.elapsedMilliseconds >= 12000) {
           unawaited(stop(discard: true, noSpeech: true));
-        } else if (watch.elapsedMilliseconds >= 60000 ||
+        } else if (watch.elapsedMilliseconds >=
+                widget.maxRecordingSeconds * 1000 ||
             speech?.speechEnded == true) {
           unawaited(stop());
         } else {

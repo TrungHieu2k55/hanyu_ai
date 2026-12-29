@@ -56,7 +56,7 @@ def reference_score(text, reference):
 
 def public_scenario(snapshot):
     references = snapshot.get("reference_turns", {})
-    public = {key: value for key, value in snapshot.items() if key != "reference_turns"}
+    public = {key: value for key, value in snapshot.items() if key not in {"reference_turns", "hsk_level"}}
     if references:
         public["practice_prompts"] = {
             number: item["prompt_vi"] for number, item in references.items()
@@ -64,10 +64,15 @@ def public_scenario(snapshot):
     return public
 
 
+def session_level(row):
+    # The column only accepts levels 1-3, so the snapshot holds the real one.
+    return row["scenario_snapshot"].get("hsk_level", row["hsk_level"])
+
+
 def session_summary(row):
     return {
         "id": str(row["id"]),
-        "hsk_level": row["hsk_level"],
+        "hsk_level": session_level(row),
         "status": row["status"],
         "completed_turns": row["completed_turns"],
         "version": row["version"],
@@ -199,6 +204,7 @@ class Roleplay:
                 "title": scenario["title"],
                 "revision_id": str(scenario["revision_id"]),
                 "max_turns": 8,
+                "hsk_level": body["hsk_level"],
                 "illustration": public_illustration(scenario["illustration"]),
                 **{
                     k: scenario["content"][k]
@@ -222,7 +228,7 @@ class Roleplay:
                     op_id,
                     scenario["revision_id"],
                     Jsonb(snapshot),
-                    body["hsk_level"],
+                    min(body["hsk_level"], 3),
                 ),
             )
             return Result(201, await self._view(tx, owner, row))

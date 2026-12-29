@@ -10,7 +10,7 @@ from jwt.exceptions import PyJWKClientConnectionError, PyJWKClientError, PyJWTEr
 from starlette.concurrency import run_in_threadpool
 
 from app.core.errors import ApiError, unavailable
-from app.core.ports import Backend, Identity, TokenVerifier
+from app.core.ports import Access, Backend, Identity, TokenVerifier
 
 
 def unauthorized() -> ApiError:
@@ -111,14 +111,7 @@ class SupabaseJwtVerifier:
             raise unauthorized() from exc
 
 
-async def authorize(
-    request: Request,
-    verifier: TokenVerifier,
-    backend: Backend,
-    scope: str,
-    *,
-    allow_unprovisioned: bool = False,
-) -> Identity:
+async def authenticate(request: Request, verifier: TokenVerifier) -> Identity:
     header = request.headers.getlist("authorization")
     if len(header) != 1:
         raise unauthorized()
@@ -130,7 +123,16 @@ async def authorize(
         or any(c.isspace() for c in token)
     ):
         raise unauthorized()
-    identity = await verifier.verify(token)
+    return await verifier.verify(token)
+
+
+async def authorize(
+    identity: Identity,
+    backend: Backend,
+    scope: str,
+    *,
+    allow_unprovisioned: bool = False,
+) -> Access:
     access = await backend.access(identity)
     if not access.live_session:
         raise ApiError(401, "SESSION_REVOKED", "Phiên đăng nhập đã bị thu hồi.")
@@ -145,4 +147,4 @@ async def authorize(
             raise ApiError(403, "FORBIDDEN", "Tài khoản chưa được cấp quyền.")
         if access.terms_required:
             raise ApiError(403, "TERMS_REQUIRED", "Hãy xác nhận điều khoản hiện hành.")
-    return identity
+    return access

@@ -420,6 +420,10 @@ class AccountsPostgresTests(unittest.TestCase):
         owner = self.users["a"]
         self.users["a"] = Identity(owner.user_id, owner.session_id, int(time()))
         client = self.new_client(deletion_enabled=True)
+        self.conn.execute("UPDATE app.profiles SET role='admin' WHERE id=%s", (owner.user_id,))
+        refused = client.post(path, headers=self.headers(key=uuid4()), json=body)
+        self.assertEqual(refused.json()["code"], "INVALID_STATE")
+        self.conn.execute("UPDATE app.profiles SET role='learner' WHERE id=%s", (owner.user_id,))
         accepted = client.post(path, headers=self.headers(key=uuid4()), json=body)
         self.assertEqual(accepted.status_code, 202, accepted.text)
         self.assertEqual(

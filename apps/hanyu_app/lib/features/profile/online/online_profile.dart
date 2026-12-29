@@ -5,13 +5,18 @@ import '../../../core/local/local_models.dart';
 import '../../../core/media/practice_media.dart';
 import '../../../core/network/learner_api.dart';
 import '../../../shared/online/online_navigation.dart';
-import '../../../shared/online/online_widgets.dart';
 import '../../../shared/ui_tokens.dart';
 import '../../../shared/widgets/async_commit_button.dart';
 import '../../../shared/widgets/figma_icon.dart';
 import '../../../shared/widgets/learner_surface.dart';
+import '../../../shared/widgets/pronunciation_button.dart';
+import '../../../shared/widgets/unsaved_changes_guard.dart';
 import '../../practice/domain/local_practice.dart';
 import '../../settings/presentation/appearance_settings.dart';
+import '../../vocabulary_path/presentation/daily_word_target.dart';
+import 'feedback_replies.dart';
+import 'online_feedback.dart';
+import 'online_privacy.dart';
 
 class OnlineProfile extends StatelessWidget {
   const OnlineProfile({
@@ -20,17 +25,18 @@ class OnlineProfile extends StatelessWidget {
     required this.profile,
     required this.onUpdated,
     this.avatarPicker,
+    this.replies,
   });
   final LearnerApi api;
   final Json profile;
   final ValueChanged<Json> onUpdated;
   final PracticeImagePicker? avatarPicker;
+  final FeedbackReplies? replies;
 
   @override
   Widget build(BuildContext context) {
     final name = (profile['display_name'] as String).trim();
     final theme = Theme.of(context).textTheme;
-    final colors = context.hanyu;
     final mediaId = profile['avatar_media_id'] as String?;
     void editAvatar() => openOnlinePage(
       context,
@@ -52,14 +58,19 @@ class OnlineProfile extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LearnerSurface(
-          color: colors.soft,
+        LearnerHero(
+          glyph: '人',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  _ProfileAvatar(api: api, mediaId: mediaId, diameter: 72),
+                  ProfileAvatar(
+                    api: api,
+                    mediaId: mediaId,
+                    diameter: 72,
+                    allowPreview: true,
+                  ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(
@@ -68,12 +79,13 @@ class OnlineProfile extends StatelessWidget {
                         Text(
                           name.isEmpty ? 'Hồ sơ của bạn' : name,
                           style: theme.headlineSmall?.copyWith(
-                            color: colors.heading,
+                            color: onBrand,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         TextButton.icon(
                           style: TextButton.styleFrom(
+                            foregroundColor: onBrand,
                             padding: const EdgeInsets.symmetric(horizontal: 4),
                             minimumSize: const Size(48, 48),
                           ),
@@ -86,24 +98,8 @@ class OnlineProfile extends StatelessWidget {
                   ),
                 ],
               ),
-              Divider(height: 20, color: colors.border),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _ProfileGoal(
-                      'Mục tiêu',
-                      "HSK ${profile['hsk_target']}",
-                    ),
-                  ),
-                  Expanded(
-                    child: _ProfileGoal(
-                      'Mỗi ngày',
-                      "${profile['daily_minutes']} phút",
-                    ),
-                  ),
-                ],
-              ),
+              const SizedBox(height: 14),
+              _ProfileGoal('Mục tiêu', "HSK ${profile['hsk_target']}"),
             ],
           ),
         ),
@@ -113,13 +109,19 @@ class OnlineProfile extends StatelessWidget {
             title: 'Học tập & cài đặt',
             entries: [
               (
-                Icons.tune,
+                const ToneIcon(Icons.tune_rounded, tone: HanyuTone.teal),
                 'Sửa hồ sơ và âm thanh',
                 'Đổi tên, mục tiêu HSK và âm thanh',
                 _ProfileForm(api: api, onUpdated: onUpdated),
               ),
               (
-                Icons.palette_outlined,
+                const ToneIcon(Icons.flag_rounded, tone: HanyuTone.rose),
+                'Mục tiêu từ mới',
+                'Chọn số từ muốn lưu mỗi ngày',
+                DailyWordTarget(api: api),
+              ),
+              (
+                const ToneIcon(Icons.palette_rounded, tone: HanyuTone.indigo),
                 'Giao diện',
                 'Chọn chế độ sáng hoặc tối',
                 const AppearanceSettings(),
@@ -128,18 +130,21 @@ class OnlineProfile extends StatelessWidget {
           ),
           aside: _ProfileGroup(
             title: 'Quyền riêng tư & hỗ trợ',
+            highlighted: replies?.value == true ? 'Trợ giúp và phản hồi' : null,
             entries: [
               (
-                Icons.shield_outlined,
+                const ToneIcon(Icons.shield_rounded, tone: HanyuTone.green),
                 'Quyền riêng tư',
                 'Quản lý dữ liệu trên tài khoản',
-                _Privacy(api: api),
+                OnlinePrivacy(api: api),
               ),
               (
-                Icons.help_outline,
+                const ToneIcon(Icons.help_rounded, tone: HanyuTone.amber),
                 'Trợ giúp và phản hồi',
-                'Gửi góp ý và xem phản hồi trước đây',
-                OnlineFeedback(api: api),
+                replies?.value == true
+                    ? 'Phản hồi của bạn đã có trả lời'
+                    : 'Câu hỏi hay gặp, gửi góp ý và xem trả lời',
+                OnlineFeedback(api: api, onSeen: replies?.markSeen),
               ),
             ],
           ),
@@ -156,19 +161,28 @@ class _ProfileGoal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: theme.bodyMedium?.copyWith(color: context.hanyu.muted),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: theme.bodyMedium?.copyWith(color: onBrandMuted)),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              style: theme.titleMedium?.copyWith(
+                color: onBrand,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -260,20 +274,17 @@ class _AvatarEditorState extends State<_AvatarEditor> {
             child: Column(
               children: [
                 if (preview == null)
-                  _ProfileAvatar(
+                  ProfileAvatar(
                     api: widget.api,
                     mediaId: profile['avatar_media_id'] as String?,
                     diameter: 88,
+                    allowPreview: true,
                   )
                 else
-                  ClipOval(
-                    child: Image.memory(
-                      preview.bytes,
-                      width: 88,
-                      height: 88,
-                      fit: BoxFit.cover,
-                      semanticLabel: 'Xem trước ảnh đại diện',
-                    ),
+                  _AvatarPhoto(
+                    image: MemoryImage(preview.bytes),
+                    diameter: 88,
+                    allowPreview: true,
                   ),
                 const SizedBox(height: 14),
                 Text(preview == null ? 'Ảnh hiện tại' : 'Ảnh đã chọn'),
@@ -312,20 +323,24 @@ class _AvatarEditorState extends State<_AvatarEditor> {
   }
 }
 
-class _ProfileAvatar extends StatelessWidget {
-  const _ProfileAvatar({
+/// The account's photo, or a person icon when there is none.
+class ProfileAvatar extends StatelessWidget {
+  const ProfileAvatar({
+    super.key,
     required this.api,
     required this.mediaId,
     required this.diameter,
+    this.allowPreview = false,
   });
 
   final LearnerApi api;
   final String? mediaId;
   final double diameter;
+  final bool allowPreview;
 
   @override
   Widget build(BuildContext context) {
-    const fallback = Icon(Icons.person_outline, size: 28);
+    final fallback = Icon(Icons.person_outline, size: diameter * 0.4);
     final id = mediaId;
     return CircleAvatar(
       radius: diameter / 2,
@@ -333,100 +348,182 @@ class _ProfileAvatar extends StatelessWidget {
       foregroundColor: context.hanyu.interactive,
       child: id == null
           ? fallback
-          : _RemoteProfileAvatar(
+          : _RemoteAvatar(
               key: ValueKey(id),
               api: api,
               mediaId: id,
               diameter: diameter,
+              allowPreview: allowPreview,
             ),
     );
   }
 }
 
-class _RemoteProfileAvatar extends StatefulWidget {
-  const _RemoteProfileAvatar({
+class _RemoteAvatar extends StatefulWidget {
+  const _RemoteAvatar({
     super.key,
     required this.api,
     required this.mediaId,
     required this.diameter,
+    required this.allowPreview,
   });
 
   final LearnerApi api;
   final String mediaId;
   final double diameter;
+  final bool allowPreview;
 
   @override
-  State<_RemoteProfileAvatar> createState() => _RemoteProfileAvatarState();
+  State<_RemoteAvatar> createState() => _RemoteAvatarState();
 }
 
-class _RemoteProfileAvatarState extends State<_RemoteProfileAvatar> {
+class _RemoteAvatarState extends State<_RemoteAvatar> {
   late final image = widget.api.get('/v1/media/${widget.mediaId}/url');
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Json>(
     future: image,
     builder: (context, snapshot) {
-      const fallback = Icon(Icons.person_outline, size: 28);
+      final fallback = Icon(Icons.person_outline, size: widget.diameter * 0.4);
       final url = snapshot.data?['url'];
       if (url is! String) return fallback;
-      return ClipOval(
-        child: Image.network(
-          url,
-          width: widget.diameter,
-          height: widget.diameter,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => fallback,
-        ),
+      return _AvatarPhoto(
+        image: NetworkImage(url),
+        diameter: widget.diameter,
+        allowPreview: widget.allowPreview,
       );
     },
   );
 }
 
-class _ProfileGroup extends StatelessWidget {
-  const _ProfileGroup({required this.title, required this.entries});
+class _AvatarPhoto extends StatelessWidget {
+  const _AvatarPhoto({
+    required this.image,
+    required this.diameter,
+    required this.allowPreview,
+  });
 
-  final String title;
-  final List<(IconData, String, String, Widget)> entries;
+  final ImageProvider image;
+  final double diameter;
+  final bool allowPreview;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Semantics(
-        header: true,
-        child: Text(
-          title,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            color: context.hanyu.interactive,
-            fontWeight: FontWeight.w700,
+  Widget build(BuildContext context) {
+    return Image(
+      image: image,
+      width: diameter,
+      height: diameter,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) =>
+          Icon(Icons.person_outline, size: diameter * 0.4),
+      frameBuilder: (context, child, frame, _) {
+        final photo = ClipOval(child: child);
+        if (!allowPreview || frame == null) return photo;
+        return IconButton(
+          tooltip: 'Xem ảnh đại diện',
+          padding: EdgeInsets.zero,
+          iconSize: diameter,
+          icon: photo,
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (_) => _AvatarViewer(image: image),
           ),
-        ),
-      ),
-      const SizedBox(height: 8),
-      LearnerSurface(
-        padding: EdgeInsets.zero,
-        child: Material(
-          type: MaterialType.transparency,
-          child: Column(
-            children: [
-              for (final (index, (icon, label, summary, screen))
-                  in entries.indexed) ...[
-                if (index > 0) Divider(height: 1, color: context.hanyu.border),
-                ListTile(
-                  leading: Icon(icon, color: context.hanyu.interactive),
-                  title: Text(
-                    label,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(summary),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => openOnlinePage(context, label, screen),
+        );
+      },
+    );
+  }
+}
+
+class _AvatarViewer extends StatelessWidget {
+  const _AvatarViewer({required this.image});
+
+  final ImageProvider image;
+
+  @override
+  Widget build(BuildContext context) => Dialog.fullscreen(
+    backgroundColor: Colors.black,
+    child: SafeArea(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          InteractiveViewer(
+            maxScale: 5,
+            child: Image(
+              image: image,
+              fit: BoxFit.contain,
+              semanticLabel: 'Ảnh đại diện',
+              errorBuilder: (_, _, _) => const Center(
+                child: Text(
+                  'Chưa tải được ảnh đại diện.',
+                  style: TextStyle(color: Colors.white),
                 ),
-              ],
-            ],
+              ),
+            ),
           ),
-        ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: IconButton.filled(
+              tooltip: 'Đóng ảnh',
+              onPressed: () => Navigator.pop(context),
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.black54,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.square(48),
+              ),
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ),
+        ],
       ),
+    ),
+  );
+}
+
+class _ProfileGroup extends StatelessWidget {
+  const _ProfileGroup({
+    required this.title,
+    required this.entries,
+    this.highlighted,
+  });
+
+  final String title;
+
+  /// Label of the entry with something new behind it.
+  final String? highlighted;
+  final List<(ToneIcon, String, String, Widget)> entries;
+
+  @override
+  Widget build(BuildContext context) => LearnerGroup(
+    title: title,
+    children: [
+      for (final (icon, label, summary, screen) in entries)
+        ListTile(
+          leading: icon,
+          minTileHeight: 68,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 4,
+          ),
+          title: Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            summary,
+            style: label == highlighted
+                ? TextStyle(
+                    color: context.hanyu.interactive,
+                    fontWeight: FontWeight.w600,
+                  )
+                : null,
+          ),
+          trailing: Badge(
+            isLabelVisible: label == highlighted,
+            child: const Icon(Icons.chevron_right),
+          ),
+          onTap: () => openOnlinePage(context, label, screen),
+        ),
     ],
   );
 }
@@ -456,333 +553,187 @@ class _ProfileFields extends StatefulWidget {
 }
 
 class _ProfileFieldsState extends State<_ProfileFields> {
+  static const _nameLimit = 80;
+
   late Json data = widget.data;
   late final name = TextEditingController(text: data['display_name'] as String);
-  late final minutes = TextEditingController(text: '${data['daily_minutes']}');
   late int level = data['hsk_target'] as int;
   late bool sound = data['sound_enabled'] as bool;
   String? notice;
+  bool saving = false;
+
   @override
   void dispose() {
     name.dispose();
-    minutes.dispose();
     super.dispose();
   }
 
-  void update(Json value) {
-    if (!mounted) return;
-    widget.onUpdated(value);
-    setState(() {
-      data = value;
-      notice = 'Đã lưu trên tài khoản.';
-    });
+  /// Only what differs from the account, so other devices' edits survive.
+  Json get changes => {
+    if (name.text.trim() != data['display_name'])
+      'display_name': name.text.trim(),
+    if (level != data['hsk_target']) 'hsk_target': level,
+    if (sound != data['sound_enabled']) 'sound_enabled': sound,
+  };
+
+  void edit(VoidCallback change) => setState(() {
+    change();
+    notice = null;
+  });
+
+  Future<void> save(String key) async {
+    final edited = changes;
+    try {
+      final saved = await widget.api.write('/v1/me', key, {
+        'expected_version': data['version'],
+        ...edited,
+      }, method: 'PATCH');
+      if (!mounted) return;
+      widget.onUpdated(saved);
+      setState(() {
+        data = saved;
+        notice = 'Đã lưu trên tài khoản.';
+      });
+    } on LearnerApiError catch (error) {
+      if (error.code != 'STALE_VERSION') rethrow;
+      final latest = await widget.api.get('/v1/me');
+      if (!mounted) return;
+      widget.onUpdated(latest);
+      setState(() {
+        // Keep this screen's edits and take everything else from the account.
+        final mine = changes;
+        data = latest;
+        if (!mine.containsKey('display_name')) {
+          name.text = latest['display_name'] as String;
+        }
+        if (!mine.containsKey('hsk_target')) {
+          level = latest['hsk_target'] as int;
+        }
+        if (!mine.containsKey('sound_enabled')) {
+          sound = latest['sound_enabled'] as bool;
+        }
+        notice = changes.isEmpty
+            ? 'Hồ sơ đã được cập nhật từ thiết bị khác.'
+            : 'Hồ sơ vừa đổi ở nơi khác. Kiểm tra rồi bấm Lưu hồ sơ lần nữa.';
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final daily = int.tryParse(minutes.text.trim());
-    final validDaily = daily != null && daily >= 5 && daily <= 120;
-    final version = data['version'];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: name,
-          maxLength: 80,
-          decoration: const InputDecoration(labelText: 'Tên hiển thị'),
-          onChanged: (_) => setState(() {}),
-        ),
-        TextField(
-          controller: minutes,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            labelText: 'Số phút học mỗi ngày',
-            helperText: 'Từ 5 đến 120 phút.',
-            errorText: validDaily ? null : 'Nhập số nguyên từ 5 đến 120.',
-          ),
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 16),
-        Text('Mục tiêu HSK', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 4),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (var hsk = 1; hsk <= 6; hsk++)
-              ChoiceChip(
-                label: Text('HSK $hsk'),
-                selected: level == hsk,
-                onSelected: (_) => setState(() => level = hsk),
-              ),
-          ],
-        ),
-        SwitchListTile(
-          secondary: const FigmaIcon(FigmaGlyph.speaker),
-          title: const Text('Âm thanh bài học'),
-          value: sound,
-          onChanged: (enabled) => setState(() => sound = enabled),
-        ),
-        OnlineAction(
-          label: 'Lưu hồ sơ',
-          intent: 'profile:$version:${name.text}:$daily:$level:$sound',
-          enabled: name.text.trim().isNotEmpty && validDaily,
-          submit: (key) async => update(
-            await widget.api.write('/v1/me', key, {
-              'expected_version': version,
-              'display_name': name.text.trim(),
-              'hsk_target': level,
-              'daily_minutes': daily,
-              'sound_enabled': sound,
-            }, method: 'PATCH'),
-          ),
-        ),
-        if (notice != null) Text(notice!),
-      ],
-    );
-  }
-}
-
-class _Privacy extends StatelessWidget {
-  const _Privacy({required this.api});
-  final LearnerApi api;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      OnlineResource(
-        () => api.get('/v1/policies/current'),
-        (data, _) => Column(
-          children: [
-            for (final (title, key) in [
-              ('Điều khoản', 'terms_markdown'),
-              ('Quyền riêng tư', 'privacy_markdown'),
-              ('Góp mẫu luyện viết', 'training_markdown'),
-            ])
-              ExpansionTile(
-                title: Text(title),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: SelectableText(data[key] as String),
-                  ),
-                ],
-              ),
-            OnlineResource(() => api.get('/v1/me/consents'), (
-              consents,
-              reload,
-            ) {
-              final row = jsonRows(consents)
-                  .where((value) => value['purpose'] == 'training_handwriting')
-                  .firstOrNull;
-              final granted =
-                  row?['granted'] == true &&
-                  row?['policy_version'] == data['training_policy_version'];
-              return OnlineAction(
-                label: granted
-                    ? 'Ngừng góp mẫu luyện viết'
-                    : 'Đồng ý góp mẫu luyện viết',
-                intent: 'training:${data['training_policy_version']}:$granted',
-                submit: (key) async {
-                  await api.write('/v1/me/consents', key, {
-                    'purpose': 'training_handwriting',
-                    'policy_version': data['training_policy_version'],
-                    'granted': !granted,
-                  });
-                  reload();
-                },
-              );
-            }),
-          ],
-        ),
-      ),
-      OnlineLink('Yêu cầu xóa tài khoản', _Deletion(api: api)),
-      OnlineLink('Tra cứu biên nhận xóa', OnlineDeletionLookup(api: api)),
-    ],
-  );
-}
-
-class _Deletion extends StatefulWidget {
-  const _Deletion({required this.api});
-  final LearnerApi api;
-  @override
-  State<_Deletion> createState() => _DeletionState();
-}
-
-class _DeletionState extends State<_Deletion> {
-  bool confirmed = false;
-  Json? receipt;
-  @override
-  Widget build(BuildContext context) {
-    if (receipt case final Json result) {
-      final token = result['receipt_token'] as String;
-      return Column(
+    final theme = Theme.of(context).textTheme;
+    final hint = theme.bodyMedium?.copyWith(color: context.hanyu.muted);
+    final edited = changes;
+    final validName = name.text.trim().isNotEmpty;
+    return UnsavedChangesGuard(
+      dirty: edited.isNotEmpty,
+      busy: saving,
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Đã tiếp nhận yêu cầu. Lưu biên nhận để tra cứu sau khi đăng xuất.',
+          LearnerSurface(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionTitle('Hồ sơ'),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: name,
+                  maxLength: _nameLimit,
+                  textInputAction: TextInputAction.done,
+                  buildCounter:
+                      (
+                        _, {
+                        required currentLength,
+                        required isFocused,
+                        required maxLength,
+                      }) => currentLength < _nameLimit - 10
+                      ? null
+                      : Text('$currentLength/$maxLength'),
+                  decoration: InputDecoration(
+                    labelText: 'Tên hiển thị',
+                    errorText: validName ? null : 'Nhập tên hiển thị.',
+                  ),
+                  onChanged: (_) => edit(() {}),
+                ),
+              ],
+            ),
           ),
-          Text('Hết hạn: ${result['receipt_expires_at']}'),
-          SelectableText(token),
-          TextButton(
-            onPressed: () => Clipboard.setData(ClipboardData(text: token)),
-            child: const Text('Sao chép biên nhận'),
+          const SizedBox(height: 16),
+          LearnerSurface(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionTitle('Học tập'),
+                const SizedBox(height: 14),
+                Text('Mục tiêu HSK', style: theme.titleSmall),
+                const SizedBox(height: 2),
+                Text(
+                  'Dùng để chọn từ mỗi ngày, bài học và độ khó hội thoại.',
+                  style: hint,
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (var hsk = 1; hsk <= 6; hsk++)
+                      ChoiceChip(
+                        label: Text('HSK $hsk'),
+                        selected: level == hsk,
+                        onSelected: (_) => edit(() => level = hsk),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Divider(height: 1, color: context.hanyu.border),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const FigmaIcon(FigmaGlyph.speaker),
+                  title: const Text('Âm thanh bài học'),
+                  value: sound,
+                  onChanged: (enabled) => edit(() => sound = enabled),
+                ),
+                if (sound)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Kiểm tra máy đã có giọng tiếng Trung chưa.',
+                          style: hint,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const PronunciationButton(
+                        hanzi: '你好',
+                        soundEnabled: true,
+                        showLabel: true,
+                        label: 'Nghe thử',
+                      ),
+                    ],
+                  ),
+              ],
+            ),
           ),
-          OnlineDeletionLookup(api: widget.api, initial: token),
+          const SizedBox(height: 16),
+          AsyncCommitButton(
+            label: 'Lưu hồ sơ',
+            intentKey: "profile:${data['version']}:$edited",
+            enabled: edited.isNotEmpty && validName,
+            onCommit: save,
+            onBusyChanged: (value) => setState(() => saving = value),
+            describeError: onlineError,
+          ),
+          if (notice case final message?)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(message, textAlign: TextAlign.center),
+              ),
+            ),
         ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Yêu cầu xóa áp dụng cho tài khoản và dữ liệu học cá nhân. Cần vừa xác thực bằng email hoặc Google.',
-        ),
-        CheckboxListTile(
-          value: confirmed,
-          title: const Text('Tôi xác nhận yêu cầu xóa tài khoản'),
-          onChanged: (value) => setState(() => confirmed = value ?? false),
-        ),
-        OnlineAction(
-          label: 'Gửi yêu cầu xóa',
-          intent: 'delete-account',
-          enabled: confirmed,
-          submit: (key) async {
-            final value = await widget.api.write('/v1/account-deletions', key, {
-              'confirm': true,
-            });
-            if (mounted) setState(() => receipt = value);
-          },
-        ),
-      ],
+      ),
     );
   }
-}
-
-class OnlineDeletionLookup extends StatefulWidget {
-  const OnlineDeletionLookup({super.key, required this.api, this.initial});
-  final LearnerApi api;
-  final String? initial;
-  @override
-  State<OnlineDeletionLookup> createState() => _OnlineDeletionLookupState();
-}
-
-class _OnlineDeletionLookupState extends State<OnlineDeletionLookup> {
-  late final input = TextEditingController(text: widget.initial);
-  Future<Json>? status;
-  @override
-  void dispose() {
-    input.dispose();
-    super.dispose();
-  }
-
-  void read() => setState(() {
-    status = widget.api.deletionStatus(input.text.trim());
-  });
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      TextField(
-        controller: input,
-        obscureText: true,
-        decoration: const InputDecoration(labelText: 'Biên nhận xóa'),
-        onChanged: (_) => setState(() => status = null),
-      ),
-      TextButton(
-        onPressed: input.text.trim().isEmpty ? null : read,
-        child: const Text('Xem trạng thái'),
-      ),
-      if (status case final Future<Json> request)
-        OnlineData(
-          future: request,
-          retry: read,
-          content: (data) => Text(switch (data['status']) {
-            'completed' => 'Đã hoàn tất xóa tài khoản.',
-            'processing' => 'Đang xử lý.',
-            'failed' => 'Chưa hoàn tất. Dùng biên nhận để hỏi bộ phận hỗ trợ.',
-            _ => 'Đã tiếp nhận yêu cầu.',
-          }),
-        ),
-    ],
-  );
-}
-
-class OnlineFeedback extends StatefulWidget {
-  const OnlineFeedback({
-    super.key,
-    required this.api,
-    this.targetKind,
-    this.targetId,
-  });
-  final LearnerApi api;
-  final String? targetKind;
-  final String? targetId;
-  @override
-  State<OnlineFeedback> createState() => _OnlineFeedbackState();
-}
-
-class _OnlineFeedbackState extends State<OnlineFeedback> {
-  final message = TextEditingController();
-  late Future<Json> reports = widget.api.get('/v1/feedback');
-  @override
-  void dispose() {
-    message.dispose();
-    super.dispose();
-  }
-
-  void reload() => setState(() {
-    reports = widget.api.get('/v1/feedback');
-  });
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      TextField(
-        controller: message,
-        maxLines: 4,
-        maxLength: 4000,
-        decoration: const InputDecoration(labelText: 'Nội dung phản hồi'),
-        onChanged: (_) => setState(() {}),
-      ),
-      OnlineAction(
-        label: 'Gửi phản hồi',
-        intent: 'feedback:${message.text}',
-        enabled: message.text.trim().isNotEmpty,
-        submit: (key) async {
-          await widget.api.write('/v1/feedback', key, {
-            'kind': widget.targetId == null ? 'support' : 'content',
-            if (widget.targetId != null) ...{
-              'target_kind': widget.targetKind,
-              'target_id': widget.targetId,
-            },
-            'message': message.text.trim(),
-          });
-          if (mounted) {
-            message.clear();
-            reload();
-          }
-        },
-      ),
-      const SizedBox(height: 16),
-      OnlineData(
-        future: reports,
-        retry: reload,
-        content: (data) => Column(
-          children: [
-            if (jsonRows(data).isEmpty) const Text('Chưa có phản hồi đã gửi.'),
-            for (final row in jsonRows(data))
-              ListTile(
-                title: Text(row['message'] as String),
-                subtitle: Text(
-                  "${row['status']} · ${row['resolution_note'] ?? 'Đang chờ cập nhật'}",
-                ),
-              ),
-          ],
-        ),
-      ),
-    ],
-  );
 }

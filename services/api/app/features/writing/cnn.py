@@ -1,14 +1,17 @@
 import asyncio
 import hashlib
 import io
+import json
 import math
 import os
+from functools import lru_cache
 from pathlib import Path
 from threading import Lock
 from typing import Protocol
 from uuid import UUID, uuid4
 
 from psycopg.types.json import Jsonb
+from pypinyin import Style, lazy_pinyin
 
 from app.core.errors import ApiError, missing, unavailable
 from app.core.ports import Call, Result
@@ -27,9 +30,11 @@ class Model(Protocol):
 
 
 class OnnxModel:
-    def __init__(self, version: str, path: str, expected_hash: str):
+    def __init__(self, version: str, path: str, expected_hash: str, *, robust: bool = False):
         import onnxruntime
         from hanyu_cnn.preprocess import InvalidInk, PreprocessConfig, preprocess
+        from app.features.writing.ink_guard import detect_doodle
+        from app.features.writing.robust_inference import robust_logits
         from PIL import Image
 
         with Path(path).open("rb") as artifact:
@@ -41,10 +46,17 @@ class OnnxModel:
             raise ValueError(
                 "CNN weight file is too large or its checksum does not match"
             )
+        options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = min(2, os.cpu_count() or 1)
+        options.inter_op_num_threads = 1
         self._session = onnxruntime.InferenceSession(
-            model, providers=["CPUExecutionProvider"]
+            model, sess_options=options, providers=["CPUExecutionProvider"]
         )
+        self._input_name = self._session.get_inputs()[0].name
+        self._robust_logits = robust_logits
+        self.robust = robust
         self._prepare = preprocess
+        self._detect_doodle = detect_doodle
         self._image = Image
         self._invalid_ink = InvalidInk
         self._config = PreprocessConfig()
@@ -68,12 +80,21 @@ class OnnxModel:
             raise ApiError(
                 422, "INVALID_CANVAS", "Hãy viết chữ trước khi nhận diện."
             ) from exc
-        result = self._session.run(None, {self._session.get_inputs()[0].name: tensor})[
-            0
-        ]
+        if self._detect_doodle(tensor[0]) is not None:
+            raise ApiError(
+                422,
+                "INVALID_CANVAS",
+                "Nét vẽ giống hình tròn hoặc ngôi sao. Hãy viết một chữ Hán rồi thử lại.",
+            )
+        if self.robust:
+            return self._robust_logits(tensor[0], self._single_view).tolist()
+        return self._single_view(tensor[0]).tolist()
+
+    def _single_view(self, ink):
+        result = self._session.run(None, {self._input_name: ink[None]})[0]
         if result.ndim != 2 or result.shape[0] != 1:
             raise ValueError("unexpected CNN output")
-        return result[0].tolist()
+        return result[0]
 
 
 def model_from_env():
@@ -85,10 +106,19 @@ def model_from_env():
         return None
     if not all((version, path, checksum)):
         raise ValueError("Configure CNN version, path and checksum together")
-    return OnnxModel(version, path, checksum)
+    # This inference variant was validated against the current frozen model.
+    # Other registered versions retain their original single-view behavior.
+    return OnnxModel(version, path, checksum, robust=version == "casia-pahcc-d0-e30")
 
 
-def rank(logits, classes):
+# The table stores the three strongest; learners can choose from more.
+_STORED, _SHOWN = 3, 10
+# Below this the combined views disagreed or the ink was hard to read. Chosen
+# on rendered stroke guides, so it only words a hint and promises no accuracy.
+_ROBUST_UNREADABLE = 0.3
+
+
+def rank(logits, classes, count=_SHOWN):
     if (
         len(classes) < 3
         or len(logits) != len(classes)
@@ -100,7 +130,7 @@ def rank(logits, classes):
     peak = max(logits)
     weights = [math.exp(x - peak) for x in logits]
     total = sum(weights)
-    ordered = sorted(range(len(weights)), key=weights.__getitem__, reverse=True)[:3]
+    ordered = sorted(range(len(weights)), key=weights.__getitem__, reverse=True)[:count]
     return [
         {
             "character_id": str(classes[i]["character_id"]),
@@ -110,6 +140,13 @@ def rank(logits, classes):
         }
         for position, i in enumerate(ordered, 1)
     ]
+
+
+@lru_cache(maxsize=1)
+def _reference_meanings() -> dict[str, str]:
+    """Dictionary meanings for characters without a published word."""
+    path = Path(__file__).with_name("char_meanings.json")
+    return json.loads(path.read_text(encoding="utf-8"))["meanings"]
 
 
 class HandwritingCnn:
@@ -175,7 +212,12 @@ class HandwritingCnn:
             ) from exc
         candidates = rank(logits, classes)
         threshold = model["confidence_threshold"]
-        if threshold is None:
+        # Averaging logits changes the confidence distribution. A threshold
+        # calibrated for one view cannot certify the combined result.
+        if getattr(self.model, "robust", False):
+            unreadable = candidates[0]["confidence"] < _ROBUST_UNREADABLE
+            uncertainty = "low_confidence" if unreadable else "normal"
+        elif threshold is None:
             uncertainty = "not_calibrated"
         else:
             low = candidates[0]["confidence"] < float(threshold) or (
@@ -196,12 +238,20 @@ class HandwritingCnn:
             await tx.execute(
                 """INSERT INTO app.prediction_attempts(id,owner_id,model_id,operation_id,candidates,uncertainty)
                 VALUES (%s,%s,%s,%s,%s,%s)""",
-                (identifier, owner, model["id"], op, Jsonb(candidates), uncertainty),
+                (
+                    identifier,
+                    owner,
+                    model["id"],
+                    op,
+                    Jsonb(candidates[:_STORED]),
+                    uncertainty,
+                ),
             )
-            return Result(200, await self._dto(tx, owner, identifier))
+            # A replayed request can only return the stored candidates.
+            return Result(200, await self._dto(tx, owner, identifier, candidates))
 
     @staticmethod
-    async def _dto(tx, owner, prediction):
+    async def _dto(tx, owner, prediction, shown=None):
         row = await one(
             tx,
             """SELECT p.id,m.model_version,p.candidates,p.uncertainty,p.confirmed_character_id,p.confirmed_at
@@ -211,8 +261,42 @@ class HandwritingCnn:
         )
         if row is None:
             raise missing()
+        if shown is not None:
+            row = {**row, "candidates": shown}
+        words = await many(
+            tx,
+            """SELECT DISTINCT v.hanzi, r.pinyin_display AS pinyin, r.vietnamese
+            FROM app.vocabulary v JOIN app.vocabulary_revisions r
+              ON r.id=v.published_revision_id AND r.status='published'
+            WHERE v.hanzi=ANY(%s) ORDER BY v.hanzi,r.pinyin_display,r.vietnamese""",
+            ([candidate["hanzi"] for candidate in row["candidates"]],),
+        )
+        meanings = {}
+        for word in words:
+            meanings.setdefault(word["hanzi"], []).append(word)
+        candidates = []
+        for candidate in row["candidates"]:
+            readings = meanings.get(candidate["hanzi"], [])
+            if readings:
+                candidate = {
+                    **candidate,
+                    "pinyin": " / ".join(dict.fromkeys(word["pinyin"] for word in readings))[:300],
+                    "vietnamese": "; ".join(dict.fromkeys(word["vietnamese"] for word in readings))[:1000],
+                }
+            else:
+                pinyin = " ".join(lazy_pinyin(candidate["hanzi"], style=Style.TONE))
+                if pinyin.replace(" ", "") != candidate["hanzi"]:
+                    candidate = {**candidate, "pinyin": pinyin}
+                if meaning := _reference_meanings().get(candidate["hanzi"]):
+                    candidate = {
+                        **candidate,
+                        "vietnamese": meaning,
+                        "meaning_source": "cvdict",
+                    }
+            candidates.append(candidate)
         return {
             **row,
+            "candidates": candidates,
             "id": str(row["id"]),
             "confirmed_character_id": uuid_str(row["confirmed_character_id"]),
             "confirmed_at": row["confirmed_at"].isoformat()

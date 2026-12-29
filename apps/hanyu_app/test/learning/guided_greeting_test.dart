@@ -460,6 +460,33 @@ void main() {
     },
   );
 
+  test('chỉ lần đầu xong một bài mới tính là đã học hôm nay', () async {
+    final prefs = MemoryPreferences();
+    final store = GreetingStore(account: 'a', preferences: prefs);
+    await store.save(const GreetingProgress(step: GreetingStep.listening));
+    expect(await store.finishedLessonToday(), isFalse);
+    const done = GreetingProgress(
+      step: GreetingStep.summary,
+      introResult: GreetingIntroResult.independent,
+    );
+    await store.save(done);
+    expect(await store.finishedLessonToday(), isTrue);
+    expect(
+      await GreetingStore(
+        account: 'b',
+        preferences: prefs,
+      ).finishedLessonToday(),
+      isFalse,
+    );
+    // Saving the summary again on a later day is not a new lesson.
+    await prefs.setString(
+      'hanyu.guided.finished-day.v1.account.a',
+      '2026-01-01',
+    );
+    await store.save(done);
+    expect(await store.finishedLessonToday(), isFalse);
+  });
+
   test('tiến độ mới tách hồ sơ offline, hai tài khoản và khóa cũ', () async {
     final prefs = MemoryPreferences();
     final local = GreetingStore(preferences: prefs);

@@ -1,16 +1,12 @@
-import '../../features/home/presentation/learn_review_card.dart';
+import '../../features/home/online/online_home.dart';
 import '../../features/vocabulary_path/data/lesson_mistake_store.dart';
 import '../../features/vocabulary_path/presentation/lesson_mistake_scope.dart';
 import '../../features/vocabulary_path/data/path_repositories.dart';
-import '../../features/vocabulary_path/presentation/path_screens.dart';
-import '../../features/vocabulary_path/presentation/study_level_button.dart';
-import '../../features/guided_greeting/online/online_guided_greeting.dart';
 
 import 'dart:async';
 
 import '../../shared/widgets/async_commit_button.dart';
 import '../../shared/widgets/brand_mark.dart';
-import '../../shared/widgets/figma_icon.dart';
 import '../../shared/widgets/learner_web_navigation.dart';
 
 import 'package:flutter/foundation.dart';
@@ -21,24 +17,23 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/learner_navigation_bar.dart';
-import '../../shared/widgets/learner_surface.dart';
 import '../../core/network/learner_api.dart';
 import '../../core/theme/app_appearance.dart';
 import '../../features/auth/online/online_auth.dart';
 import '../../features/auth/online/online_credentials_screen.dart';
-import '../../features/admin/online/online_admin.dart';
+import '../../features/admin/online/admin_entry.dart';
 import '../../features/exam/online/online_exams.dart';
 import '../../shared/online/online_navigation.dart';
 import '../../features/practice/online/online_practice_home.dart';
+import '../../features/profile/online/feedback_replies.dart';
 import '../../features/profile/online/online_profile.dart';
 import '../../features/roleplay/online/online_roleplay.dart';
+import '../../features/extended_learning/online/online_reminder_notifications.dart';
 import '../../features/extended_learning/online/online_study.dart';
 import '../../features/vocabulary/online/online_vocabulary.dart';
 import '../../features/review/online/online_review.dart';
 import '../../features/progress/online/online_progress.dart';
-import '../../features/content/online/online_library.dart';
 import '../../shared/online/online_widgets.dart';
-import '../../features/writing/online/online_writing.dart';
 
 class OnlineApp extends StatefulWidget {
   const OnlineApp({super.key, required this.configuration, required this.auth});
@@ -51,6 +46,7 @@ class OnlineApp extends StatefulWidget {
 }
 
 class _OnlineAppState extends State<OnlineApp> {
+  final practiceClient = http.Client();
   late final StreamSubscription<AuthState> subscription;
   late Session? session = widget.auth.auth.currentSession;
   bool recovering = false;
@@ -91,6 +87,7 @@ class _OnlineAppState extends State<OnlineApp> {
   @override
   void dispose() {
     unawaited(subscription.cancel());
+    practiceClient.close();
     super.dispose();
   }
 
@@ -109,7 +106,16 @@ class _OnlineAppState extends State<OnlineApp> {
         builder: userId == null
             ? null
             : (_, child) => LessonMistakeScope(
-                store: LessonMistakeStore('account:$userId'),
+                store: LessonMistakeStore(
+                  'account:$userId',
+                  api: LearnerApi(
+                    origin: widget.configuration.api,
+                    client: practiceClient,
+                    accessToken: () => widget.auth.tokenFor(userId),
+                    refreshToken: (rejected) =>
+                        widget.auth.refreshFor(userId, rejected),
+                  ),
+                ),
                 child: child!,
               ),
         home: recovering || userId == null
@@ -146,6 +152,14 @@ class _ConnectedAccount extends StatefulWidget {
 }
 
 class _ConnectedAccountState extends State<_ConnectedAccount> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      LearnerReminderNotifications.restore(() => api.get('/v1/study/reminder')),
+    );
+  }
+
   final client = http.Client();
   late final api = LearnerApi(
     origin: widget.configuration.api,
@@ -188,12 +202,17 @@ class _OnlineAccountState extends State<OnlineAccount> {
 
   Future<Json> _profile() async {
     try {
-      final data = await widget.api.get('/v1/me');
+      final me = widget.api.get('/v1/me');
+      // Home needs these next. Ask now instead of after the profile arrives.
+      if (!_adminPage) widget.api.prefetch(onlineHomeReads);
+      final data = await me;
       if ((widget.userId, data['sound_enabled']) case (
         final String owner,
         final bool enabled,
       )) {
-        await rememberStudySound(owner, enabled);
+        // The profile already contains the authoritative preference.
+        // Persist the offline copy without delaying the learner's first screen.
+        unawaited(rememberStudySound(owner, enabled));
       }
       return data;
     } on LearnerApiError catch (error) {
@@ -201,6 +220,8 @@ class _OnlineAccountState extends State<OnlineAccount> {
       rethrow;
     }
   }
+
+  bool get _adminPage => kIsWeb && Uri.base.queryParameters['view'] == 'admin';
 
   void _reloadProfile() => setState(() {
     profile = _profile();
@@ -215,9 +236,9 @@ class _OnlineAccountState extends State<OnlineAccount> {
           data != null &&
           data['needs_bootstrap'] != true &&
           data['terms_required'] != true) {
-        if (kIsWeb && Uri.base.queryParameters['view'] == 'admin') {
+        if (_adminPage) {
           if (data['role'] == 'admin') {
-            return OnlineAdminPage(api: widget.api, signOut: widget.signOut);
+            return AdminEntry(api: widget.api, signOut: widget.signOut);
           }
           return Scaffold(
             appBar: AppBar(title: const Text('Quản trị học liệu')),
@@ -415,6 +436,26 @@ class _WorkspaceState extends State<_Workspace> {
     }
   }
 
+  late final replies = FeedbackReplies(
+    widget.api,
+    widget.userId ?? (widget.profile['id'] as String?),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    replies.addListener(_showReplies);
+    unawaited(replies.check());
+  }
+
+  void _showReplies() => setState(() {});
+
+  @override
+  void dispose() {
+    replies.dispose();
+    super.dispose();
+  }
+
   late final pathRepository = OnlinePathRepository(
     widget.api,
     owner: widget.userId ?? (widget.profile['id'] as String?),
@@ -432,17 +473,24 @@ class _WorkspaceState extends State<_Workspace> {
       setState(() {
         page = index;
         shortcut = null;
-        if (index == 0 || index == 1) reviewQueue = _fetchReviewQueue();
+        if (index == 0 || index == 1) {
+          reviewQueue = widget.api.get('/v1/reviews/queue', reuseTab: true);
+        }
       });
+      if (index == 4) unawaited(replies.check());
     }
 
     final soundEnabled = profile['sound_enabled'] == true;
 
-    OnlineVocabulary dictionary({bool showHeading = true}) => OnlineVocabulary(
+    OnlineVocabulary dictionary({
+      bool showHeading = true,
+      bool sideColumn = false,
+    }) => OnlineVocabulary(
       api: widget.api,
       soundEnabled: soundEnabled,
       onReviewChanged: _refreshReviewQueue,
       showHeading: showHeading,
+      sideColumn: sideColumn,
     );
 
     void openDictionary() {
@@ -475,6 +523,7 @@ class _WorkspaceState extends State<_Workspace> {
           OnlineProfile(
             api: widget.api,
             profile: profile,
+            replies: replies,
             onUpdated: (data) {
               if ((widget.userId, data['sound_enabled']) case (
                 final String owner,
@@ -485,14 +534,13 @@ class _WorkspaceState extends State<_Workspace> {
               if (mounted) setState(() => profile = data);
             },
           ),
-          if (profile['role'] == 'admin')
+          // Admin work needs a wide screen, so phones do not offer it.
+          if (kIsWeb && profile['role'] == 'admin')
             ListTile(
               title: const Text('Quản trị học liệu'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => OnlineAdminPage(api: widget.api),
-                ),
+                MaterialPageRoute(builder: (_) => AdminEntry(api: widget.api)),
               ),
             ),
           const SizedBox(height: 16),
@@ -514,6 +562,7 @@ class _WorkspaceState extends State<_Workspace> {
       selectedIndex: page,
       path: shortcut ?? learnerPaths[page],
       compact: compact,
+      newsPath: replies.value ? learnerPaths[4] : null,
       navigate: (path) {
         final index = learnerPaths.indexOf(path);
         if (index >= 0) {
@@ -538,128 +587,25 @@ class _WorkspaceState extends State<_Workspace> {
             excluding: page != 0 || shortcut != null,
             child: _PageBody(
               maxWidth: 1040,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Học hôm nay',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  StudyLevelButton(
-                    level: (profile['hsk_target'] as int?) ?? 1,
-                    save: (level, key) async {
-                      final data = await widget.api.write('/v1/me', key, {
-                        'expected_version': profile['version'],
-                        'hsk_target': level,
-                      }, method: 'PATCH');
-                      if (mounted) setState(() => profile = data);
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  Builder(
-                    builder: (context) {
-                      final homeActions = Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          FutureBuilder<Json>(
-                            future: reviewQueue,
-                            builder: (context, snapshot) {
-                              final queue = snapshot.data;
-                              final active = queue?['active_session'];
-                              final hasActive = active is Json;
-                              final review = LearnReviewCard(
-                                dueCount: queue?['due_count'] as int?,
-                                sessionProgress: hasActive
-                                    ? '${active['reviewed_count']}/${active['total']} thẻ đã ôn'
-                                    : null,
-                                onPressed: () => select(1),
-                              );
-                              final path = VocabularyPathEntry(
-                                repository: pathRepository,
-                                key: ValueKey(widget.userId),
-                                guided: switch (widget.userId) {
-                                  final account? => onlineGuidedGreeting(
-                                    widget.api,
-                                    account: account,
-                                    soundEnabled:
-                                        profile['sound_enabled'] == true,
-                                    onWordSaved: _refreshReviewQueue,
-                                  ),
-                                  null => null,
-                                },
-                                targetLevel:
-                                    (profile['hsk_target'] as int?) ?? 1,
-                                soundEnabled: profile['sound_enabled'] == true,
-                              );
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (hasActive) review else path,
-                                  const SizedBox(height: 12),
-                                  if (hasActive) path else review,
-                                ],
-                              );
-                            },
-                          ),
-
-                          const SizedBox(height: 16),
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              'Luyện thêm',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          LearnerSurface(
-                            padding: EdgeInsets.zero,
-                            child: Column(
-                              children: [
-                                OnlineLink(
-                                  'Bài tập theo cấp HSK',
-                                  OnlineLessonCatalog(
-                                    api: widget.api,
-                                    soundEnabled:
-                                        profile['sound_enabled'] == true,
-                                  ),
-                                ),
-                                const Divider(
-                                  height: 1,
-                                  indent: 14,
-                                  endIndent: 14,
-                                ),
-                                OnlineLink(
-                                  'Luyện viết chữ',
-                                  OnlineWriting(api: widget.api),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          if (!wide) ...[
-                            const SizedBox(height: 12),
-                            OutlinedButton.icon(
-                              onPressed: openDictionary,
-                              icon: const Icon(Icons.search),
-                              label: const Text('Tra từ điển'),
-                            ),
-                          ],
-                          OnlineLibraryEntry(
-                            account: widget.userId,
-                            onReview: () => select(1),
-                            onSaved: _refreshReviewQueue,
-                            api: widget.api,
-                            soundEnabled: profile['sound_enabled'] == true,
-                          ),
-                        ],
-                      );
-                      return wide
-                          ? LearnerSplit(main: homeActions, aside: dictionary())
-                          : homeActions;
-                    },
-                  ),
-                ],
+              child: OnlineHome(
+                api: widget.api,
+                level: (profile['hsk_target'] as int?) ?? 1,
+                soundEnabled: soundEnabled,
+                account: widget.userId,
+                reviewQueue: reviewQueue,
+                pathRepository: pathRepository,
+                dictionary: wide ? dictionary(sideColumn: true) : null,
+                visible: page == 0 && shortcut == null,
+                saveLevel: (level, key) async {
+                  final data = await widget.api.write('/v1/me', key, {
+                    'expected_version': profile['version'],
+                    'hsk_target': level,
+                  }, method: 'PATCH');
+                  if (mounted) setState(() => profile = data);
+                },
+                onReview: () => select(1),
+                onLookup: openDictionary,
+                onSaved: _refreshReviewQueue,
               ),
             ),
           ),
@@ -699,12 +645,26 @@ class _WorkspaceState extends State<_Workspace> {
                     )
                   : Text(learnerLabels[page]),
               actions: [
-                if (page == 0 && shortcut == null)
-                  IconButton(
+                // Kept while other tabs are open, so the photo loads once.
+                Visibility(
+                  visible: page == 0 && shortcut == null,
+                  maintainState: true,
+                  child: IconButton(
                     tooltip: 'Mở trang cá nhân',
                     onPressed: () => select(4),
-                    icon: const FigmaIcon(FigmaGlyph.person),
+                    icon: Badge(
+                      isLabelVisible: replies.value,
+                      child: switch (profile['avatar_media_id']) {
+                        final String id => ProfileAvatar(
+                          api: widget.api,
+                          mediaId: id,
+                          diameter: 34,
+                        ),
+                        _ => const Icon(Icons.account_circle_outlined),
+                      },
+                    ),
                   ),
+                ),
               ],
             ),
       body: SafeArea(
@@ -730,6 +690,7 @@ class _WorkspaceState extends State<_Workspace> {
           : LearnerNavigationBar(
               labels: learnerLabels,
               selectedIndex: page,
+              newsIndex: replies.value ? 4 : null,
               onSelected: select,
             ),
     );

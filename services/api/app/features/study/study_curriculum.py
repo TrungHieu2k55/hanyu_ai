@@ -72,7 +72,7 @@ class StudyCurriculum:
                 tx,
                 f"""SELECT {LESSON_FIELDS} FROM app.study_lessons WHERE published
                 AND (%s::smallint IS NULL OR hsk_level=%s)
-                AND (%s::text IS NULL OR kind=%s) ORDER BY hsk_level,id LIMIT 100""",
+                AND (%s::text IS NULL OR kind=%s) ORDER BY hsk_level,title,id LIMIT 600""",
                 (level, level, kind, kind),
             )
         return Result(200, {"items": [public_lesson(row) for row in rows]})
@@ -175,11 +175,27 @@ class StudyCurriculum:
                 "PROVIDER_UNAVAILABLE", "Chưa cấu hình nhận diện giọng nói."
             )
         owner = call.identity.user_id
+        vocabulary = call.operation == "transcribeVocabularySpeech"
+        reference = call.body.get("reference") if vocabulary else None
+        operation = "vocabulary.speech" if vocabulary else "study.speech"
+
+        def response(transcript):
+            result = {"transcript": transcript}
+            if vocabulary:
+                result.update(
+                    reference=reference,
+                    matches=normalize_answer(transcript) == normalize_answer(reference),
+                    feedback_type="transcript_match",
+                )
+            return result
+
         digest = fingerprint(
             call,
-            "study.speech",
+            operation,
             {
-                "lesson_id": call.path["lesson_id"],
+                ("entry_id" if vocabulary else "lesson_id"): call.path.get("entry_id")
+                if vocabulary
+                else call.path["lesson_id"],
                 **call.body,
                 "mime": call.media.content_type,
                 "audio_hash": hashlib.sha256(call.media.data).hexdigest(),
@@ -211,9 +227,7 @@ class StudyCurriculum:
                         "Khóa thao tác đã dùng với bản thu khác.",
                     )
                 if prior["transcript"] is not None:
-                    return Result(
-                        200, {"transcript": prior["transcript"]}, replayed=True
-                    )
+                    return Result(200, response(prior["transcript"]), replayed=True)
                 if prior["live"]:
                     raise ApiError(
                         409,
@@ -221,23 +235,51 @@ class StudyCurriculum:
                         "Bản thu đang được xử lý.",
                         retryable=True,
                     )
-            lesson = await self._lesson(
-                tx, call.path["lesson_id"], call.body["revision"]
-            )
-            if lesson["kind"] != "pronunciation":
-                raise missing()
-            allowed = await one(
-                tx,
-                """INSERT INTO app.study_speech_quota(owner_id,day,used)
-                VALUES (%s,(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,1)
-                ON CONFLICT(owner_id,day) DO UPDATE SET used=app.study_speech_quota.used+1
-                WHERE app.study_speech_quota.used<20 RETURNING used""",
-                (owner,),
-            )
-            if allowed is None:
-                raise ApiError(
-                    429, "QUOTA_EXCEEDED", "Đã hết lượt chuyển giọng nói hôm nay."
+            if vocabulary:
+                if call.body.get("consent") != "accepted":
+                    raise invalid_input()
+                word = await one(
+                    tx,
+                    """SELECT v.hanzi,r.examples FROM app.vocabulary v
+                    JOIN app.vocabulary_revisions r ON r.id=v.published_revision_id
+                    WHERE v.id=%s AND v.archived_at IS NULL AND r.status='published'""",
+                    (call.path["entry_id"],),
                 )
+                if not word:
+                    raise missing()
+                accepted = {
+                    word["hanzi"],
+                    *(
+                        example["hanzi"]
+                        for example in word["examples"]
+                        if example.get("hanzi")
+                    ),
+                }
+                if reference not in accepted:
+                    raise ApiError(
+                        409,
+                        "STALE_VERSION",
+                        "Nội dung mẫu đã thay đổi. Hãy mở lại bài.",
+                    )
+            else:
+                lesson = await self._lesson(
+                    tx, call.path["lesson_id"], call.body["revision"]
+                )
+                if lesson["kind"] != "pronunciation":
+                    raise missing()
+            if prior is None:
+                allowed = await one(
+                    tx,
+                    """INSERT INTO app.study_speech_quota(owner_id,day,used)
+                    VALUES (%s,(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,1)
+                    ON CONFLICT(owner_id,day) DO UPDATE SET used=app.study_speech_quota.used+1
+                    WHERE app.study_speech_quota.used<20 RETURNING used""",
+                    (owner,),
+                )
+                if allowed is None:
+                    raise ApiError(
+                        429, "QUOTA_EXCEEDED", "Đã hết lượt chuyển giọng nói hôm nay."
+                    )
             await tx.execute(
                 """INSERT INTO app.study_speech_requests(owner_id,client_key,payload_hash)
                 VALUES (%s,%s,%s) ON CONFLICT (owner_id,client_key) DO UPDATE
@@ -267,4 +309,4 @@ class StudyCurriculum:
                 WHERE owner_id=%s AND client_key=%s""",
                 (text, owner, call.idempotency_key),
             )
-        return Result(200, {"transcript": text})
+        return Result(200, response(text))

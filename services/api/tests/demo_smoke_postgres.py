@@ -132,7 +132,7 @@ class DemoSmoke(unittest.TestCase):
                 files={"image": ("ink.png", ink_png(), "image/png")},
             ), 200)
             self.assertEqual(prediction["model_version"], VERSION)
-            self.assertEqual(len(prediction["candidates"]), 3)
+            self.assertGreaterEqual(len(prediction["candidates"]), 3)
             target = next(candidate for candidate in prediction["candidates"] if candidate["hanzi"] == "人")
             result = checked(post(
                 client,

@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/network/learner_api.dart';
 import '../../../shared/online/learning_illustration.dart';
+import '../../../shared/ui_tokens.dart';
 import '../../../shared/widgets/figma_icon.dart';
 import '../../../shared/widgets/learner_surface.dart';
 import '../../../shared/widgets/pronunciation_button.dart';
@@ -11,6 +12,12 @@ import '../../guided_greeting/presentation/greeting_screen.dart';
 import '../../guided_greeting/data/hsk4_content.dart';
 import '../../home/presentation/today_lesson_card.dart';
 import 'lesson_word_practice.dart';
+import 'word_progress_panel.dart';
+import 'vocabulary_coach_screen.dart';
+import 'learning_plan_screen.dart';
+import 'vocabulary_offline_screen.dart';
+import '../data/vocabulary_offline_store.dart';
+import '../domain/lesson_mistake.dart';
 import 'lesson_word_preview.dart';
 import '../domain/path_models.dart';
 import '../data/path_repositories.dart';
@@ -42,12 +49,16 @@ class VocabularyPathEntry extends StatefulWidget {
     required this.targetLevel,
     required this.soundEnabled,
     this.guided,
+    this.onStudied,
     super.key,
   });
   final PathRepository repository;
   final int targetLevel;
   final bool soundEnabled;
   final GuidedGreetingConfig? guided;
+
+  /// Called when the learner comes back from a lesson.
+  final VoidCallback? onStudied;
 
   @override
   State<VocabularyPathEntry> createState() => _VocabularyPathEntryState();
@@ -81,6 +92,7 @@ class _VocabularyPathEntryState extends State<VocabularyPathEntry> {
           catalog = updated;
           guidedRefresh++;
         });
+        widget.onStudied?.call();
       }
     }
   }
@@ -136,6 +148,7 @@ class _VocabularyPathEntryState extends State<VocabularyPathEntry> {
         soundEnabled: widget.soundEnabled,
         level: level,
         onBrowse: () => launch(null),
+        onStudied: widget.onStudied,
       );
     },
   );
@@ -257,7 +270,7 @@ class _VocabularyPathCatalogState extends State<VocabularyPathCatalog> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Chọn cấp HSK', style: Theme.of(context).textTheme.titleLarge),
+          const SectionTitle('Chọn cấp HSK'),
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
@@ -271,6 +284,46 @@ class _VocabularyPathCatalogState extends State<VocabularyPathCatalog> {
                 ),
             ],
           ),
+          if (widget.repository case final OnlinePathRepository online) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () async {
+                await _open(
+                  context,
+                  'Khảo sát từ vựng',
+                  Builder(
+                    builder: (routeContext) => VocabularyPlacement(
+                      api: online.api,
+                      onLevel: (recommended) {
+                        setState(() => level = recommended);
+                        Navigator.of(routeContext).pop();
+                      },
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.assignment_outlined),
+              label: const Text('Khảo sát trình độ'),
+            ),
+            const SizedBox(height: 8),
+            if (online.owner != null)
+              OutlinedButton.icon(
+                onPressed: () => _open(
+                  context,
+                  'Gói từ vựng offline',
+                  VocabularyOfflineScreen(
+                    store: VocabularyOfflineStore(
+                      owner: online.owner!,
+                      api: online.api,
+                    ),
+                    soundEnabled: widget.soundEnabled,
+                    initialLevel: level,
+                  ),
+                ),
+                icon: const Icon(Icons.download_for_offline_outlined),
+                label: const Text('Bài từ vựng đã tải'),
+              ),
+          ],
           const SizedBox(height: 20),
           if (hasGuided) ...[
             GuidedGreetingEntry(
@@ -310,59 +363,53 @@ class _VocabularyPathCatalogState extends State<VocabularyPathCatalog> {
               ),
             ),
           for (final lesson in list)
-            Card(
-              child: ListTile(
-                leading: const FigmaIcon(FigmaGlyph.bookmark),
-                title: Text(lesson.title),
-                subtitle: Text(
-                  [
-                    '${lesson.wordCount} từ',
-                    if (lesson.sample)
-                      'Bài mẫu trên thiết bị · chưa kiểm duyệt',
-                    if (result!.pendingLessonIds.contains(lesson.id))
-                      'Chờ đồng bộ'
-                    else if (lesson.progress.draft != null ||
-                        result.resume == lesson.id)
-                      'Đang học'
-                    else
-                      lesson.progress.score == null
-                          ? 'Chưa học'
-                          : 'Đã hoàn thành',
-                  ].join(' · '),
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  await _open(
-                    context,
-                    'Học từ vựng',
-                    VocabularyPathLesson(
-                      id: lesson.id,
-                      repository: widget.repository,
-                      soundEnabled: widget.soundEnabled,
-                    ),
-                  );
-                  if (mounted) reload();
-                },
-              ),
+            LearnerTile(
+              leading: lesson.progress.score == null
+                  ? const ToneIcon(Icons.menu_book_rounded)
+                  : const ToneIcon(Icons.check_rounded, tone: HanyuTone.green),
+              title: lesson.title,
+              subtitle: [
+                '${lesson.wordCount} từ',
+                if (lesson.sample) 'Bài mẫu trên thiết bị · chưa kiểm duyệt',
+                if (result!.pendingLessonIds.contains(lesson.id))
+                  'Chờ đồng bộ'
+                else if (lesson.progress.draft != null ||
+                    result.resume == lesson.id)
+                  'Đang học'
+                else
+                  lesson.progress.score == null ? 'Chưa học' : 'Đã hoàn thành',
+              ].join(' · '),
+              onTap: () async {
+                await _open(
+                  context,
+                  'Học từ vựng',
+                  VocabularyPathLesson(
+                    id: lesson.id,
+                    repository: widget.repository,
+                    soundEnabled: widget.soundEnabled,
+                  ),
+                );
+                if (mounted) reload();
+              },
             ),
           if (result != null && result.history.isNotEmpty) ...[
             const SizedBox(height: 24),
-            Text(
-              'Bài đã hoàn thành',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            const SectionTitle('Bài đã hoàn thành'),
+            const SizedBox(height: 5),
             for (final item in result.history)
-              ListTile(
-                leading: const FigmaIcon(FigmaGlyph.history),
-                title: Text(
-                  item['title'] as String? ??
-                      result.lessons
-                          .where((l) => l.id == item['id'])
-                          .firstOrNull
-                          ?.title ??
-                      'Bài đã lưu trong lịch sử',
+              LearnerTile(
+                leading: const ToneIcon(
+                  Icons.history_rounded,
+                  tone: HanyuTone.indigo,
                 ),
-                subtitle: Text('${item['score']}/5 câu đúng'),
+                title:
+                    item['title'] as String? ??
+                    result.lessons
+                        .where((l) => l.id == item['id'])
+                        .firstOrNull
+                        ?.title ??
+                    'Bài đã lưu trong lịch sử',
+                subtitle: '${item['score']}/5 câu đúng',
               ),
           ],
         ],
@@ -506,7 +553,7 @@ class _VocabularyPathLessonState extends State<VocabularyPathLesson> {
     final unavailable = error is PathError && (error! as PathError).reload;
     final canAct = !busy && pendingWrite == null && !unavailable;
     final content = stage == null && progress.score != null
-        ? _result(progress.score!, canAct)
+        ? _result(item, progress.score!, canAct)
         : stage?.inQuiz == true
         ? _quiz(item, stage!, canAct)
         : _word(item, stage?.index ?? 0, canAct);
@@ -538,31 +585,105 @@ class _VocabularyPathLessonState extends State<VocabularyPathLesson> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('Từ ${index + 1} / ${lesson.words.length}'),
+        const SizedBox(height: 6),
+        ExcludeSemantics(
+          child: LinearProgressIndicator(
+            value: (index + 1) / lesson.words.length,
+          ),
+        ),
         const SizedBox(height: 10),
         LearnerSurface(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(word.hanzi, style: Theme.of(context).textTheme.displaySmall),
-              Text(word.pinyin),
-              Text(word.meaning, style: Theme.of(context).textTheme.titleLarge),
+              SizedBox(
+                width: double.infinity,
+                child: WordHeading(
+                  hanzi: word.hanzi,
+                  pinyin: word.pinyin,
+                  meaning: word.meaning,
+                  action: PronunciationButton(
+                    key: ValueKey(word.id),
+                    hanzi: word.hanzi,
+                    soundEnabled: widget.soundEnabled,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (word.partOfSpeech case final part?) Text(part),
+              if (word.studyDetails?['radical'] case final String radical)
+                Text('Bộ thủ: $radical'),
+              if (word.studyDetails?['structure'] case final String structure)
+                Text('Cấu tạo: $structure'),
+              if (word.studyDetails?['related'] case final List relations)
+                for (final row in relations.cast<Json>())
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text("${row['hanzi']} · ${row['pinyin']}"),
+                    subtitle: Text(
+                      "${switch (row['kind']) {
+                        'synonym' => 'Đồng nghĩa',
+                        'antonym' => 'Trái nghĩa',
+                        _ => 'Dễ nhầm',
+                      }} · ${row['vietnamese']}",
+                    ),
+                    trailing: PronunciationButton(
+                      hanzi: row['hanzi'] as String,
+                      soundEnabled: widget.soundEnabled,
+                    ),
+                  ),
               if (widget.repository case final OnlinePathRepository online)
                 if (word.illustration case final Json image) ...[
                   const SizedBox(height: 12),
                   LearningIllustration(api: online.api, image: image),
                   const SizedBox(height: 12),
                 ],
-              PronunciationButton(
-                key: ValueKey(word.id),
-                hanzi: word.hanzi,
-                soundEnabled: widget.soundEnabled,
+              const Divider(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          word.example,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        Text(word.translation),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  PronunciationButton(
+                    hanzi: word.example,
+                    soundEnabled: widget.soundEnabled,
+                    label: 'Nghe câu ví dụ',
+                  ),
+                ],
               ),
-              const Divider(),
-              Text(
-                word.example,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              Text(word.translation),
+              const SizedBox(height: 12),
+              if (widget.repository case final OnlinePathRepository online)
+                OutlinedButton.icon(
+                  onPressed: enabled
+                      ? () => _open(
+                          context,
+                          'Trợ giảng AI',
+                          VocabularyCoachScreen(
+                            api: online.api,
+                            words: [
+                              word,
+                              ...lesson.words.where(
+                                (item) => item.id != word.id,
+                              ),
+                            ],
+                            level: lesson.level,
+                            soundEnabled: widget.soundEnabled,
+                          ),
+                        )
+                      : null,
+                  icon: const Icon(Icons.auto_awesome_outlined),
+                  label: const Text('Giải thích và luyện cùng AI'),
+                ),
               if (widget.repository is! DevPathRepository)
                 TextButton(
                   onPressed: savingWord || saved.contains(word.id)
@@ -580,6 +701,7 @@ class _VocabularyPathLessonState extends State<VocabularyPathLesson> {
         const SizedBox(height: 8),
         LessonWordPracticeButton(
           words: lesson.words,
+          lessonRevisionKey: '${lesson.id}:v${lesson.revision}',
           imageApi: switch (widget.repository) {
             OnlinePathRepository(:final api) => api,
             _ => null,
@@ -602,6 +724,16 @@ class _VocabularyPathLessonState extends State<VocabularyPathLesson> {
                 : 'Từ tiếp theo',
           ),
         ),
+        TextButton(
+          onPressed: enabled
+              ? () => save(
+                  index + 1 == lesson.words.length
+                      ? const PathDraft('quiz', 0)
+                      : PathDraft('words', index + 1),
+                )
+              : null,
+          child: const Text('Đã biết từ này, bỏ qua'),
+        ),
         if (index > 0)
           TextButton(
             onPressed: enabled
@@ -623,9 +755,17 @@ class _VocabularyPathLessonState extends State<VocabularyPathLesson> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('Câu ${stage.index + 1} / ${lesson.questions.length}'),
+        const SizedBox(height: 6),
+        ExcludeSemantics(
+          child: LinearProgressIndicator(
+            value: (stage.index + 1) / lesson.questions.length,
+          ),
+        ),
         const SizedBox(height: 12),
         Text(
-          '${q.hanzi} có nghĩa là gì?',
+          q.kind == 'fill'
+              ? 'Điền từ: ${q.prompt}'
+              : '${q.hanzi} có nghĩa là gì?',
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 12),
@@ -657,31 +797,89 @@ class _VocabularyPathLessonState extends State<VocabularyPathLesson> {
     );
   }
 
-  Widget _result(int score, bool enabled) => LearnerSurface(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: FigmaIcon(FigmaGlyph.trophy),
-        ),
-        Text(
-          'Đã hoàn thành bài',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        Text('$score/5 câu đúng'),
-        const SizedBox(height: 12),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Về danh sách bài'),
-        ),
-        OutlinedButton(
-          onPressed: enabled ? () => save(const PathDraft('quiz', 0)) : null,
-          child: const Text('Làm lại phần kiểm tra'),
-        ),
-      ],
-    ),
-  );
+  Widget _result(PathLesson lesson, int score, bool enabled) {
+    final wrong = progress.assessment.where((item) => !item.isCorrect).toList();
+    final review = <LessonMistake>[
+      for (final item in wrong)
+        if (lesson.words.where((word) => word.id == item.entryId).firstOrNull
+            case final word?)
+          LessonMistake(
+            revisionKey: '${lesson.id}:v${lesson.revision}',
+            kind: item.kind == 'fill'
+                ? LessonMistakeKind.fill
+                : LessonMistakeKind.meaning,
+            word: word,
+            options: item.options,
+            chosen: item.options[item.selected],
+            correct: item.options[item.correct],
+            at: DateTime.now().toUtc(),
+          ),
+    ];
+    return LearnerSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: FigmaIcon(FigmaGlyph.trophy),
+          ),
+          Text(
+            'Đã hoàn thành bài',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          Text(
+            '$score/5 câu đúng',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const SizedBox(height: 12),
+          if (!lesson.sample)
+            WordProgressPanel(
+              revisionKey: '${lesson.id}:v${lesson.revision}',
+              words: lesson.words,
+            ),
+          if (wrong.isNotEmpty) ...[
+            Text(
+              'Xem lại câu sai',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            for (final item in wrong)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.prompt ?? item.hanzi,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text('Bạn chọn: ${item.options[item.selected]}'),
+                    Text('Đáp án: ${item.options[item.correct]}'),
+                  ],
+                ),
+              ),
+            if (review.isNotEmpty)
+              OutlinedButton(
+                onPressed: () => openSavedLessonMistakes(
+                  context,
+                  entries: review,
+                  soundEnabled: widget.soundEnabled,
+                ),
+                child: const Text('Luyện lại câu sai'),
+              ),
+            const SizedBox(height: 12),
+          ],
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Về danh sách bài'),
+          ),
+          OutlinedButton(
+            onPressed: enabled ? () => save(const PathDraft('quiz', 0)) : null,
+            child: const Text('Làm lại phần kiểm tra'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 String _message(Object? error) =>

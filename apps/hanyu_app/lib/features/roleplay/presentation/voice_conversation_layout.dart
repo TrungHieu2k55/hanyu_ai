@@ -13,16 +13,7 @@ class ConversationMark extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: context.hanyu.soft,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(10),
-      child: Icon(icon, size: 20, color: context.hanyu.interactive),
-    ),
-  );
+  Widget build(BuildContext context) => ToneIcon(icon, tone: HanyuTone.rose);
 }
 
 class ConversationContext extends StatelessWidget {
