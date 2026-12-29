@@ -20,6 +20,89 @@ class _Gallery implements PracticeImagePicker {
 }
 
 void main() {
+  testWidgets('tap the profile photo to zoom without entering edit mode', (
+    tester,
+  ) async {
+    const url = 'https://images.example.test/avatar.png';
+    const photo = NetworkImage(url);
+    final frame = await tester.runAsync(
+      () => createTestImage(width: 192, height: 112, cache: false),
+    );
+    final cache = PaintingBinding.instance.imageCache;
+    cache.putIfAbsent(
+      photo,
+      () =>
+          OneFrameImageStreamCompleter(Future.value(ImageInfo(image: frame!))),
+    );
+    addTearDown(() => cache.evict(photo));
+
+    var reads = 0;
+    final client = MockClient((request) async {
+      expect(request.method, 'GET');
+      expect(request.url.path, '/v1/media/avatar-a/url');
+      reads++;
+      return http.Response(jsonEncode({'url': url}), 200);
+    });
+    addTearDown(client.close);
+    final api = LearnerApi(
+      origin: Uri.parse('https://api.example.test'),
+      client: client,
+      accessToken: () => 'fixture',
+      refreshToken: (_) async => null,
+    );
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: OnlineProfile(
+              api: api,
+              profile: const {
+                'display_name': 'Hiu',
+                'avatar_media_id': 'avatar-a',
+                'hsk_target': 1,
+                'version': 4,
+              },
+              onUpdated: (_) => fail('Viewing must not update the profile'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CircleAvatar));
+    await tester.pumpAndSettle();
+    final viewer = find.byType(InteractiveViewer);
+    expect(viewer, findsOneWidget);
+    final fullImage = find.descendant(of: viewer, matching: find.byType(Image));
+    expect(tester.widget<Image>(fullImage).fit, BoxFit.contain);
+    expect(tester.getSize(fullImage).width, greaterThan(72));
+    expect(find.text('Chọn ảnh từ thư viện'), findsNothing);
+    expect(reads, 1);
+
+    final center = tester.getCenter(viewer);
+    final first = await tester.startGesture(center - const Offset(30, 0));
+    final second = await tester.startGesture(center + const Offset(30, 0));
+    await tester.pump();
+    for (final distance in [50.0, 80.0, 110.0]) {
+      await first.moveTo(center - Offset(distance, 0));
+      await second.moveTo(center + Offset(distance, 0));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await first.up();
+    await second.up();
+    await tester.pumpAndSettle();
+    expect(tester.getRect(fullImage).width, greaterThan(360));
+
+    await tester.tap(find.byTooltip('Đóng ảnh'));
+    await tester.pumpAndSettle();
+    expect(viewer, findsNothing);
+    expect(find.text('Đổi ảnh đại diện'), findsOneWidget);
+    expect(reads, 1);
+  });
+
   testWidgets('avatar preview, version conflict, and confirmed save', (
     tester,
   ) async {
@@ -101,6 +184,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    expect(find.byTooltip('Xem ảnh đại diện'), findsNothing);
     await tap('Đổi ảnh đại diện');
     expect(
       tester

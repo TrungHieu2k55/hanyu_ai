@@ -113,7 +113,7 @@ class AdminContent:
         self.db = db
         self.accounts = accounts
 
-    async def _catalog(self, call, name, sql, root, search, level, encode):
+    async def _catalog(self, call, name, sql, root, search, level, encode_page):
         query = call.query
         status, term = query.get("status"), clean_text(query.get("q")) or ""
         hsk, limit = query.get("hsk_level"), query.get("limit", 20)
@@ -139,14 +139,14 @@ class AdminContent:
                 tx, sql + " ORDER BY r.created_at DESC, r.id DESC LIMIT %s",
                 (*args, limit + 1),
             )
-            items = [await encode(tx, row) for row in rows[:limit]]
+            items = await encode_page(tx, rows[:limit])
         return Result(200, {"items": items, "next_cursor": self.db.cursor(
             scope, rows[limit - 1]
         ) if len(rows) > limit else None})
 
     async def words(self, call: Call) -> Result:
-        async def encode(_tx, row):
-            return word(row)
+        async def encode(_tx, rows):
+            return [word(row) for row in rows]
 
         return await self._catalog(
             call, "admin-words", _WORD + " WHERE " + _LATEST_WORD, "v",
@@ -335,7 +335,7 @@ class AdminContent:
     async def tests(self, call: Call) -> Result:
         return await self._catalog(
             call, "admin-tests", _TEST + " WHERE " + _LATEST_TEST, "t",
-            "t.title", "t.hsk_level", self._test_dto,
+            "t.title", "t.hsk_level", self._test_page,
         )
 
     async def get_test(self, call: Call) -> Result:
@@ -351,12 +351,27 @@ class AdminContent:
             return Result(200, await self._test_dto(tx, row))
 
     @staticmethod
-    async def _test_dto(tx, row):
+    async def _test_page(tx, rows):
+        if not rows:
+            return []
+        # Load only the displayed revisions, not the extra pagination sentinel.
         questions = await many(
             tx,
-            _QUESTION + " WHERE q.test_revision_id = %s ORDER BY q.position",
-            (row["id"],),
+            _QUESTION + " WHERE q.test_revision_id = ANY(%s::uuid[])"
+            " ORDER BY q.test_revision_id, q.position",
+            ([row["id"] for row in rows],),
         )
+        groups = {}
+        for question in questions:
+            groups.setdefault(question["test_revision_id"], []).append(question)
+        return [AdminContent._test_summary(row, groups.get(row["id"], ())) for row in rows]
+
+    @staticmethod
+    async def _test_dto(tx, row):
+        return (await AdminContent._test_page(tx, [row]))[0]
+
+    @staticmethod
+    def _test_summary(row, questions):
         return {
             "test_id": str(row["test_id"]),
             "hsk_level": row["hsk_level"],
@@ -549,8 +564,8 @@ class AdminContent:
             else "r.id = s.published_revision_id AND r.status = 'published'"
         )
         if admin and key is None:
-            async def encode(_tx, row):
-                return self._scenario_dto(row, True)
+            async def encode(_tx, rows):
+                return [self._scenario_dto(row, True) for row in rows]
 
             return await self._catalog(
                 call, "admin-scenarios", sql, "s",
@@ -685,36 +700,43 @@ class AdminContent:
         }
         async with self.db.transaction(call.identity) as tx:
             await self.accounts.require_access(tx, call.identity, admin=True)
+            # Static table names only. Count the latest revision for each
+            # resource in one snapshot, even on an empty dashboard.
+            counts = []
             for root, table, field in (
                 ("vocabulary", "vocabulary_revisions", "entry_id"),
                 ("tests", "test_revisions", "test_id"),
                 ("scenarios", "scenario_revisions", "scenario_id"),
             ):
-                rows = await many(tx, f"""
-                    SELECT r.status, count(*) AS total FROM app.{root} x
+                counts.append(f"""
+                    SELECT '{root}' AS kind, r.status, count(*) AS total FROM app.{root} x
                     JOIN LATERAL (SELECT status FROM app.{table}
                        WHERE {field} = x.id ORDER BY revision DESC LIMIT 1) r ON true
                     WHERE x.archived_at IS NULL AND r.status IN ('draft','in_review')
                     GROUP BY r.status
                 """)
-                for row in rows:
-                    by_kind[root][row["status"]] = row["total"]
             # to_jsonb keeps this readable before the lesson editorial migration.
-            for row in await many(tx, """
-                SELECT status, count(*) AS total FROM (
+            counts.append("""
+                SELECT 'lessons' AS kind, status, count(*) AS total FROM (
                     SELECT DISTINCT ON (l.id) to_jsonb(l)->>'editorial_status' AS status
                     FROM app.vocabulary_path_lessons l ORDER BY l.id, l.revision DESC
                 ) latest WHERE status IN ('draft','in_review') GROUP BY status
-            """):
-                by_kind["lessons"][row["status"]] = row["total"]
-            row = await one(tx, """SELECT count(*) AS total FROM app.feedback_reports
+            """)
+            counts.append("""SELECT 'reports' AS kind, 'open' AS status, count(*) AS total FROM app.feedback_reports
                  WHERE status NOT IN ('resolved','no_change')""")
+            rows = await many(tx, " UNION ALL ".join(counts))
+        open_reports = 0
+        for row in rows:
+            if row["kind"] == "reports":
+                open_reports = row["total"]
+            else:
+                by_kind[row["kind"]][row["status"]] = row["total"]
         return Result(200, {
             **{
                 status: sum(counts[status] for counts in by_kind.values())
                 for status in ("draft", "in_review")
             },
-            "open_reports": row["total"],
+            "open_reports": open_reports,
             "by_kind": by_kind,
         })
 

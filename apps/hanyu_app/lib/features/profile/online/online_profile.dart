@@ -65,7 +65,12 @@ class OnlineProfile extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  ProfileAvatar(api: api, mediaId: mediaId, diameter: 72),
+                  ProfileAvatar(
+                    api: api,
+                    mediaId: mediaId,
+                    diameter: 72,
+                    allowPreview: true,
+                  ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(
@@ -273,16 +278,13 @@ class _AvatarEditorState extends State<_AvatarEditor> {
                     api: widget.api,
                     mediaId: profile['avatar_media_id'] as String?,
                     diameter: 88,
+                    allowPreview: true,
                   )
                 else
-                  ClipOval(
-                    child: Image.memory(
-                      preview.bytes,
-                      width: 88,
-                      height: 88,
-                      fit: BoxFit.cover,
-                      semanticLabel: 'Xem trước ảnh đại diện',
-                    ),
+                  _AvatarPhoto(
+                    image: MemoryImage(preview.bytes),
+                    diameter: 88,
+                    allowPreview: true,
                   ),
                 const SizedBox(height: 14),
                 Text(preview == null ? 'Ảnh hiện tại' : 'Ảnh đã chọn'),
@@ -328,11 +330,13 @@ class ProfileAvatar extends StatelessWidget {
     required this.api,
     required this.mediaId,
     required this.diameter,
+    this.allowPreview = false,
   });
 
   final LearnerApi api;
   final String? mediaId;
   final double diameter;
+  final bool allowPreview;
 
   @override
   Widget build(BuildContext context) {
@@ -349,6 +353,7 @@ class ProfileAvatar extends StatelessWidget {
               api: api,
               mediaId: id,
               diameter: diameter,
+              allowPreview: allowPreview,
             ),
     );
   }
@@ -360,11 +365,13 @@ class _RemoteAvatar extends StatefulWidget {
     required this.api,
     required this.mediaId,
     required this.diameter,
+    required this.allowPreview,
   });
 
   final LearnerApi api;
   final String mediaId;
   final double diameter;
+  final bool allowPreview;
 
   @override
   State<_RemoteAvatar> createState() => _RemoteAvatarState();
@@ -380,16 +387,96 @@ class _RemoteAvatarState extends State<_RemoteAvatar> {
       final fallback = Icon(Icons.person_outline, size: widget.diameter * 0.4);
       final url = snapshot.data?['url'];
       if (url is! String) return fallback;
-      return ClipOval(
-        child: Image.network(
-          url,
-          width: widget.diameter,
-          height: widget.diameter,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => fallback,
-        ),
+      return _AvatarPhoto(
+        image: NetworkImage(url),
+        diameter: widget.diameter,
+        allowPreview: widget.allowPreview,
       );
     },
+  );
+}
+
+class _AvatarPhoto extends StatelessWidget {
+  const _AvatarPhoto({
+    required this.image,
+    required this.diameter,
+    required this.allowPreview,
+  });
+
+  final ImageProvider image;
+  final double diameter;
+  final bool allowPreview;
+
+  @override
+  Widget build(BuildContext context) {
+    return Image(
+      image: image,
+      width: diameter,
+      height: diameter,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) =>
+          Icon(Icons.person_outline, size: diameter * 0.4),
+      frameBuilder: (context, child, frame, _) {
+        final photo = ClipOval(child: child);
+        if (!allowPreview || frame == null) return photo;
+        return IconButton(
+          tooltip: 'Xem ảnh đại diện',
+          padding: EdgeInsets.zero,
+          iconSize: diameter,
+          icon: photo,
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (_) => _AvatarViewer(image: image),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _AvatarViewer extends StatelessWidget {
+  const _AvatarViewer({required this.image});
+
+  final ImageProvider image;
+
+  @override
+  Widget build(BuildContext context) => Dialog.fullscreen(
+    backgroundColor: Colors.black,
+    child: SafeArea(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          InteractiveViewer(
+            maxScale: 5,
+            child: Image(
+              image: image,
+              fit: BoxFit.contain,
+              semanticLabel: 'Ảnh đại diện',
+              errorBuilder: (_, _, _) => const Center(
+                child: Text(
+                  'Chưa tải được ảnh đại diện.',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: IconButton.filled(
+              tooltip: 'Đóng ảnh',
+              onPressed: () => Navigator.pop(context),
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.black54,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.square(48),
+              ),
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ),
+        ],
+      ),
+    ),
   );
 }
 

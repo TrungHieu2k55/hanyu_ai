@@ -65,20 +65,41 @@ if ($Target -in @('web', 'web-server', 'android')) {
             $flutterArgs += "--build-number=$versionCode"
         }
     } else {
-        $webDevice = if ($Target -eq 'web-server') { 'web-server' } else { 'chrome' }
-        $flutterArgs = @('run', '-d', $webDevice, '--web-port', '5173')
+        if ($Fast) {
+            # A compiled web bundle uses a single origin for auth, fonts and CanvasKit.
+            $flutterArgs = @('build', 'web', '--release', '--no-web-resources-cdn', '--no-wasm-dry-run')
+        } else {
+            $webDevice = if ($Target -eq 'web-server') { 'web-server' } else { 'chrome' }
+            $flutterArgs = @('run', '-d', $webDevice, '--web-port', '5173')
+        }
         if ($config['HANYU_AUTH_REDIRECT']) {
             $flutterArgs += "--dart-define=HANYU_AUTH_REDIRECT=$($config['HANYU_AUTH_REDIRECT'])"
         }
     }
-    $flutterArgs += '--dart-define=APP_MODE=online'
+    # Leaves the offline app and its database out of the build.
+    $entry = 'lib/main_online.dart'
+    $flutterArgs += @('--dart-define=APP_MODE=online', "--target=$entry")
     foreach ($name in $publicNames) {
         $flutterArgs += "--dart-define=$name=$($config[$name])"
     }
     Push-Location (Join-Path $PSScriptRoot '../../apps/hanyu_app')
     try {
+        # Packages are looked up again only after their list changes.
+        $resolved = Get-Item '.dart_tool/package_config.json' -ErrorAction SilentlyContinue
+        $newest = (Get-Item 'pubspec.yaml', 'pubspec.lock' -ErrorAction SilentlyContinue |
+            Measure-Object LastWriteTimeUtc -Maximum).Maximum
+        if ($resolved -and $resolved.LastWriteTimeUtc -ge $newest) { $flutterArgs += '--no-pub' }
         & flutter @flutterArgs
-        if ($LASTEXITCODE -ne 0 -or $Target -ne 'android') { exit $LASTEXITCODE }
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        if ($Target -ne 'android') {
+            if (!$Fast) { exit 0 }
+            $pythonWeb = Join-Path $PSScriptRoot '../../.venv/Scripts/python.exe'
+            if (!(Test-Path -LiteralPath $pythonWeb)) { $pythonWeb = 'python' }
+            $serveArgs = @((Join-Path $PSScriptRoot 'serve-web.py'), (Join-Path $PWD 'build/web'))
+            if ($Target -eq 'web') { $serveArgs += '--open' }
+            & $pythonWeb @serveArgs
+            exit $LASTEXITCODE
+        }
         & $adb -s $DeviceId install -r -t "build/app/outputs/flutter-apk/app-$buildMode.apk"
         if ($LASTEXITCODE -ne 0) {
             throw 'Cập nhật APK thất bại. Đã dừng để giữ dữ liệu bản cài hiện tại.'
@@ -86,7 +107,7 @@ if ($Target -in @('web', 'web-server', 'android')) {
         & $adb -s $DeviceId shell am start -W -n "$package/.MainActivity"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         if ($Fast) { exit 0 }
-        & flutter attach -d $DeviceId --app-id $package
+        & flutter attach -d $DeviceId --app-id $package --target=$entry
         exit $LASTEXITCODE
     }
     finally { Pop-Location }

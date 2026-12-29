@@ -266,9 +266,8 @@ class _QuestionDialogState extends State<_QuestionDialog> {
   late final explanation = TextEditingController(
     text: widget.question?['explanation'] as String?,
   );
-  late final audio = TextEditingController(
-    text: widget.question?['audio_media_id'] as String?,
-  );
+  late String? audioId = widget.question?['audio_media_id'] as String?;
+  bool uploadingAudio = false;
   late final options = List.generate(
     4,
     (i) => TextEditingController(
@@ -278,7 +277,7 @@ class _QuestionDialogState extends State<_QuestionDialog> {
 
   @override
   void dispose() {
-    for (final controller in [prompt, explanation, audio, ...options]) {
+    for (final controller in [prompt, explanation, ...options]) {
       controller.dispose();
     }
     super.dispose();
@@ -289,7 +288,6 @@ class _QuestionDialogState extends State<_QuestionDialog> {
     String label,
     int limit, {
     int lines = 1,
-    bool optional = false,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: TextFormField(
@@ -298,16 +296,8 @@ class _QuestionDialogState extends State<_QuestionDialog> {
       minLines: 1,
       maxLines: lines,
       decoration: InputDecoration(labelText: label),
-      validator: (value) {
-        final text = value?.trim() ?? '';
-        if (text.isEmpty) return optional ? null : 'Trường này là bắt buộc.';
-        if (optional &&
-            !RegExp(r'^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$')
-                .hasMatch(text)) {
-          return 'Dán mã từ màn Tải audio học liệu.';
-        }
-        return null;
-      },
+      validator: (value) =>
+          (value?.trim().isEmpty ?? true) ? 'Trường này là bắt buộc.' : null,
     ),
   );
 
@@ -322,9 +312,7 @@ class _QuestionDialogState extends State<_QuestionDialog> {
       'explanation': explanation.text.trim(),
       'illustration': illustration,
       'illustration_required': illustrationRequired,
-      'audio_media_id': kind == 'listening' && audio.text.trim().isNotEmpty
-          ? audio.text.trim()
-          : null,
+      'audio_media_id': kind == 'listening' ? audioId : null,
     });
   }
 
@@ -358,7 +346,9 @@ class _QuestionDialogState extends State<_QuestionDialog> {
                 DropdownMenuItem(value: 'listening', child: Text('Nghe')),
                 DropdownMenuItem(value: 'reading', child: Text('Đọc')),
               ],
-              onChanged: (value) => setState(() => kind = value!),
+              onChanged: uploadingAudio
+                  ? null
+                  : (value) => setState(() => kind = value!),
             ),
             const SizedBox(height: 12),
             field(prompt, 'Nội dung câu hỏi', 2000, lines: 3),
@@ -390,24 +380,25 @@ class _QuestionDialogState extends State<_QuestionDialog> {
             const SizedBox(height: 12),
             field(explanation, 'Giải thích sau khi chấm', 4000, lines: 4),
             if (kind == 'listening') ...[
-              field(audio, 'Mã audio học liệu', 36, optional: true),
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: audio,
-                builder: (context, value, _) {
-                  final id = value.text.trim();
-                  if (!AdminAudioPreview.validId(id)) {
-                    return const SizedBox.shrink();
-                  }
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: AdminAudioPreview(api: widget.api, mediaId: id),
-                  );
-                },
-              ),
+              if (audioId case final String id) ...[
+                AdminAudioPreview(api: widget.api, mediaId: id),
+                const SizedBox(height: 8),
+              ],
               AdminAudioUpload(
+                key: const ValueKey('question-audio'),
                 api: widget.api,
-                onUploaded: (id) => audio.text = id,
+                attached: audioId != null,
+                onUploaded: (id) => setState(() => audioId = id),
+                onBusyChanged: (busy) => setState(() => uploadingAudio = busy),
               ),
+              if (audioId != null)
+                TextButton.icon(
+                  onPressed: uploadingAudio
+                      ? null
+                      : () => setState(() => audioId = null),
+                  icon: const Icon(Icons.link_off_rounded),
+                  label: const Text('Gỡ audio khỏi câu'),
+                ),
             ],
           ],
         ),
@@ -418,7 +409,10 @@ class _QuestionDialogState extends State<_QuestionDialog> {
         onPressed: () => Navigator.of(context).pop(),
         child: const Text('Hủy'),
       ),
-      FilledButton(onPressed: save, child: const Text('Áp dụng vào bản soạn')),
+      FilledButton(
+        onPressed: uploadingAudio ? null : save,
+        child: const Text('Áp dụng vào bản soạn'),
+      ),
     ],
   );
 }
