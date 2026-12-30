@@ -287,11 +287,13 @@ abstract class _SamplePathRepository implements PathRepository {
     String key,
   ) => _update(lesson.id, version, key, (state) {
     final draft = PathProgress.fromJson(state).draft;
-    if (answers.length != 5 ||
+    if (answers.length != lesson.questions.length ||
         draft?.stage != 'quiz' ||
-        draft?.index != 4 ||
+        draft?.index != lesson.questions.length - 1 ||
         draft?.answers.join(',') != answers.join(',')) {
-      throw const PathError('Hãy trả lời và lưu đủ 5 câu trước khi nộp.');
+      throw PathError(
+        'Hãy trả lời và lưu đủ ${lesson.questions.length} câu trước khi nộp.',
+      );
     }
     return {
       ...state,

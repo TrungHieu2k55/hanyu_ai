@@ -3,6 +3,7 @@ import unittest
 from app.core.errors import ApiError
 from app.features.vocabulary.vocabulary_path import (
     grade_recall,
+    draft_from,
     questions_for,
     assessment_for,
     public_question,
@@ -10,6 +11,23 @@ from app.features.vocabulary.vocabulary_path import (
 
 
 class VocabularyAssessmentTests(unittest.TestCase):
+    def test_short_lesson_uses_four_distinct_questions(self):
+        words = [
+            {"entry_id":str(i), "hanzi":str(i), "vietnamese":str(i), "example_hanzi":f"{i}。"}
+            for i in range(4)
+        ]
+        self.assertEqual(questions_for(words[:3]), [])
+        questions = questions_for(words, "v3:meaning,fill,fill,fill,meaning:demo")
+        self.assertEqual(len(questions), 4)
+        self.assertEqual([q.get("kind", "meaning") for q in questions],
+                         ["meaning", "fill", "fill", "fill"])
+        answers = [q["correct"] for q in questions]
+        draft = {"stage":"quiz", "index":3, "answers":answers}
+        self.assertEqual(draft_from(draft, 4, 4), draft)
+        with self.assertRaises(ApiError):
+            draft_from({**draft, "index":4}, 4, 4)
+        self.assertEqual(len(questions_for(words + [words[0]])), 4)
+
     def test_self_practice_modes_use_published_fields(self):
         word = {
             "hanzi":"茶", "vietnamese":"trà", "pinyin":"chá",

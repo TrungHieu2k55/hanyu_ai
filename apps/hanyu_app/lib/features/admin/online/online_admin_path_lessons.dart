@@ -178,7 +178,9 @@ class _OnlineAdminPathLessonsState extends State<OnlineAdminPathLessons> {
                               "${adminStatus(row['status'])} · v${row['revision']}",
                         ),
                       ],
-                      action: AdminNextStep.has(row['status'])
+                      action:
+                          AdminNextStep.has(row['status']) &&
+                              (row['word_count'] as int) >= 4
                           ? AdminNextStep(
                               key: ValueKey((
                                 row['id'],
@@ -356,14 +358,21 @@ class _LessonEditorState extends State<_LessonEditor> {
           quiz.join(',') != _modesOf(row).join(',') ||
           selected.map((word) => word['entry_id']).join(',') !=
               jsonRows(row, 'words').map((word) => word['entry_id']).join(',');
+      final meanings = selected
+          .map((word) => word['vietnamese'])
+          .toSet()
+          .length;
+      final ready = selected.length >= 4 && meanings >= 4;
+      final order = int.tryParse(position.text) ?? 0;
+      final missing = <String>[
+        if (title.text.trim().isEmpty) 'Nhập tên bài học.',
+        if (order < 1 || order > 100000) 'Nhập thứ tự bài từ 1 đến 100.000.',
+        if (selected.isEmpty) 'Bấm dấu + để thêm ít nhất 1 từ vào bản nháp.',
+      ];
       final valid =
           editingAllowed &&
           isLatest &&
-          title.text.trim().isNotEmpty &&
-          (int.tryParse(position.text) ?? 0) > 0 &&
-          (int.tryParse(position.text) ?? 0) <= 100000 &&
-          selected.map((word) => word['vietnamese']).toSet().length >= 5 &&
-          selected.length >= 10 &&
+          missing.isEmpty &&
           selected.length <= 15 &&
           (dirty ||
               status == 'withdrawn' ||
@@ -422,7 +431,9 @@ class _LessonEditorState extends State<_LessonEditor> {
             'Từ trong bài (${selected.length}/15)',
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          const Text('Chọn 10–15 từ đã công bố, đúng cấp HSK và có câu ví dụ.'),
+          const Text(
+            'Lưu nháp từ 1 từ. Để gửi duyệt, chọn 4–15 từ cùng cấp HSK có ví dụ và ít nhất 4 nghĩa khác nhau.',
+          ),
           const SizedBox(height: 8),
           if (editingAllowed && isLatest) ...[
             TextField(
@@ -436,24 +447,66 @@ class _LessonEditorState extends State<_LessonEditor> {
               icon: const Icon(Icons.search),
               label: const Text('Tìm từ'),
             ),
-            if (matches != null)
+            if (matches != null) ...[
+              const SizedBox(height: 12),
               OnlineData(
                 future: matches!,
                 retry: () => _search(pageOffset: offset),
                 content: (result) {
                   final words = jsonRows(result);
+                  final available = words
+                      .where(
+                        (word) => !selected.any(
+                          (item) => item['entry_id'] == word['entry_id'],
+                        ),
+                      )
+                      .take(15 - selected.length)
+                      .toList();
                   return _LessonSurface(
                     child: Column(
                       children: [
-                        if (words.isEmpty)
-                          const Text('Không tìm thấy từ đã công bố.'),
+                        Text(
+                          'HSK $level · ${words.length} kết quả trên trang · Đã chọn ${selected.length}/15',
+                        ),
+                        if (term.isNotEmpty)
+                          TextButton(
+                            onPressed: () {
+                              search.clear();
+                              _search();
+                            },
+                            child: const Text('Xem tất cả từ cùng cấp'),
+                          ),
+                        if (term.isEmpty &&
+                            offset == 0 &&
+                            result['next_offset'] == null &&
+                            words.length < 4)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(
+                              'Kho HSK $level còn thiếu ${4 - words.length} từ đủ điều kiện. Vào Từ vựng, thêm hoặc nhập CSV rồi công bố từ có ví dụ tiếng Trung và nghĩa Việt.',
+                            ),
+                          ),
+                        if (available.isNotEmpty)
+                          TextButton.icon(
+                            onPressed: () =>
+                                setState(() => selected.addAll(available)),
+                            icon: const Icon(Icons.playlist_add),
+                            label: Text('Thêm ${available.length} từ vào bài'),
+                          ),
                         for (final word in words)
                           ListTile(
                             title: Text(word['hanzi'] as String),
                             subtitle: Text(word['vietnamese'] as String? ?? ''),
                             trailing: IconButton(
                               tooltip: 'Thêm từ',
-                              icon: const Icon(Icons.add_circle_outline),
+                              icon: Icon(
+                                selected.any(
+                                      (item) =>
+                                          item['entry_id'] == word['entry_id'],
+                                    )
+                                    ? Icons.check_circle
+                                    : Icons.add_circle_outline,
+                              ),
                               onPressed:
                                   selected.length >= 15 ||
                                       selected.any(
@@ -491,7 +544,9 @@ class _LessonEditorState extends State<_LessonEditor> {
                   );
                 },
               ),
+            ],
           ],
+          const SizedBox(height: 12),
           if (editingAllowed &&
               isLatest &&
               selected.any((word) => word['live'] == true))
@@ -510,95 +565,98 @@ class _LessonEditorState extends State<_LessonEditor> {
                 ),
               ),
             ),
-          _LessonSurface(
-            child: Column(
-              children: [
-                for (final (index, word) in selected.indexed)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ExpansionTile(
-                        key: ValueKey(word['revision_id']),
-                        tilePadding: EdgeInsets.zero,
-                        title: Text(
-                          "${index + 1}. ${word['hanzi']} · ${word['vietnamese']}",
-                        ),
-                        subtitle: Text(
-                          word['live'] == false
-                              ? 'Phiên bản từ đã thay đổi'
-                              : word['pinyin'] as String,
-                        ),
-                        children: [
-                          if (word['illustration'] case final Json image)
-                            LearningIllustration(
-                              api: widget.api,
-                              image: image,
-                              admin: true,
-                            ),
-                          if (word['example_hanzi']
-                              case final String example) ...[
-                            Text(
-                              example,
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            Text(word['example_vietnamese'] as String? ?? ''),
-                          ],
-                          PronunciationButton(
-                            hanzi: word['hanzi'] as String,
-                            soundEnabled: true,
-                            showLabel: true,
+          if (selected.isNotEmpty)
+            _LessonSurface(
+              child: Column(
+                children: [
+                  for (final (index, word) in selected.indexed)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ExpansionTile(
+                          key: ValueKey(word['revision_id']),
+                          tilePadding: EdgeInsets.zero,
+                          title: Text(
+                            "${index + 1}. ${word['hanzi']} · ${word['vietnamese']}",
                           ),
-                        ],
-                      ),
-                      if (editingAllowed && isLatest)
-                        Wrap(
-                          alignment: WrapAlignment.end,
+                          subtitle: Text(
+                            word['live'] == false
+                                ? 'Phiên bản từ đã thay đổi'
+                                : word['pinyin'] as String,
+                          ),
                           children: [
-                            IconButton(
-                              tooltip: 'Lên',
-                              icon: const Icon(Icons.arrow_upward),
-                              onPressed: index == 0
-                                  ? null
-                                  : () => _move(index, index - 1),
-                            ),
-                            IconButton(
-                              tooltip: 'Xuống',
-                              icon: const Icon(Icons.arrow_downward),
-                              onPressed: index + 1 == selected.length
-                                  ? null
-                                  : () => _move(index, index + 1),
-                            ),
-                            IconButton(
-                              tooltip: 'Bỏ khỏi bài',
-                              icon: const Icon(Icons.close),
-                              onPressed: () =>
-                                  setState(() => selected.removeAt(index)),
+                            if (word['illustration'] case final Json image)
+                              LearningIllustration(
+                                api: widget.api,
+                                image: image,
+                                admin: true,
+                              ),
+                            if (word['example_hanzi']
+                                case final String example) ...[
+                              Text(
+                                example,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              Text(word['example_vietnamese'] as String? ?? ''),
+                            ],
+                            PronunciationButton(
+                              hanzi: word['hanzi'] as String,
+                              soundEnabled: true,
+                              showLabel: true,
                             ),
                           ],
                         ),
-                      if (index + 1 < selected.length) const Divider(height: 1),
-                    ],
-                  ),
-              ],
+                        if (editingAllowed && isLatest)
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            children: [
+                              IconButton(
+                                tooltip: 'Lên',
+                                icon: const Icon(Icons.arrow_upward),
+                                onPressed: index == 0
+                                    ? null
+                                    : () => _move(index, index - 1),
+                              ),
+                              IconButton(
+                                tooltip: 'Xuống',
+                                icon: const Icon(Icons.arrow_downward),
+                                onPressed: index + 1 == selected.length
+                                    ? null
+                                    : () => _move(index, index + 1),
+                              ),
+                              IconButton(
+                                tooltip: 'Bỏ khỏi bài',
+                                icon: const Icon(Icons.close),
+                                onPressed: () =>
+                                    setState(() => selected.removeAt(index)),
+                              ),
+                            ],
+                          ),
+                        if (index + 1 < selected.length)
+                          const Divider(height: 1),
+                      ],
+                    ),
+                ],
+              ),
             ),
-          ),
           const SizedBox(height: 16),
           Text(
             'Kiểm tra cuối bài',
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const Text(
-            'Dùng 5 từ đầu tiên có nghĩa khác nhau. Tự động xen kẽ chọn nghĩa và điền từ khi ví dụ phù hợp.',
+            'Mỗi nghĩa khác nhau tạo một câu, tối đa 5 câu. Chế độ tự động chọn dạng câu theo ví dụ.',
           ),
-          if (selected.length >= 10 &&
-              selected.map((word) => word['vietnamese']).toSet().length < 5)
-            const Text('Cần ít nhất 5 nghĩa khác nhau.'),
+          if (selected.length < 4)
+            Text('Cần thêm ${4 - selected.length} từ để gửi duyệt.')
+          else if (meanings < 4)
+            const Text('Cần ít nhất 4 nghĩa khác nhau.'),
           const SizedBox(height: 12),
           Wrap(
             spacing: 12,
             runSpacing: 12,
             children: [
-              for (final (index, mode) in quiz.indexed)
+              for (final (index, mode) in quiz.take(meanings).indexed)
                 SizedBox(
                   width: 196,
                   child: DropdownButtonFormField<String>(
@@ -620,6 +678,8 @@ class _LessonEditorState extends State<_LessonEditor> {
                 ),
             ],
           ),
+          if (ready && dirty)
+            const Text('Lưu bản nháp để cập nhật câu hỏi trước khi gửi duyệt.'),
           if (row != null && !dirty && row['preview'] != null)
             for (final (index, question) in jsonRows(row, 'preview').indexed)
               ExpansionTile(
@@ -636,6 +696,8 @@ class _LessonEditorState extends State<_LessonEditor> {
                 ],
               ),
           const SizedBox(height: 16),
+          if (editingAllowed && isLatest)
+            for (final message in missing) Text(message),
           OnlineAction(
             label: 'Lưu bản nháp mới',
             intent:
@@ -654,13 +716,23 @@ class _LessonEditorState extends State<_LessonEditor> {
             },
           ),
           if (row != null) ...[
-            if (dirty)
-              const Text('Lưu bản nháp trước khi gửi duyệt hoặc công bố.'),
             const SizedBox(height: 16),
             Text(
               'Quy trình xuất bản',
               style: Theme.of(context).textTheme.titleMedium,
             ),
+            if (status == 'draft' || status == 'in_review')
+              Text(
+                !isLatest
+                    ? 'Mở bản v$latest trong lịch sử để tiếp tục.'
+                    : dirty
+                    ? 'Lưu thay đổi trước khi gửi duyệt.'
+                    : !ready
+                    ? 'Đã lưu v$revision. Cần ít nhất 4 từ với 4 nghĩa khác nhau.'
+                    : status == 'draft'
+                    ? 'Đã lưu v$revision · ${selected.length} từ · Sẵn sàng gửi duyệt'
+                    : 'Bản v$revision đang chờ duyệt. Kiểm tra các câu trước khi công bố.',
+              ),
             for (final (target, label) in switch (status) {
               'draft' => [('in_review', 'Gửi duyệt')],
               'in_review' => [
@@ -676,8 +748,12 @@ class _LessonEditorState extends State<_LessonEditor> {
                 child: OnlineAction(
                   label: label,
                   intent: 'path-status:$revision:$status:$target',
-                  enabled: !dirty && (isLatest || target == 'withdrawn'),
-                  secondary: target != 'published',
+                  enabled:
+                      !dirty &&
+                      (isLatest || target == 'withdrawn') &&
+                      (ready ||
+                          (target != 'in_review' && target != 'published')),
+                  secondary: target != 'published' && target != 'in_review',
                   submit: (key) async {
                     if (!await confirmOnline(
                       context,

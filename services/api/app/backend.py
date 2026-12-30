@@ -12,6 +12,7 @@ from app.features.admin.admin_import import AdminImport
 from app.features.admin.admin_path_lessons import AdminPathLessons
 from app.features.admin.admin_study_lessons import AdminStudyLessons
 from app.features.admin.admin_packages import AdminPackages
+from app.features.exams.hsk_papers import HskPapers
 from app.features.exams.exams import Exams
 from app.features.jobs.service import JobService
 from app.features.media.learning_images import LearningImages
@@ -68,6 +69,7 @@ class PostgresBackend(UnconfiguredBackend):
         self.vocabulary_coach = VocabularyCoach(db,self.accounts,study_transcriber,(live_conversation_models or {}).get("turn"),coach_fallback)
         self.reviews = Reviews(db, self.accounts, self.vocabulary)
         self.progress = Progress(db, self.accounts)
+        self.hsk_papers = HskPapers(db, self.accounts)
         self.exams = Exams(db, self.accounts)
         self.feedback = Feedback(db, self.accounts)
         self.admin = AdminContent(db, self.accounts)
@@ -130,6 +132,7 @@ class PostgresBackend(UnconfiguredBackend):
             "getPracticeState": self.practice_sync.get,
             "putPracticeState": self.practice_sync.put,
             "vocabularyCoach": self.vocabulary_coach.run,
+            "reviewHskExam": self.vocabulary_coach.run,
             "getVocabularyPlacement": self.learning_plan.placement,
             "gradeVocabularyPlacement": self.learning_plan.grade,
             "getVocabularyPlan": self.learning_plan.goals,
@@ -179,6 +182,10 @@ class PostgresBackend(UnconfiguredBackend):
             "changeReviewState": self.reviews.state,
             "revealCard": self.reviews.reveal,
             "rateCard": self.reviews.rate,
+            **{op: self.hsk_papers.run for op in (
+                "adminHskList", "adminHskRead", "adminHskCreate", "adminHskStatus",
+                "hskList", "hskStart", "hskSubmit", "hskProgress", "hskSave",
+            )},
             "listTests": self.exams.tests,
             "startTest": self.exams.start,
             "listAttempts": self.exams.attempts,

@@ -23,6 +23,7 @@ import 'admin_sheet.dart';
 import 'admin_word_links.dart';
 import 'example_suggestions.dart';
 import 'exam_sheet_import.dart';
+import 'hsk_manager.dart';
 import 'learning_report.dart';
 import 'online_admin_content_fields.dart';
 import 'online_admin_exam_fields.dart';
@@ -155,7 +156,15 @@ class _OnlineAdminState extends State<OnlineAdmin> {
         heading: (actions) => _WorkspaceHeading(
           title: title,
           description: description,
-          actions: actions,
+          actions: [
+            if (kind == 'tests')
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.school_outlined),
+                label: const Text('Quản lý HSK 3.0'),
+                onPressed: () => select('hsk3'),
+              ),
+            ...actions,
+          ],
         ),
       ),
       ownsHeading: true,
@@ -223,6 +232,14 @@ class _OnlineAdminState extends State<OnlineAdmin> {
         'Từ vựng',
         'Thêm mục từ, chỉnh nghĩa và duyệt phiên bản.',
         Icons.translate_rounded,
+      ),
+      _AdminSection(
+        'hsk3',
+        'Biên tập',
+        'Đề thi HSK 3.0',
+        'Nhập đề theo cấp, xem trước, lưu nháp và công bố cho học viên.',
+        Icons.school_outlined,
+        HskManager(api: api),
       ),
       catalog(
         'tests',
@@ -300,9 +317,21 @@ class _OnlineAdminState extends State<OnlineAdmin> {
         Icons.post_add_rounded,
         AdminSurface(
           padding: const EdgeInsets.all(20),
-          child: ExamSheetPanel(
-            useLabel: (count) => 'Tạo đề từ $count câu này',
-            onReady: (questions, title) => _createExam(questions, title),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.school_outlined),
+                label: const Text('Nhập đề HSK 3.0 · Cấp 1–6'),
+                onPressed: () => select('hsk3'),
+              ),
+              const Divider(height: 32),
+              const Text('Đề nghe và đọc cũ · 20 câu'),
+              ExamSheetPanel(
+                useLabel: (count) => 'Tạo đề từ $count câu này',
+                onReady: (questions, title) => _createExam(questions, title),
+              ),
+            ],
           ),
         ),
       ),

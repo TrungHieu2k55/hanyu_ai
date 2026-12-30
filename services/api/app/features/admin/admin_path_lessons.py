@@ -70,8 +70,10 @@ def lesson_seed(body, words):
     ):
         raise invalid_input()
     seed = f"v3:{','.join(modes)}:{uuid4()}"
+    if len({w["vietnamese"] for w in words}) < 4:
+        return seed
     questions = questions_for(words, seed)
-    if len(questions) != 5:
+    if len(questions) < 4:
         raise invalid_input()
     for i, (mode, question) in enumerate(zip(modes, questions), 1):
         if mode == "fill" and question.get("kind") != "fill":
@@ -233,7 +235,7 @@ class AdminPathLessons:
         if not body["title"].strip():
             raise invalid_input()
         ids = body["entry_ids"]
-        if not 10 <= len(ids) <= 15 or len(set(ids)) != len(ids):
+        if not 1 <= len(ids) <= 15 or len(set(ids)) != len(ids):
             raise invalid_input()
         digest = fingerprint(call, call.operation, {**call.path, **body})
         async with self.db.transaction(call.identity) as tx:
@@ -274,11 +276,11 @@ class AdminPathLessons:
                 (ids, body["hsk_level"]),
             )
             by_id = {row["entry_id"]: row for row in words}
-            if len(by_id) != len(ids) or len({row["vietnamese"] for row in words}) < 5:
+            if len(by_id) != len(ids):
                 raise ApiError(
                     400,
                     "INVALID_INPUT",
-                    "Chọn 10–15 từ đã công bố đúng HSK, có ví dụ và ít nhất 5 nghĩa khác nhau.",
+                    "Chọn từ đã công bố đúng cấp HSK và có câu ví dụ kèm nghĩa Việt.",
                 )
             cards = []
             for entry_id in ids:
@@ -366,12 +368,13 @@ class AdminPathLessons:
                     raise ApiError(
                         409, "STALE_VERSION", "Chỉ sửa trạng thái bản mới nhất."
                     )
-            if target == "published":
+            if target in ("in_review", "published"):
                 await lock_vocabulary_writes(tx)
                 invalid = await one(
                     tx,
                     """
-                    SELECT count(*) FILTER (WHERE v.published_revision_id IS DISTINCT FROM w.vocabulary_revision_id
+                    SELECT count(*) AS total, count(DISTINCT r.vietnamese) AS meanings,
+                        count(*) FILTER (WHERE v.published_revision_id IS DISTINCT FROM w.vocabulary_revision_id
                         OR r.status<>'published' OR v.archived_at IS NOT NULL
                         OR r.hsk_level IS DISTINCT FROM l.hsk_level) AS invalid
                     FROM app.vocabulary_path_words w JOIN app.vocabulary v ON v.id=w.entry_id
@@ -381,12 +384,18 @@ class AdminPathLessons:
                 """,
                     (lesson_id, body["revision"]),
                 )
+                if not 4 <= invalid["total"] <= 15 or invalid["meanings"] < 4:
+                    raise ApiError(
+                        409, "INVALID_STATE",
+                        "Cần 4–15 từ và ít nhất 4 nghĩa khác nhau để gửi duyệt hoặc công bố.",
+                    )
                 if invalid["invalid"]:
                     raise ApiError(
                         409,
                         "STALE_VERSION",
                         "Từ trong bài đã thay đổi. Tạo bản nháp từ phiên bản mới.",
                     )
+            if target == "published":
                 await tx.execute(
                     """UPDATE app.vocabulary_path_lessons
                   SET published=false,editorial_status='withdrawn' WHERE id=%s AND published""",

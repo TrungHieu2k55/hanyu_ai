@@ -423,7 +423,29 @@ class _AvatarPhoto extends StatelessWidget {
           tooltip: 'Xem ảnh đại diện',
           padding: EdgeInsets.zero,
           iconSize: diameter,
-          icon: photo,
+          icon: Stack(
+            children: [
+              photo,
+              PositionedDirectional(
+                end: 0,
+                bottom: 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: context.hanyu.surface,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.open_in_full_rounded,
+                      size: 15,
+                      color: context.hanyu.interactive,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
           onPressed: () => showDialog<void>(
             context: context,
             builder: (_) => _AvatarViewer(image: image),
@@ -434,50 +456,103 @@ class _AvatarPhoto extends StatelessWidget {
   }
 }
 
-class _AvatarViewer extends StatelessWidget {
+class _AvatarViewer extends StatefulWidget {
   const _AvatarViewer({required this.image});
 
   final ImageProvider image;
 
   @override
-  Widget build(BuildContext context) => Dialog.fullscreen(
-    backgroundColor: Colors.black,
-    child: SafeArea(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          InteractiveViewer(
-            maxScale: 5,
-            child: Image(
-              image: image,
-              fit: BoxFit.contain,
-              semanticLabel: 'Ảnh đại diện',
-              errorBuilder: (_, _, _) => const Center(
-                child: Text(
-                  'Chưa tải được ảnh đại diện.',
-                  style: TextStyle(color: Colors.white),
+  State<_AvatarViewer> createState() => _AvatarViewerState();
+}
+
+class _AvatarViewerState extends State<_AvatarViewer> {
+  final _transform = TransformationController();
+  Offset _tap = Offset.zero;
+
+  bool get _zoomed => _transform.value.getMaxScaleOnAxis() > 1.001;
+
+  void _toggleZoom(Offset point) {
+    const scale = 2.5;
+    _transform.value = _zoomed
+        ? Matrix4.identity()
+        : (Matrix4.diagonal3Values(scale, scale, 1)..setTranslationRaw(
+            point.dx * (1 - scale),
+            point.dy * (1 - scale),
+            0,
+          ));
+  }
+
+  @override
+  void dispose() {
+    _transform.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final buttonStyle = IconButton.styleFrom(
+      backgroundColor: Colors.black54,
+      foregroundColor: Colors.white,
+      minimumSize: const Size.square(48),
+    );
+    return Dialog.fullscreen(
+      backgroundColor: Colors.black,
+      child: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, bounds) => Stack(
+            fit: StackFit.expand,
+            children: [
+              GestureDetector(
+                onDoubleTapDown: (details) => _tap = details.localPosition,
+                onDoubleTap: () => _toggleZoom(_tap),
+                child: InteractiveViewer(
+                  transformationController: _transform,
+                  maxScale: 5,
+                  child: Image(
+                    image: widget.image,
+                    fit: BoxFit.contain,
+                    semanticLabel: 'Ảnh đại diện',
+                    errorBuilder: (_, _, _) => const Center(
+                      child: Text(
+                        'Chưa tải được ảnh đại diện.',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          Positioned(
-            top: 8,
-            right: 8,
-            child: IconButton.filled(
-              tooltip: 'Đóng ảnh',
-              onPressed: () => Navigator.pop(context),
-              style: IconButton.styleFrom(
-                backgroundColor: Colors.black54,
-                foregroundColor: Colors.white,
-                minimumSize: const Size.square(48),
+              Positioned(
+                top: 8,
+                right: 8,
+                child: IconButton.filled(
+                  tooltip: 'Đóng ảnh',
+                  onPressed: () => Navigator.pop(context),
+                  style: buttonStyle,
+                  icon: const Icon(Icons.close_rounded),
+                ),
               ),
-              icon: const Icon(Icons.close_rounded),
-            ),
+              Positioned(
+                bottom: 12,
+                right: 12,
+                child: ValueListenableBuilder<Matrix4>(
+                  valueListenable: _transform,
+                  builder: (context, _, _) => IconButton.filled(
+                    tooltip: _zoomed ? 'Xem toàn ảnh' : 'Phóng to ảnh',
+                    onPressed: () =>
+                        _toggleZoom(bounds.biggest.center(Offset.zero)),
+                    style: buttonStyle,
+                    icon: Icon(
+                      _zoomed ? Icons.zoom_out_rounded : Icons.zoom_in_rounded,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _ProfileGroup extends StatelessWidget {

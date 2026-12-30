@@ -72,6 +72,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.open_in_full_rounded), findsOneWidget);
     await tester.tap(find.byType(CircleAvatar));
     await tester.pumpAndSettle();
     final viewer = find.byType(InteractiveViewer);
@@ -83,6 +84,23 @@ void main() {
     expect(reads, 1);
 
     final center = tester.getCenter(viewer);
+    final original = tester.getRect(fullImage);
+    final focus = center + const Offset(40, 0);
+    for (var i = 0; i < 2; i++) {
+      await tester.tapAt(focus);
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+    expect(tester.getRect(fullImage).width, original.width * 2.5);
+    expect(tester.getRect(fullImage).center.dx, center.dx - 60);
+    await tester.tap(find.byTooltip('Xem toàn ảnh'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(fullImage), original);
+    await tester.tap(find.byTooltip('Phóng to ảnh'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(fullImage).width, original.width * 2.5);
+    await tester.tap(find.byTooltip('Xem toàn ảnh'));
+    await tester.pumpAndSettle();
     final first = await tester.startGesture(center - const Offset(30, 0));
     final second = await tester.startGesture(center + const Offset(30, 0));
     await tester.pump();

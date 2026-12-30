@@ -5,6 +5,8 @@ from pathlib import Path
 from unicodedata import category
 from uuid import UUID, uuid4
 
+from psycopg.errors import CheckViolation
+
 from app.core.contract import validator
 from app.core.errors import ApiError, invalid_input, unavailable
 from app.core.ports import Access, Call, Identity, Result, record_access
@@ -66,6 +68,17 @@ def display_name(value: str) -> str:
     return name
 
 
+def _raise_if_hsk6_target_unmigrated(exc: CheckViolation) -> None:
+    if (
+        getattr(getattr(exc, "diag", None), "constraint_name", None)
+        == "profiles_hsk_target_check"
+    ):
+        raise unavailable(
+            "CONTENT_UNAVAILABLE",
+            "Cần chạy file 202612110001_hsk6_profile_target.sql trên database để dùng HSK 4–6.",
+        ) from exc
+
+
 def consent_dto(row: dict) -> dict:
     return {
         **row,
@@ -107,25 +120,29 @@ class Accounts:
             prior = await receipt(tx, call, operation, digest)
             if prior is not None:
                 return Result(200, await self._profile(tx, owner), replayed=True)
-            updated = await one(
-                tx,
-                """
-                UPDATE app.profiles SET display_name = coalesce(%s, display_name),
-                    hsk_target = coalesce(%s, hsk_target), daily_minutes = coalesce(%s, daily_minutes),
-                    sound_enabled = coalesce(%s, sound_enabled), version = version + 1,
-                    updated_at = clock_timestamp()
-                WHERE id = %s AND owner_id = %s AND version = %s RETURNING id
-                """,
-                (
-                    body.get("display_name"),
-                    body.get("hsk_target"),
-                    body.get("daily_minutes"),
-                    body.get("sound_enabled"),
-                    owner,
-                    owner,
-                    body["expected_version"],
-                ),
-            )
+            try:
+                updated = await one(
+                    tx,
+                    """
+                    UPDATE app.profiles SET display_name = coalesce(%s, display_name),
+                        hsk_target = coalesce(%s, hsk_target), daily_minutes = coalesce(%s, daily_minutes),
+                        sound_enabled = coalesce(%s, sound_enabled), version = version + 1,
+                        updated_at = clock_timestamp()
+                    WHERE id = %s AND owner_id = %s AND version = %s RETURNING id
+                    """,
+                    (
+                        body.get("display_name"),
+                        body.get("hsk_target"),
+                        body.get("daily_minutes"),
+                        body.get("sound_enabled"),
+                        owner,
+                        owner,
+                        body["expected_version"],
+                    ),
+                )
+            except CheckViolation as exc:
+                _raise_if_hsk6_target_unmigrated(exc)
+                raise
             if updated is None:
                 raise ApiError(409, "STALE_VERSION", "Hồ sơ đã thay đổi. Hãy tải lại.")
             await write_receipt(tx, call, operation, digest, owner, "profile")
@@ -161,19 +178,23 @@ class Accounts:
             self._check_version(
                 body["training_policy_version"], policies["training_policy_version"]
             )
-            await tx.execute(
-                """
-                INSERT INTO app.profiles (id, owner_id, display_name, hsk_target, daily_minutes)
-                VALUES (%s, %s, %s, %s, %s)
-                """,
-                (
-                    owner,
-                    owner,
-                    body["display_name"],
-                    body["hsk_target"],
-                    body["daily_minutes"],
-                ),
-            )
+            try:
+                await tx.execute(
+                    """
+                    INSERT INTO app.profiles (id, owner_id, display_name, hsk_target, daily_minutes)
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (
+                        owner,
+                        owner,
+                        body["display_name"],
+                        body["hsk_target"],
+                        body["daily_minutes"],
+                    ),
+                )
+            except CheckViolation as exc:
+                _raise_if_hsk6_target_unmigrated(exc)
+                raise
             operation_id = await write_receipt(
                 tx, call, operation, digest, owner, "profile"
             )

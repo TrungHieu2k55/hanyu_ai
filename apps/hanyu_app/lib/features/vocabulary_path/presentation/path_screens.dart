@@ -409,7 +409,8 @@ class _VocabularyPathCatalogState extends State<VocabularyPathCatalog> {
                         .firstOrNull
                         ?.title ??
                     'Bài đã lưu trong lịch sử',
-                subtitle: '${item['score']}/5 câu đúng',
+                subtitle:
+                    '${item['score']}/${item['question_count'] ?? 5} câu đúng',
               ),
           ],
         ],
@@ -828,7 +829,7 @@ class _VocabularyPathLessonState extends State<VocabularyPathLesson> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           Text(
-            '$score/5 câu đúng',
+            '$score/${lesson.questions.length} câu đúng',
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           const SizedBox(height: 12),

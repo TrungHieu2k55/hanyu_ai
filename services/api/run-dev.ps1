@@ -2,7 +2,8 @@
     [ValidateSet('backend', 'api', 'ocr', 'conversation', 'cleanup', 'deletion', 'web', 'web-server', 'android', 'check')]
     [string]$Target = 'backend',
     [string]$DeviceId = 'emulator-5554',
-    [switch]$Fast
+    [switch]$Fast,
+    [switch]$Rebuild
 )
 
 $ErrorActionPreference = 'Stop'
@@ -89,8 +90,24 @@ if ($Target -in @('web', 'web-server', 'android')) {
         $newest = (Get-Item 'pubspec.yaml', 'pubspec.lock' -ErrorAction SilentlyContinue |
             Measure-Object LastWriteTimeUtc -Maximum).Maximum
         if ($resolved -and $resolved.LastWriteTimeUtc -ge $newest) { $flutterArgs += '--no-pub' }
-        & flutter @flutterArgs
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        # Only reuse finished APKs and compiled web bundles. Keep hot reload live.
+        $cache = Join-Path $PSScriptRoot 'flutter_build_cache.py'
+        $pythonCache = Join-Path $PSScriptRoot '../../.venv/Scripts/python.exe'
+        $key = $null
+        if (($Target -eq 'android' -or $Fast) -and (Test-Path $pythonCache) -and (Test-Path $cache)) {
+            $sdk = Split-Path (Split-Path (Get-Command flutter).Source)
+            $mode = if ($Rebuild) { 'refresh' } else { 'probe' }
+            $key = & $pythonCache $cache $sdk $mode @flutterArgs
+        }
+        if ($key -eq 'hit' -and !$Rebuild) {
+            Write-Host 'Flutter cache hit - using verified build.'
+        } else {
+            & flutter @flutterArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ($key -match '^[0-9a-f]{64}$') {
+                & $pythonCache $cache $sdk $key @flutterArgs | Out-Null
+            }
+        }
         if ($Target -ne 'android') {
             if (!$Fast) { exit 0 }
             $pythonWeb = Join-Path $PSScriptRoot '../../.venv/Scripts/python.exe'

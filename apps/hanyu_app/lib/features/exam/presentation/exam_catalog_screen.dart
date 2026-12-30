@@ -1,3 +1,4 @@
+import '../hsk3/hsk_exam_link.dart';
 import 'package:doanchuyennganh2/features/exam/data/sample_questions.dart';
 import 'package:flutter/material.dart';
 import 'package:doanchuyennganh2/features/exam/domain/exam_attempt.dart';
@@ -37,6 +38,7 @@ class _ExamCatalogScreenState extends State<ExamCatalogScreen> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      const HskExamLink(),
       buildPageTitle(
         'Thi thử từng bước',
         'Ba cấu hình cấp độ. Hiện dùng chung 4 câu đọc tự biên soạn, chưa kiểm duyệt; chưa có audio hoặc bộ đề 20 câu.',

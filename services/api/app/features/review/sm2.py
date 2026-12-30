@@ -2,6 +2,10 @@ from datetime import UTC, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 
+# Match the maximum restorable interval in the offline review store.
+_MAX_DAYS = 1_000_000
+
+
 def rating_interval(row: dict, quality: int) -> int:
     """Days until the next review: hard comes back sooner than good, easy later."""
     interval = row["interval_days"]
@@ -18,7 +22,7 @@ def rating_interval(row: dict, quality: int) -> int:
     hard = max(interval + 1, grown(Decimal("1.2")))
     good = max(hard + 1, grown(row["ease_factor"]))
     easy = max(good + 1, grown(row["ease_factor"] * Decimal("1.3")))
-    return {3: hard, 4: good, 5: easy}[quality]
+    return min(_MAX_DAYS, {3: hard, 4: good, 5: easy}[quality])
 
 
 def next_schedule(row: dict, quality: int, accepted_at) -> dict:

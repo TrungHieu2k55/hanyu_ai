@@ -1,3 +1,4 @@
+import '../hsk3/hsk_exam_link.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -21,6 +22,7 @@ class OnlineExams extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      HskExamLink(api: api),
       OnlineResource(() => api.get('/v1/tests'), (data, reload) {
         final exams = <int, List<Json>>{};
         for (final exam in jsonRows(data)) {
