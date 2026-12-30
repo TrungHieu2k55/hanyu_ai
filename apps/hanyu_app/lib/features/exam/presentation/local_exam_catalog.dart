@@ -1,3 +1,4 @@
+import '../hsk3/hsk_exam_link.dart';
 import '../../support/presentation/report_content_button.dart';
 
 import 'dart:async';
@@ -22,6 +23,7 @@ class LocalExamCatalog extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      const HskExamLink(),
       buildPageTitle(
         'Thi thử và luyện đọc',
         data.catalog.active != null

@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
+from psycopg.errors import CheckViolation
+
 from app.core.errors import ApiError
 from app.core.ports import Call, Identity
 from app.features.accounts import accounts
@@ -78,3 +80,33 @@ class TabReadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.body["items"], [])
         self.assertEqual(result.body["server_time"], now.isoformat())
         self.assertEqual(result.body["active_session"], active)
+
+    async def test_update_reports_missing_hsk6_profile_migration(self):
+        class _TargetViolation(CheckViolation):
+            diag = MagicMock(constraint_name="profiles_hsk_target_check")
+
+        tx = MagicMock()
+        tx.__aenter__ = AsyncMock(return_value=tx)
+        tx.__aexit__ = AsyncMock(return_value=False)
+        self.db.transaction.return_value = tx
+        call = Call(
+            "updateMe",
+            self.identity,
+            {},
+            {},
+            uuid4(),
+            {"expected_version": 1, "hsk_target": 4},
+            None,
+            "test",
+        )
+        with (
+            patch.object(accounts, "lock_owner", new=AsyncMock()),
+            patch.object(self.accounts, "require_access", new=AsyncMock()),
+            patch.object(accounts, "receipt", new=AsyncMock(return_value=None)),
+            patch.object(accounts, "one", new=AsyncMock(side_effect=_TargetViolation("violates check constraint"))),
+        ):
+            with self.assertRaises(ApiError) as failure:
+                await self.accounts.update(call)
+        self.assertEqual(failure.exception.status, 503)
+        self.assertEqual(failure.exception.code, "CONTENT_UNAVAILABLE")
+        self.assertIn("202612110001_hsk6_profile_target.sql", failure.exception.message)

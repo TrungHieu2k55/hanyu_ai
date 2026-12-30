@@ -78,11 +78,17 @@ async def database() -> bool:
                        to_regclass('app.vocabulary_path_lessons') IS NOT NULL AS path_schema,
                        to_regprocedure('app_private.read_access(uuid,uuid,text)') IS NOT NULL AS access_function,
                        coalesce((SELECT NOT (rolsuper OR rolbypassrls) FROM pg_roles
-                                 WHERE rolname = session_user), false) AS limited_login
+                                 WHERE rolname = session_user), false) AS limited_login,
+                       coalesce((SELECT strpos(pg_get_constraintdef(c.oid), '6') > 0
+                                 FROM pg_constraint c
+                                 WHERE c.conrelid = to_regclass('app.profiles')
+                                   AND c.conname = 'profiles_hsk_target_check'), false) AS hsk6_target
                 """,
             )
         healthy = bool(state and all(state.values()))
         print(f"{'PASS' if healthy else 'FAIL'} PostgreSQL: role app_api, schema và quyền login.")
+        if state and not state["hsk6_target"]:
+            print("FAIL PostgreSQL: thiếu migration 202612110001_hsk6_profile_target.sql (hsk_target 1..6).")
         return healthy
     except (ApiError, psycopg.Error, ValueError) as error:
         print(f"FAIL PostgreSQL: {type(error).__name__}")

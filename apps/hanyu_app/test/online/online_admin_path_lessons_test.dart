@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:doanchuyennganh2/shared/online/online_widgets.dart'
+    show OnlineAction;
 import 'package:doanchuyennganh2/core/network/learner_api.dart';
 import 'package:doanchuyennganh2/features/admin/online/online_admin_path_lessons.dart';
 import 'package:doanchuyennganh2/features/admin/online/online_admin_content_fields.dart';
@@ -211,20 +213,28 @@ void main() {
         },
     ];
     Json? draft;
+    var partial = true;
     final client = MockClient((request) async {
       final path = request.url.path;
       Json result;
       if (path == '/v1/admin/path-lessons') {
         result = {'items': [], 'next_offset': null};
       } else if (path == '/v1/admin/path-words') {
-        result = {'items': words, 'next_offset': null};
+        result = {
+          'items': partial ? words.take(4).toList() : words,
+          'next_offset': null,
+        };
       } else if (path.endsWith('/draft')) {
         final body = jsonDecode(request.body) as Json;
-        expect(body['expected_revision'], 0);
-        expect(body['quiz_modes'], ['fill', 'auto', 'auto', 'auto', 'auto']);
+        expect(body['expected_revision'], partial ? 0 : 1);
+        if (partial) {
+          expect(body['quiz_modes'], List.filled(5, 'auto'));
+        } else {
+          expect(body['quiz_modes'], ['fill', 'auto', 'auto', 'auto', 'auto']);
+        }
         expect(
           body['entry_ids'],
-          words.map((word) => word['entry_id']).toList(),
+          words.take(partial ? 4 : 10).map((word) => word['entry_id']).toList(),
         );
         expect(body['title'], 'Bài thử');
         final item = {
@@ -232,22 +242,24 @@ void main() {
           'title': body['title'],
           'hsk_level': 1,
           'position': 1,
-          'revision': 1,
+          'revision': partial ? 1 : 2,
           'status': 'draft',
-          'word_count': 10,
+          'word_count': partial ? 4 : 10,
         };
         draft = {
           ...item,
           'published_revision': null,
-          'words': words,
+          'words': partial ? words.take(4).toList() : words,
           'quiz_modes': body['quiz_modes'],
-          'preview': [
-            {
-              'hanzi': '我学___。',
-              'kind': 'fill',
-              'options': ['词1', '词2', '词0', '词3'],
-            },
-          ],
+          'preview': partial
+              ? []
+              : [
+                  {
+                    'hanzi': '我学___。',
+                    'kind': 'fill',
+                    'options': ['词1', '词2', '词0', '词3'],
+                  },
+                ],
           'history': [item],
         };
         result = draft!;
@@ -279,7 +291,38 @@ void main() {
     );
     await tester.tap(find.text('Tìm từ'));
     await tester.pumpAndSettle();
-    for (var i = 0; i < 10; i++) {
+    expect(find.textContaining('còn thiếu 6 từ'), findsNothing);
+    final bulk = find.text('Thêm 4 từ vào bài');
+    await tester.ensureVisible(bulk);
+    await tester.tap(bulk);
+    await tester.pumpAndSettle();
+    expect(find.text('Câu 5'), findsNothing);
+    final partialSave = find.text('Lưu bản nháp mới');
+    await tester.ensureVisible(partialSave);
+    await tester.tap(partialSave);
+    await tester.pumpAndSettle();
+    expect(draft?['word_count'], 4);
+    expect(find.text('v1 · Bản nháp'), findsWidgets);
+    final send = find.text('Gửi duyệt');
+    await tester.ensureVisible(send);
+    expect(
+      tester
+          .widget<OnlineAction>(find.widgetWithText(OnlineAction, 'Gửi duyệt'))
+          .enabled,
+      isTrue,
+    );
+    expect(find.textContaining('Sẵn sàng gửi duyệt'), findsOneWidget);
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(find.text('Gửi duyệt?'), findsOneWidget);
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    partial = false;
+    await tester.ensureVisible(find.text('Tìm từ'));
+    await tester.tap(find.text('Tìm từ'));
+    await tester.pumpAndSettle();
+    for (var i = 4; i < 10; i++) {
       final add = find.byTooltip('Thêm từ').at(i);
       await tester.ensureVisible(add);
       await tester.tap(add);
@@ -292,7 +335,7 @@ void main() {
     await tester.tap(word);
     await tester.pumpAndSettle();
     expect(find.text('我学词0。'), findsOneWidget);
-    final mode = find.byKey(const ValueKey('quiz-0-0'));
+    final mode = find.byKey(const ValueKey('quiz-1-0'));
     await tester.ensureVisible(mode);
     await tester.tap(mode);
     await tester.pumpAndSettle();
@@ -308,7 +351,7 @@ void main() {
     await tester.tap(preview);
     await tester.pumpAndSettle();
     expect(find.text('C. 词0'), findsOneWidget);
-    expect(find.text('v1 · Bản nháp'), findsWidgets);
+    expect(find.text('v2 · Bản nháp'), findsWidgets);
     expect(find.text('Gửi duyệt'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

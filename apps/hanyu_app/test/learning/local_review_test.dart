@@ -67,14 +67,24 @@ void main() {
 
   test('SM-2 reference vectors preserve previous EF and half-up intervals', () {
     final cases = [
-      (0, 0, 2.5, MemoryRating.remembered, 1, 1, 2.5),
+      (0, 0, 2.5, MemoryRating.forgot, 0, 1, 1.7),
+      (0, 0, 2.5, MemoryRating.hard, 1, 1, 2.36),
+      (0, 0, 2.5, MemoryRating.remembered, 1, 2, 2.5),
+      (0, 0, 2.5, MemoryRating.easy, 1, 4, 2.6),
+      (1, 2, 2.5, MemoryRating.hard, 2, 3, 2.36),
       (1, 1, 2.5, MemoryRating.remembered, 2, 6, 2.5),
+      (1, 4, 2.5, MemoryRating.hard, 2, 4, 2.36),
+      (1, 4, 2.5, MemoryRating.easy, 2, 9, 2.6),
       (2, 6, 2.5, MemoryRating.remembered, 3, 15, 2.5),
-      (2, 6, 2.5, MemoryRating.hard, 3, 15, 2.36),
-      (2, 6, 2.5, MemoryRating.easy, 3, 15, 2.6),
+      (2, 6, 2.5, MemoryRating.hard, 3, 7, 2.36),
+      (2, 6, 2.5, MemoryRating.easy, 3, 20, 2.6),
       (3, 15, 2.5, MemoryRating.forgot, 0, 1, 1.7),
       (2, 5, 2.5, MemoryRating.remembered, 3, 13, 2.5),
-      (2, 6, 1.3, MemoryRating.hard, 3, 8, 1.3),
+      (2, 6, 1.3, MemoryRating.hard, 3, 7, 1.3),
+      (2, 6, 1.3, MemoryRating.remembered, 3, 8, 1.3),
+      (2, 25, 2.3, MemoryRating.remembered, 3, 58, 2.3),
+      (2, 10, 2.5, MemoryRating.easy, 3, 33, 2.6),
+      (10, 500000, 2.5, MemoryRating.easy, 11, 1000000, 2.6),
     ];
     for (final c in cases) {
       final result = ReviewSchedule(
@@ -131,8 +141,10 @@ void main() {
       expect(duplicate.review.eventCount, 1);
       expect(duplicate.revision, d.revision);
       final schedule = await repo.db.select(repo.db.localSchedules).getSingle();
-      expect(schedule.dueAt.toUtc(), now.add(const Duration(days: 1)));
+      expect(schedule.dueAt.toUtc(), now.add(const Duration(days: 2)));
       expect(schedule.repetitions, 1);
+      now = now.add(const Duration(hours: 24));
+      expect((await repo.load()).review.dueCount, 0);
       now = now.add(const Duration(hours: 24));
       expect((await repo.load()).review.dueCount, 1);
     },

@@ -36,6 +36,9 @@ class Sm2Tests(unittest.TestCase):
             (2, 5, "2.5", 4, 3, 13, "2.5"),
             (2, 6, "1.3", 3, 3, 7, "1.3"),
             (2, 6, "1.3", 4, 3, 8, "1.3"),
+            (2, 25, "2.3", 4, 3, 58, "2.3"),
+            (2, 10, "2.5", 5, 3, 33, "2.6"),
+            (10, 500000, "2.5", 5, 11, 1000000, "2.6"),
         )
         accepted = datetime(2026, 11, 25, 15, tzinfo=UTC)
         for n, interval, ease, quality, next_n, next_interval, next_ease in cases:

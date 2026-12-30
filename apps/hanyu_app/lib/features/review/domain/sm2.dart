@@ -1,3 +1,5 @@
+import 'dart:math' show max, min;
+
 enum MemoryRating {
   forgot(0, 'Quên'),
   hard(3, 'Khó'),
@@ -17,24 +19,45 @@ class ReviewSchedule {
   });
   final int repetitions, intervalDays;
   final double ease;
+
+  // Match PostgreSQL numeric(8,4) and Python Decimal, including half-day ties.
+  static const _scale = 10000;
+  static const _maxDays = 1000000; // Also enforced by local backup restore.
+
+  int _interval(MemoryRating rating, int easeUnits) {
+    if (rating == MemoryRating.forgot) return 1;
+    if (repetitions == 0) {
+      return switch (rating) {
+        MemoryRating.easy => 4,
+        MemoryRating.remembered => 2,
+        _ => 1,
+      };
+    }
+    if (repetitions == 1) {
+      return max(intervalDays, switch (rating) {
+        MemoryRating.easy => 9,
+        MemoryRating.remembered => 6,
+        _ => 3,
+      });
+    }
+
+    int grown(int numerator, int denominator) =>
+        (intervalDays * numerator + denominator ~/ 2) ~/ denominator;
+    final hard = max(intervalDays + 1, grown(12, 10));
+    if (rating == MemoryRating.hard) return hard;
+    final good = max(hard + 1, grown(easeUnits, _scale));
+    if (rating == MemoryRating.remembered) return good;
+    return max(good + 1, grown(easeUnits * 13, _scale * 10));
+  }
+
   ReviewSchedule next(MemoryRating rating) {
-    final q = rating.quality;
-    final interval = q < 3
-        ? 1
-        : repetitions == 0
-        ? 1
-        : repetitions == 1
-        ? 6
-        : (intervalDays * ease + .5).floor().clamp(1, 1000000);
-    final difference = 5 - q;
-    final nextEase = (ease + .1 - difference * (.08 + difference * .02)).clamp(
-      1.3,
-      double.infinity,
-    );
+    final easeUnits = (ease * _scale).round();
+    final difference = 5 - rating.quality;
+    final delta = 1000 - difference * (800 + difference * 200);
     return ReviewSchedule(
-      repetitions: q < 3 ? 0 : repetitions + 1,
-      intervalDays: interval,
-      ease: nextEase,
+      repetitions: rating == MemoryRating.forgot ? 0 : repetitions + 1,
+      intervalDays: min(_maxDays, _interval(rating, easeUnits)),
+      ease: max(13000, easeUnits + delta) / _scale,
     );
   }
 }

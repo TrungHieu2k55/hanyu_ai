@@ -1,4 +1,5 @@
 import json
+from app.features.exams.hsk_contract import register as register_hsk
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from app.core.ports import Call, Identity, Media
 CONTRACT = json.loads(
     (Path(__file__).resolve().parents[1] / "openapi.json").read_text(encoding="utf-8")
 )
+register_hsk(CONTRACT)
 JSON_LIMIT = 64 * 1024
 
 
@@ -64,7 +66,7 @@ def reject_nonfinite(_: str) -> Any:
     raise ValueError("nonfinite number")
 
 
-async def json_body(request: Request, schema: dict[str, Any]) -> dict[str, Any]:
+async def json_body(request: Request, schema: dict[str, Any], limit: int = JSON_LIMIT) -> dict[str, Any]:
     if (
         request.headers.get("content-type", "").partition(";")[0].strip().lower()
         != "application/json"
@@ -72,7 +74,7 @@ async def json_body(request: Request, schema: dict[str, Any]) -> dict[str, Any]:
         raise invalid_type()
     try:
         data = bytearray()
-        async for chunk in limited_body(request, JSON_LIMIT):
+        async for chunk in limited_body(request, limit):
             data.extend(chunk)
         parsed = json.loads(
             data.decode("utf-8"),
@@ -216,7 +218,8 @@ async def parse_call(
     content = operation.get("requestBody", {}).get("content", {})
     try:
         if "application/json" in content:
-            body = await json_body(request, content["application/json"]["schema"])
+            limit = 2 * MIB if name in {"adminHskCreate", "hskSubmit", "hskSave"} else JSON_LIMIT
+            body = await json_body(request, content["application/json"]["schema"], limit)
         elif "multipart/form-data" in content:
             schema = content["multipart/form-data"]["schema"]
             (field,) = (

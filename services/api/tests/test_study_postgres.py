@@ -827,7 +827,7 @@ class StudyApiTests(unittest.TestCase):
             "PUT",
             admin_path + "/draft",
             422,
-            json={**body, "entry_ids": body["entry_ids"][:-1]},
+            json={**body, "entry_ids": []},
         )
         self.call(
             "PUT",
@@ -840,6 +840,27 @@ class StudyApiTests(unittest.TestCase):
             "PUT", admin_path + "/draft", 422, json={**body, "quiz_modes": ["auto"] * 4}
         )
         self.call("GET", admin_path, 404)
+        partial = self.call(
+            "PUT", admin_path + "/draft",
+            json={**body, "entry_ids": body["entry_ids"][:3]},
+        ).json()
+        self.assertEqual(partial["word_count"], 3)
+        self.assertEqual(partial["preview"], [])
+        self.call(
+            "PUT", admin_path + "/status", 409,
+            json={"revision": 1, "expected_status": "draft", "status": "in_review"},
+        )
+        self.call("GET", f"{base}/{managed_id}", 404, actor="b")
+        short = self.call(
+            "PUT", admin_path + "/draft",
+            json={**body, "expected_revision": 1, "entry_ids": body["entry_ids"][:4]},
+        ).json()
+        self.assertEqual(len(short["preview"]), 4)
+        for old, new in (("draft", "in_review"), ("in_review", "published")):
+            self.call("PUT", admin_path + "/status",
+                      json={"revision": 2, "expected_status": old, "status": new})
+        self.assertEqual(len(self.call("GET", f"{base}/{managed_id}", actor="b").json()["questions"]), 4)
+        cleanup_managed()
         key = uuid4()
         draft = self.call("PUT", admin_path + "/draft", key=key, json=body).json()
         self.assertEqual(draft["status"], "draft")

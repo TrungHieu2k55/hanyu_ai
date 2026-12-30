@@ -37,7 +37,7 @@ def quiz_modes(seed):
 
 def questions_for(words, seed=None):
     distinct = list(dict.fromkeys(word["vietnamese"] for word in words))
-    if len(distinct) < 5:
+    if len(distinct) < 4:
         return []
     modes = quiz_modes(seed)
     seen = set()
@@ -119,12 +119,12 @@ def assessment_for(lesson_id, revision, questions, answers):
     }
 
 
-def draft_from(body, count):
+def draft_from(body, count, question_count):
     stage, index, answers = body["stage"], body["index"], body["answers"]
     if stage == "words":
         if not 0 <= index < count or answers:
             raise invalid_input()
-    elif not 0 <= index < 5 or len(answers) not in (index, index + 1):
+    elif not 0 <= index < question_count or len(answers) not in (index, index + 1):
         raise invalid_input()
     return {"stage": stage, "index": index, "answers": answers}
 
@@ -188,7 +188,7 @@ class VocabularyPath:
             grouped[row["id"]].append(row)
         catalog = {}
         for key, words in grouped.items():
-            if not 10 <= len(words) <= 15 or [w["slot"] for w in words] != list(
+            if not 4 <= len(words) <= 15 or [w["slot"] for w in words] != list(
                 range(1, len(words) + 1)
             ):
                 continue
@@ -241,7 +241,7 @@ class VocabularyPath:
                     }
                 )
             questions = questions_for(cards, words[0].get("quiz_seed"))
-            if len(cards) == len(words) and len(questions) == 5:
+            if len(cards) == len(words) and len(questions) >= 4:
                 catalog[key] = (
                     {
                         field: words[0][field]
@@ -279,7 +279,11 @@ class VocabularyPath:
                 (COURSE_SQL, (None, None)),
                 (
                     """
-                    SELECT p.lesson_id,p.revision,p.version,p.draft,p.score,l.title
+                    SELECT p.lesson_id,p.revision,p.version,p.draft,p.score,l.title,
+                        (SELECT least(5,count(DISTINCT r.vietnamese))
+                         FROM app.vocabulary_path_words w
+                         JOIN app.vocabulary_revisions r ON r.id=w.vocabulary_revision_id
+                         WHERE w.lesson_id=p.lesson_id AND w.revision=p.revision) AS question_count
                     FROM app.vocabulary_path_progress p
                     JOIN app.vocabulary_path_lessons l ON l.id=p.lesson_id AND l.revision=p.revision
                     WHERE p.owner_id=%s ORDER BY p.updated_at DESC, p.lesson_id, p.revision DESC
@@ -304,6 +308,7 @@ class VocabularyPath:
                 "id": r["lesson_id"],
                 "revision": r["revision"],
                 "score": r["score"],
+                "question_count": r["question_count"] or 5,
                 "title": r["title"],
             }
             for r in rows
@@ -561,9 +566,9 @@ class VocabularyPath:
                 )
             if submit:
                 answers = body["answers"]
-                if len(answers) != 5 or previous["draft"] != {
+                if len(answers) != len(questions) or previous["draft"] != {
                     "stage": "quiz",
-                    "index": 4,
+                    "index": len(questions) - 1,
                     "answers": answers,
                 }:
                     raise invalid_input()
@@ -572,7 +577,7 @@ class VocabularyPath:
                     sum(a == q["correct"] for a, q in zip(answers, questions)),
                 )
             else:
-                draft, score = draft_from(body, len(words)), previous["score"]
+                draft, score = draft_from(body, len(words), len(questions)), previous["score"]
             row = await one(
                 tx,
                 """
